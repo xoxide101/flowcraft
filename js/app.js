@@ -1,0 +1,1804 @@
+// WBcraft — an idea board.
+//
+// Notes are the raw material: write them, circle them, drag them into boxes,
+// link them. Everything lives in localStorage, so the board is a file in this
+// browser and nothing leaves it.
+//
+// No build step, no dependencies: this file is the whole program.
+
+const NOTE_W = 190;
+const NOTE_H = 150;
+const GRID = 26; // the pin dots on the surface, and the snap points
+const STORE_KEY = 'wbcraft.v1';
+const MAX_UNDO = 80;
+const HAND_FONT = '"Segoe Print", "Bradley Hand", "Comic Sans MS", "Chalkboard SE", cursive';
+const UI_FONT = '600 12px "Inter", "Segoe UI", system-ui, sans-serif';
+
+const PALETTE = [
+  { id: 'yellow', name: 'Yellow', bg: '#ffe97a', ink: '#3b2f05' },
+  { id: 'pink', name: 'Pink', bg: '#ffb7ca', ink: '#4a1225' },
+  { id: 'blue', name: 'Blue', bg: '#b7dcff', ink: '#0d2a44' },
+  { id: 'green', name: 'Green', bg: '#c3efb4', ink: '#1b3a10' },
+  { id: 'orange', name: 'Orange', bg: '#ffcb9a', ink: '#482200' },
+  { id: 'white', name: 'White', bg: '#fffdf6', ink: '#23262d' },
+];
+
+const SURFACES = {
+  white: { name: 'White board', bg: '#f7f4ed' },
+  black: { name: 'Black board', bg: '#15171b' },
+  cork: { name: 'Cork board', bg: '#c79a67' },
+};
+
+const palette = (id) => PALETTE.find((p) => p.id === id) || PALETTE[0];
+const $ = (sel) => document.querySelector(sel);
+
+const stage = $('#stage');
+const world = $('#world');
+const boxesLayer = $('#boxes');
+const notesLayer = $('#notes');
+const shapesSvg = $('#shapes');
+const inkSvg = $('#ink');
+const linksSvg = $('#links');
+const previewSvg = $('#preview');
+const marqueeEl = $('#marquee');
+const statusEl = $('#status');
+const zoomLabel = $('#zoom-label');
+const boardSelect = $('#board-select');
+const surfaceSelect = $('#surface-select');
+const colorsEl = $('#colors');
+const dumpDialog = $('#dump-dialog');
+const dumpText = $('#dump-text');
+const helpDialog = $('#help-dialog');
+
+// ------------------------------------------------------------------- state
+
+let state;
+let undoStack = [];
+let redoStack = [];
+let tool = 'select';
+let noteColor = 'yellow';
+let selection = new Set();
+let drag = null;
+let marquee = null;
+let linking = null;
+let editState = null;
+let spaceDown = false;
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const noteEls = new Map();
+const boxEls = new Map();
+const shapeEls = new Map();
+const linkEls = new Map();
+const inkEls = new Map();
+
+function board() {
+  return state.boards[state.active];
+}
+
+const uid = () => Math.random().toString(36).slice(2, 10);
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const round1 = (n) => Math.round(n * 10) / 10;
+const centre = (it) => ({ x: it.x + (it.w || 0) / 2, y: it.y + (it.h || 0) / 2 });
+const itemById = (id) => board().items.find((i) => i.id === id);
+
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+// ------------------------------------------------------------------ storage
+
+function normaliseBoard(raw) {
+  const b = raw || {};
+  return {
+    id: b.id || uid(),
+    name: typeof b.name === 'string' && b.name.trim() ? b.name : 'Untitled board',
+    surface: SURFACES[b.surface] ? b.surface : 'white',
+    view: {
+      x: Number(b.view?.x) || 0,
+      y: Number(b.view?.y) || 0,
+      scale: clamp(Number(b.view?.scale) || 1, 0.15, 4),
+      fitted: Boolean(b.view?.fitted),
+    },
+    items: Array.isArray(b.items) ? b.items.filter((it) => it && it.type) : [],
+  };
+}
+
+function load() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) {
+      const data = JSON.parse(raw);
+      if (data && Array.isArray(data.boards) && data.boards.length) {
+        const boards = data.boards.map(normaliseBoard);
+        return { boards, active: clamp(Number(data.active) || 0, 0, boards.length - 1) };
+      }
+    }
+  } catch (err) {
+    console.warn('WBcraft: could not read the saved boards', err);
+  }
+  return seed();
+}
+
+function seed() {
+  const b = normaliseBoard({ name: 'First board', surface: 'white', view: { x: 90, y: 130, scale: 1 } });
+  const note = (x, y, text, color, rot) => ({
+    id: uid(), type: 'note', x, y, w: NOTE_W, h: NOTE_H, text, color, rot, boxId: null,
+  });
+
+  const first = note(0, 0, 'Double-click a note to write on it.', 'yellow', -1.8);
+  const second = note(220, 4, 'Press N for another, or empty the board and start.', 'blue', 1.4);
+  const third = note(6, 184, 'Loop the pen around ideas, then G boxes them.', 'pink', 2.1);
+  const fourth = note(224, 180, 'Drag notes into a box; switch surfaces up top.', 'green', -1.2);
+
+  b.items = [first, second, third, fourth];
+  return { boards: [b], active: 0 };
+}
+
+let saveTimer = 0;
+
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(writeNow, 180);
+}
+
+function writeNow() {
+  clearTimeout(saveTimer);
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify({ boards: state.boards, active: state.active }));
+  } catch (err) {
+    console.warn('WBcraft: could not save the board', err);
+    setStatus('Could not save — this browser may be out of storage.');
+  }
+}
+
+// -------------------------------------------------------------------- undo
+
+function snapshot() {
+  return JSON.stringify(board().items);
+}
+
+function pushUndo(snap) {
+  undoStack.push({ boardId: board().id, snap: snap || snapshot() });
+  if (undoStack.length > MAX_UNDO) undoStack.shift();
+  redoStack.length = 0;
+}
+
+function undo() {
+  const entry = undoStack.pop();
+  if (!entry) return setStatus('Nothing left to undo.');
+  const b = state.boards.find((x) => x.id === entry.boardId);
+  if (!b) return;
+  redoStack.push({ boardId: b.id, snap: JSON.stringify(b.items) });
+  b.items = JSON.parse(entry.snap);
+  selection.clear();
+  save();
+  render();
+  setStatus('Undone.');
+}
+
+function redo() {
+  const entry = redoStack.pop();
+  if (!entry) return setStatus('Nothing to redo.');
+  const b = state.boards.find((x) => x.id === entry.boardId);
+  if (!b) return;
+  undoStack.push({ boardId: b.id, snap: JSON.stringify(b.items) });
+  b.items = JSON.parse(entry.snap);
+  selection.clear();
+  save();
+  render();
+  setStatus('Redone.');
+}
+
+// ---------------------------------------------------------------- geometry
+
+function toWorld(e) {
+  const r = stage.getBoundingClientRect();
+  const v = board().view;
+  return { x: (e.clientX - r.left - v.x) / v.scale, y: (e.clientY - r.top - v.y) / v.scale };
+}
+
+function edgePoint(it, toward) {
+  if (!it || it.w == null) return toward;
+  const c = centre(it);
+  const dx = toward.x - c.x;
+  const dy = toward.y - c.y;
+  if (!dx && !dy) return c;
+  const sx = dx ? it.w / 2 / Math.abs(dx) : Infinity;
+  const sy = dy ? it.h / 2 / Math.abs(dy) : Infinity;
+  const s = Math.min(sx, sy);
+  return { x: c.x + dx * s, y: c.y + dy * s };
+}
+
+function arrowEnds(a) {
+  const from = a.from ? itemById(a.from) : null;
+  const to = a.to ? itemById(a.to) : null;
+  if (from && to) {
+    return { p1: edgePoint(from, centre(to)), p2: edgePoint(to, centre(from)) };
+  }
+  if (from) {
+    const target = { x: a.x2, y: a.y2 };
+    return { p1: edgePoint(from, target), p2: target };
+  }
+  if (Number.isFinite(a.x1) && Number.isFinite(a.y1)) {
+    return { p1: { x: a.x1, y: a.y1 }, p2: { x: a.x2, y: a.y2 } };
+  }
+  return null;
+}
+
+function contentBounds() {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  const grow = (x, y) => {
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (x > maxX) maxX = x;
+    if (y > maxY) maxY = y;
+  };
+  for (const it of board().items) {
+    if (it.type === 'note' || it.type === 'box') {
+      grow(it.x, it.y);
+      grow(it.x + it.w, it.y + it.h);
+    } else if (it.type === 'stroke') {
+      for (const [x, y] of it.points) grow(x, y);
+    } else if (it.type === 'arrow') {
+      const ends = arrowEnds(it);
+      if (ends) {
+        grow(ends.p1.x, ends.p1.y);
+        grow(ends.p2.x, ends.p2.y);
+      }
+    }
+  }
+  if (minX === Infinity) return null;
+  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+}
+
+function pointInPolygon(point, polygon) {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [xi, yi] = polygon[i];
+    const [xj, yj] = polygon[j];
+    const crosses = yi > point.y !== yj > point.y
+      && point.x < ((xj - xi) * (point.y - yi)) / (yj - yi || 1e-9) + xi;
+    if (crosses) inside = !inside;
+  }
+  return inside;
+}
+
+// ------------------------------------------------------- the hand-made look
+
+// A small deterministic random source, so a note keeps the same tilt and torn
+// edge every time the board is drawn.
+function randSource(seedText) {
+  let h = 2166136261;
+  for (const ch of String(seedText)) {
+    h ^= ch.charCodeAt(0);
+    h = Math.imul(h, 16777619);
+  }
+  return () => {
+    h ^= h << 13;
+    h ^= h >>> 17;
+    h ^= h << 5;
+    return ((h >>> 0) % 10000) / 10000;
+  };
+}
+
+function noteRot(it) {
+  if (typeof it.rot === 'number') return it.rot;
+  const r = randSource(`rot-${it.id}`);
+  return Math.round((r() * 3.6 - 1.8) * 10) / 10;
+}
+
+// Torn paper: a polygon with a little wobble on every edge.
+function paperClip(id) {
+  const r = randSource(`paper-${id}`);
+  const j = (n) => Math.round(n * 10) / 10;
+  const top = [0, 13, 29, 46, 63, 80, 92, 100].map((p) => `${j(p + r() * 1.2 - 0.6)}% ${j(r() * 1.2)}%`);
+  const right = [14, 36, 60, 84].map((p) => `${j(100 - r() * 1.2)}% ${p}%`);
+  const bottom = [100, 86, 70, 52, 34, 18, 8, 0].map((p) => `${j(p + r() * 1.2 - 0.6)}% ${j(100 - r() * 1.2)}%`);
+  const left = [84, 60, 36, 14].map((p) => `${j(r() * 1.2)}% ${p}%`);
+  return `polygon(${[...top, ...right, ...bottom, ...left].join(', ')})`;
+}
+
+// Wobbly rectangle: points along each edge, offset a little. Used for the
+// hand-drawn box outlines and for paper edges in the PNG export.
+function roughRectPoints(x, y, w, h, seedText, step = 30) {
+  const r = randSource(`rough-${seedText}`);
+  const points = [];
+  const edge = (x1, y1, x2, y2) => {
+    const length = Math.hypot(x2 - x1, y2 - y1);
+    const count = Math.max(2, Math.round(length / step));
+    for (let i = 0; i < count; i += 1) {
+      const t = i / count;
+      points.push([
+        x1 + (x2 - x1) * t + (r() - 0.5) * 3.2,
+        y1 + (y2 - y1) * t + (r() - 0.5) * 3.2,
+      ]);
+    }
+  };
+  edge(x, y, x + w, y);
+  edge(x + w, y, x + w, y + h);
+  edge(x + w, y + h, x, y + h);
+  edge(x, y + h, x, y);
+  return points;
+}
+
+function pointsPath(points) {
+  return `${points.map(([x, y], i) => `${i ? 'L' : 'M'}${round1(x)} ${round1(y)}`).join(' ')} Z`;
+}
+
+function boxStroke(surface) {
+  if (surface === 'black') return 'rgba(235, 230, 218, 0.6)';
+  if (surface === 'cork') return 'rgba(58, 36, 10, 0.62)';
+  return 'rgba(58, 50, 34, 0.58)';
+}
+
+// A marker line, not a ruler: the link bows and the head is two strokes.
+function arrowSketch(p1, p2, id) {
+  const dx = p2.x - p1.x;
+  const dy = p2.y - p1.y;
+  const length = Math.hypot(dx, dy) || 1;
+  const nx = -dy / length;
+  const ny = dx / length;
+  const r = randSource(`arrow-${id}`);
+  const bend = (0.05 + r() * 0.13) * length * (r() > 0.5 ? 1 : -1);
+  const cx = (p1.x + p2.x) / 2 + nx * bend;
+  const cy = (p1.y + p2.y) / 2 + ny * bend;
+  const angle = Math.atan2(p2.y - cy, p2.x - cx);
+  const head = Math.min(15, 8 + length * 0.06);
+  const h1 = [p2.x - head * Math.cos(angle - 0.5), p2.y - head * Math.sin(angle - 0.5)];
+  const h2 = [p2.x - head * Math.cos(angle + 0.5), p2.y - head * Math.sin(angle + 0.5)];
+  return {
+    curve: `M${round1(p1.x)} ${round1(p1.y)} Q${round1(cx)} ${round1(cy)} ${round1(p2.x)} ${round1(p2.y)}`,
+    head: `M${round1(h1[0])} ${round1(h1[1])} L${round1(p2.x)} ${round1(p2.y)} L${round1(h2[0])} ${round1(h2[1])}`,
+    control: { x: cx, y: cy },
+  };
+}
+
+// ------------------------------------------------------------------ render
+
+// Moving the view is one transform on #world: no item is touched, no layout,
+// no repaint of the surface.
+function applyView() {
+  const b = board();
+  if (!b) return;
+  document.body.dataset.surface = b.surface;
+  world.style.transform = `translate3d(${b.view.x}px, ${b.view.y}px, 0) scale(${b.view.scale})`;
+  zoomLabel.textContent = `${Math.round(b.view.scale * 100)}%`;
+  surfaceSelect.value = b.surface;
+}
+
+function render() {
+  const b = board();
+  if (!b) return;
+  applyView();
+  drawShapes(b);
+  drawBoxes(b);
+  drawNotes(b);
+  drawInk(b);
+  drawLinks(b);
+  syncBoardSelect();
+  updateStatus();
+}
+
+// --------------------------------------------------------- fast scene edits
+
+function applyNotePosition(it) {
+  const el = noteEls.get(it.id);
+  if (el) el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0) rotate(${noteRot(it)}deg)`;
+}
+
+function applyBoxPosition(it) {
+  const el = boxEls.get(it.id);
+  if (el) el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0)`;
+  const g = shapeEls.get(it.id);
+  if (g) g.setAttribute('transform', `translate(${it.x} ${it.y})`);
+}
+
+function applyPositions(ids) {
+  for (const id of ids) {
+    const it = itemById(id);
+    if (!it) continue;
+    if (it.type === 'note') applyNotePosition(it);
+    else if (it.type === 'box') applyBoxPosition(it);
+  }
+  refreshLinkPositions();
+}
+
+// Selection is classes and one hidden path per box: no redraw while dragging a marquee.
+function applySelection() {
+  for (const [id, el] of noteEls) el.classList.toggle('selected', selection.has(id));
+  for (const [id, el] of boxEls) el.classList.toggle('selected', selection.has(id));
+  for (const [id, g] of shapeEls) {
+    const path = g.querySelector('.sel');
+    if (path) path.style.display = selection.has(id) ? '' : 'none';
+  }
+}
+
+function syncBoardSelect() {
+  if (boardSelect.options.length !== state.boards.length) {
+    boardSelect.innerHTML = state.boards
+      .map((b, i) => `<option value="${i}">${escapeHtml(b.name)}</option>`)
+      .join('');
+  } else {
+    state.boards.forEach((b, i) => {
+      if (boardSelect.options[i].textContent !== b.name) boardSelect.options[i].textContent = b.name;
+    });
+  }
+  boardSelect.value = String(state.active);
+}
+
+function drawBoxes(b) {
+  const live = new Set();
+  for (const it of b.items) {
+    if (it.type !== 'box') continue;
+    live.add(it.id);
+    let el = boxEls.get(it.id);
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'box';
+      el.dataset.id = it.id;
+      el.innerHTML = '<span class="box-label" spellcheck="false"></span>';
+      el.querySelector('.box-label').addEventListener('dblclick', (ev) => {
+        ev.stopPropagation();
+        const item = itemById(el.dataset.id);
+        if (item) beginLabelEdit(el, item);
+      });
+      boxesLayer.appendChild(el);
+      boxEls.set(it.id, el);
+    }
+    el.style.width = `${it.w}px`;
+    el.style.height = `${it.h}px`;
+    el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0)`;
+    el.classList.toggle('selected', selection.has(it.id));
+    const label = el.querySelector('.box-label');
+    if (document.activeElement !== label && label.textContent !== (it.label || '')) {
+      label.textContent = it.label || '';
+    }
+  }
+  for (const [id, el] of boxEls) {
+    if (!live.has(id)) {
+      el.remove();
+      boxEls.delete(id);
+    }
+  }
+}
+
+function drawNotes(b) {
+  const live = new Set();
+  for (const it of b.items) {
+    if (it.type !== 'note') continue;
+    live.add(it.id);
+    let el = noteEls.get(it.id);
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'note';
+      el.dataset.id = it.id;
+      el.innerHTML = '<div class="paper"><div class="note-text" spellcheck="false"></div></div><span class="note-handle" title="Resize"></span>';
+      el.querySelector('.note-text').addEventListener('dblclick', (ev) => {
+        ev.stopPropagation();
+        const item = itemById(el.dataset.id);
+        if (item) beginEdit(el, item);
+      });
+      notesLayer.appendChild(el);
+      noteEls.set(it.id, el);
+    }
+    const pal = palette(it.color);
+    const paper = el.querySelector('.paper');
+    el.style.width = `${it.w}px`;
+    el.style.height = `${it.h}px`;
+    el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0) rotate(${noteRot(it)}deg)`;
+    paper.style.background = pal.bg;
+    paper.style.color = pal.ink;
+    if (paper.dataset.paper !== it.id) {
+      paper.style.clipPath = paperClip(it.id);
+      paper.dataset.paper = it.id;
+    }
+    el.classList.toggle('selected', selection.has(it.id));
+    const textEl = el.querySelector('.note-text');
+    if (document.activeElement !== textEl && textEl.textContent !== (it.text || '')) {
+      textEl.textContent = it.text || '';
+    }
+  }
+  for (const [id, el] of noteEls) {
+    if (!live.has(id)) {
+      el.remove();
+      noteEls.delete(id);
+    }
+  }
+}
+
+function strokePath(points) {
+  return points.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' ');
+}
+
+function drawInk(b) {
+  const live = new Set();
+  for (const it of b.items) {
+    if (it.type !== 'stroke' || !it.points || it.points.length < 2) continue;
+    live.add(it.id);
+    let path = inkEls.get(it.id);
+    if (!path) {
+      path = document.createElementNS(SVG_NS, 'path');
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke-linecap', 'round');
+      path.setAttribute('stroke-linejoin', 'round');
+      path.setAttribute('opacity', '0.9');
+      inkSvg.appendChild(path);
+      inkEls.set(it.id, path);
+    }
+    path.setAttribute('d', strokePath(it.points));
+    path.setAttribute('stroke', it.color);
+    path.setAttribute('stroke-width', it.width || 3);
+  }
+  for (const [id, path] of inkEls) {
+    if (!live.has(id)) {
+      path.remove();
+      inkEls.delete(id);
+    }
+  }
+}
+
+// Box outlines are drawn by hand into their own layer: two passes of a wobbly
+// line, so a box reads as a marker loop rather than a border.
+// One <g> per box, drawn at its own origin, so moving the box is a transform.
+function boxShapeMarkup(it, stroke) {
+  return `<path d="${pointsPath(roughRectPoints(0, 0, it.w, it.h, it.id))}" fill="rgba(255,255,255,0.05)" stroke="${stroke}" stroke-width="2.4" stroke-linejoin="round"/>`
+    + `<path d="${pointsPath(roughRectPoints(1.2, -1.4, it.w, it.h, `${it.id}-b`))}" fill="none" stroke="${stroke}" stroke-width="1.2" opacity="0.45"/>`
+    + `<path class="sel" d="${pointsPath(roughRectPoints(-7, -7, it.w + 14, it.h + 14, `${it.id}-sel`, 34))}" fill="none" stroke="#2f6bd8" stroke-width="3" stroke-linejoin="round" opacity="0.8"${selection.has(it.id) ? '' : ' style="display:none"'}/>`;
+}
+
+function drawShapes(b) {
+  const stroke = boxStroke(b.surface);
+  const live = new Set();
+  for (const it of b.items) {
+    if (it.type !== 'box' || it.w < 20 || it.h < 20) continue;
+    live.add(it.id);
+    let g = shapeEls.get(it.id);
+    if (!g) {
+      g = document.createElementNS(SVG_NS, 'g');
+      shapesSvg.appendChild(g);
+      shapeEls.set(it.id, g);
+    }
+    g.setAttribute('transform', `translate(${it.x} ${it.y})`);
+    g.innerHTML = boxShapeMarkup(it, stroke);
+  }
+  for (const [id, g] of shapeEls) {
+    if (!live.has(id)) {
+      g.remove();
+      shapeEls.delete(id);
+    }
+  }
+}
+
+function redrawBoxShape(it) {
+  if (it.w < 20 || it.h < 20) return;
+  let g = shapeEls.get(it.id);
+  if (!g) {
+    g = document.createElementNS(SVG_NS, 'g');
+    shapesSvg.appendChild(g);
+    shapeEls.set(it.id, g);
+  }
+  g.setAttribute('transform', `translate(${it.x} ${it.y})`);
+  g.innerHTML = boxShapeMarkup(it, boxStroke(board().surface));
+}
+
+// Links are two paths per arrow, kept in a map so a drag can rewrite just their
+// `d` attributes instead of re-parsing the whole layer.
+function drawLinks(b) {
+  const live = new Set();
+  for (const it of b.items) {
+    if (it.type !== 'arrow') continue;
+    const ends = arrowEnds(it);
+    if (!ends) continue;
+    live.add(it.id);
+    let parts = linkEls.get(it.id);
+    if (!parts) {
+      const curve = document.createElementNS(SVG_NS, 'path');
+      curve.setAttribute('fill', 'none');
+      curve.setAttribute('stroke-width', '2.4');
+      curve.setAttribute('stroke-linecap', 'round');
+      linksSvg.appendChild(curve);
+      const head = document.createElementNS(SVG_NS, 'path');
+      head.setAttribute('fill', 'none');
+      head.setAttribute('stroke-width', '2.4');
+      head.setAttribute('stroke-linecap', 'round');
+      head.setAttribute('stroke-linejoin', 'round');
+      linksSvg.appendChild(head);
+      parts = { curve, head };
+      linkEls.set(it.id, parts);
+    }
+    const color = it.color || '#8a5a2b';
+    const sketch = arrowSketch(ends.p1, ends.p2, it.id);
+    parts.curve.setAttribute('stroke', color);
+    parts.head.setAttribute('stroke', color);
+    parts.curve.setAttribute('d', sketch.curve);
+    parts.head.setAttribute('d', sketch.head);
+  }
+  for (const [id, parts] of linkEls) {
+    if (!live.has(id)) {
+      parts.curve.remove();
+      parts.head.remove();
+      linkEls.delete(id);
+    }
+  }
+}
+
+function refreshLinkPositions() {
+  for (const it of board().items) {
+    if (it.type !== 'arrow') continue;
+    const parts = linkEls.get(it.id);
+    if (!parts) continue;
+    const ends = arrowEnds(it);
+    if (!ends) continue;
+    const sketch = arrowSketch(ends.p1, ends.p2, it.id);
+    parts.curve.setAttribute('d', sketch.curve);
+    parts.head.setAttribute('d', sketch.head);
+  }
+}
+
+function setStatus(text) {
+  statusEl.textContent = text;
+}
+
+function updateStatus() {
+  const b = board();
+  if (!b) return;
+  const notes = b.items.filter((i) => i.type === 'note').length;
+  const boxes = b.items.filter((i) => i.type === 'box').length;
+  const hints = {
+    select: 'Drag empty space to select · drag notes to move them',
+    note: 'Click the board to drop a note, or double-click one to write',
+    box: 'Drag a box, then drop notes inside it',
+    link: 'Drag from one note to another',
+    pen: 'Draw freely · loop around notes to select them',
+    pan: 'Drag to move the board',
+  };
+  const selected = selection.size ? ` · ${selection.size} selected` : '';
+  setStatus(`${hints[tool] || ''} · ${notes} notes · ${boxes} boxes${selected}`);
+}
+
+// ------------------------------------------------------------------- tools
+
+function setTool(next) {
+  tool = next;
+  document.body.dataset.tool = next;
+  for (const btn of document.querySelectorAll('.tool[data-tool]')) {
+    btn.setAttribute('aria-pressed', String(btn.dataset.tool === next));
+  }
+  updateStatus();
+}
+
+function makeNote(x, y, text = '', color = noteColor) {
+  return {
+    id: uid(),
+    type: 'note',
+    x: Math.round(x),
+    y: Math.round(y),
+    w: NOTE_W,
+    h: NOTE_H,
+    text,
+    color,
+    rot: Math.round((Math.random() * 3.4 - 1.7) * 10) / 10,
+    boxId: null,
+  };
+}
+
+function deleteSelection() {
+  if (!selection.size) return setStatus('Nothing selected to delete.');
+  pushUndo();
+  const b = board();
+  const ids = new Set(selection);
+  b.items = b.items.filter((it) => !ids.has(it.id) && !(it.type === 'arrow' && (ids.has(it.from) || ids.has(it.to))));
+  for (const it of b.items) {
+    if (it.type === 'note' && ids.has(it.boxId)) it.boxId = null;
+  }
+  selection.clear();
+  save();
+  render();
+}
+
+function combine() {
+  const b = board();
+  const notes = b.items.filter((i) => i.type === 'note' && selection.has(i.id));
+  if (notes.length < 2) return setStatus('Select two or more notes, then press G to combine them.');
+
+  pushUndo();
+  const pad = 28;
+  const minX = Math.min(...notes.map((n) => n.x)) - pad;
+  const minY = Math.min(...notes.map((n) => n.y)) - pad - 10;
+  const maxX = Math.max(...notes.map((n) => n.x + n.w)) + pad;
+  const maxY = Math.max(...notes.map((n) => n.y + n.h)) + pad;
+  const box = {
+    id: uid(), type: 'box', x: Math.round(minX), y: Math.round(minY),
+    w: Math.round(maxX - minX), h: Math.round(maxY - minY), label: 'group',
+  };
+  b.items.unshift(box);
+  for (const n of notes) n.boxId = box.id;
+  selection = new Set([box.id]);
+  save();
+  render();
+  setStatus(`Combined ${notes.length} notes into one box.`);
+}
+
+function tidy() {
+  const b = board();
+  const notes = b.items.filter((i) => i.type === 'note' && (selection.size ? selection.has(i.id) : true));
+  if (notes.length < 2) return setStatus('Select a few notes (or add more) before tidying.');
+
+  pushUndo();
+  notes.sort((a, c) => String(a.text || '').localeCompare(String(c.text || '')));
+  const gap = 18;
+  const cols = Math.max(1, Math.min(4, Math.ceil(Math.sqrt(notes.length))));
+  const x0 = Math.min(...notes.map((n) => n.x));
+  const y0 = Math.min(...notes.map((n) => n.y));
+  notes.forEach((n, i) => {
+    n.x = Math.round(x0 + (i % cols) * (NOTE_W + gap));
+    n.y = Math.round(y0 + Math.floor(i / cols) * (NOTE_H + gap));
+  });
+  save();
+  render();
+  setStatus(`Sorted and lined up ${notes.length} notes.`);
+}
+
+function duplicate() {
+  if (!selection.size) return setStatus('Nothing selected to copy.');
+  pushUndo();
+  const b = board();
+  const map = new Map();
+  for (const it of [...b.items]) {
+    if (!selection.has(it.id)) continue;
+    if (it.type === 'note' || it.type === 'box') {
+      const copy = { ...it, id: uid(), x: it.x + 28, y: it.y + 28 };
+      map.set(it.id, copy.id);
+      b.items.push(copy);
+    }
+  }
+  for (const [oldId, newId] of map) {
+    const original = b.items.find((i) => i.id === oldId);
+    const copy = b.items.find((i) => i.id === newId);
+    if (original.type === 'note' && original.boxId && map.has(original.boxId)) {
+      copy.boxId = map.get(original.boxId);
+    }
+  }
+  for (const it of [...b.items]) {
+    if (it.type !== 'arrow' || !selection.has(it.id)) continue;
+    if (map.has(it.from) && map.has(it.to)) {
+      b.items.push({ ...it, id: uid(), from: map.get(it.from), to: map.get(it.to) });
+    }
+  }
+  selection = new Set(map.values());
+  save();
+  render();
+  setStatus(`Copied ${map.size} item${map.size === 1 ? '' : 's'}.`);
+}
+
+function applyColor(id) {
+  noteColor = id;
+  const notes = board().items.filter((i) => i.type === 'note' && selection.has(i.id));
+  if (notes.length) {
+    pushUndo();
+    for (const n of notes) n.color = id;
+    save();
+    render();
+  }
+  for (const swatch of document.querySelectorAll('.swatch')) {
+    swatch.setAttribute('aria-pressed', String(swatch.dataset.color === id));
+  }
+}
+
+// -------------------------------------------------------------------- view
+
+function zoomAt(clientX, clientY, factor) {
+  const b = board();
+  const r = stage.getBoundingClientRect();
+  const mx = clientX - r.left;
+  const my = clientY - r.top;
+  const wx = (mx - b.view.x) / b.view.scale;
+  const wy = (my - b.view.y) / b.view.scale;
+  const next = clamp(b.view.scale * factor, 0.15, 4);
+  b.view.scale = next;
+  b.view.x = mx - wx * next;
+  b.view.y = my - wy * next;
+  applyView();
+  save();
+}
+
+function fitView() {
+  const b = board();
+  const r = stage.getBoundingClientRect();
+  const bounds = contentBounds();
+  if (!bounds) {
+    b.view = { x: r.width / 2, y: r.height / 2, scale: 1, fitted: true };
+    render();
+    save();
+    return;
+  }
+  const pad = 72;
+  const scale = clamp(
+    Math.min((r.width - pad * 2) / Math.max(bounds.w, 1), (r.height - pad * 2) / Math.max(bounds.h, 1)),
+    0.2,
+    1.25,
+  );
+  b.view.scale = Math.round(scale * 100) / 100;
+  b.view.x = (r.width - bounds.w * b.view.scale) / 2 - bounds.x * b.view.scale;
+  b.view.y = (r.height - bounds.h * b.view.scale) / 2 - bounds.y * b.view.scale;
+  b.view.fitted = true;
+  render();
+  save();
+}
+
+// ------------------------------------------------------------- text editing
+
+function placeCaretEnd(el) {
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  range.collapse(false);
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+
+function beginEdit(el, item) {
+  if (!el || !item) return;
+  const textEl = el.querySelector('.note-text');
+  editState = { item, el: textEl, before: item.text || '', snap: snapshot() };
+  textEl.contentEditable = 'true';
+  textEl.focus();
+  placeCaretEnd(textEl);
+  textEl.addEventListener('blur', endEdit, { once: true });
+}
+
+function endEdit() {
+  if (!editState) return;
+  const { item, el, before, snap } = editState;
+  editState = null;
+  el.contentEditable = 'false';
+  const text = el.textContent.replace(/\u00a0/g, ' ').trim();
+  item.text = text;
+  if (text !== before) pushUndo(snap);
+  save();
+  render();
+}
+
+function beginLabelEdit(el, item) {
+  const label = el.querySelector('.box-label');
+  const before = item.label || '';
+  const snap = snapshot();
+  label.contentEditable = 'true';
+  label.focus();
+  placeCaretEnd(label);
+  const done = () => {
+    label.contentEditable = 'false';
+    const text = label.textContent.trim();
+    item.label = text;
+    if (text !== before) pushUndo(snap);
+    save();
+    render();
+  };
+  label.addEventListener('blur', done, { once: true });
+  label.addEventListener('keydown', (ev) => {
+    ev.stopPropagation();
+    if (ev.key === 'Enter' || ev.key === 'Escape') {
+      ev.preventDefault();
+      label.blur();
+    }
+  });
+}
+
+// -------------------------------------------------------------- interaction
+
+function startPan(e) {
+  drag = {
+    mode: 'pan',
+    startClient: { x: e.clientX, y: e.clientY },
+    view: { x: board().view.x, y: board().view.y },
+  };
+  document.body.classList.add('panning');
+}
+
+function selectDown(e, itemEl) {
+  const b = board();
+  if (itemEl) {
+    const id = itemEl.dataset.id;
+    if (e.shiftKey) {
+      if (selection.has(id)) selection.delete(id);
+      else selection.add(id);
+    } else if (!selection.has(id)) {
+      selection.clear();
+      selection.add(id);
+    }
+    applySelection();
+    if (selection.has(id)) startMove(e);
+    return;
+  }
+  if (!e.shiftKey) selection.clear();
+  startMarquee(e);
+  applySelection();
+  if (b.items.length === 0) setStatus('Empty board — press N and click to start writing.');
+}
+
+function startMove(e) {
+  const b = board();
+  const ids = new Set(selection);
+  const carried = new Set();
+  for (const it of b.items) {
+    if (it.type !== 'box' || !ids.has(it.id)) continue;
+    for (const note of b.items) {
+      if (note.type === 'note' && note.boxId === it.id && !ids.has(note.id)) {
+        ids.add(note.id);
+        carried.add(note.id);
+      }
+    }
+  }
+  drag = {
+    mode: 'move',
+    start: toWorld(e),
+    ids: [...ids],
+    carried,
+    origin: new Map(),
+    pushed: false,
+    moved: false,
+  };
+  for (const id of ids) {
+    const it = itemById(id);
+    if (it && it.type !== 'arrow' && it.type !== 'stroke') drag.origin.set(id, { x: it.x, y: it.y });
+  }
+  document.body.classList.add('dragging');
+}
+
+function moveDrag(e) {
+  if (!drag.pushed) {
+    pushUndo();
+    drag.pushed = true;
+  }
+  const p = toWorld(e);
+  let dx = p.x - drag.start.x;
+  let dy = p.y - drag.start.y;
+  if (Math.abs(dx) + Math.abs(dy) > 1) drag.moved = true;
+  // snap the note under the pointer to the nearest pin dot, and let the rest
+  // of a multi-selection keep its own spacing
+  const first = drag.origin.values().next().value;
+  if (first) {
+    const threshold = 9 / board().view.scale;
+    const snapX = Math.round((first.x + dx) / GRID) * GRID;
+    if (Math.abs(snapX - (first.x + dx)) < threshold) dx = snapX - first.x;
+    const snapY = Math.round((first.y + dy) / GRID) * GRID;
+    if (Math.abs(snapY - (first.y + dy)) < threshold) dy = snapY - first.y;
+  }
+  for (const [id, from] of drag.origin) {
+    const it = itemById(id);
+    if (!it) continue;
+    it.x = Math.round(from.x + dx);
+    it.y = Math.round(from.y + dy);
+  }
+  // only the notes being carried and the links touching them are touched
+  applyPositions(drag.ids);
+}
+
+function startResize(e, noteEl) {
+  const it = itemById(noteEl.dataset.id);
+  if (!it) return;
+  drag = { mode: 'resize', item: it, start: toWorld(e), w: it.w, h: it.h, pushed: false };
+}
+
+function resizeDrag(e) {
+  if (!drag.pushed) {
+    pushUndo();
+    drag.pushed = true;
+  }
+  const p = toWorld(e);
+  const it = drag.item;
+  it.w = Math.max(110, Math.round(drag.w + (p.x - drag.start.x)));
+  it.h = Math.max(80, Math.round(drag.h + (p.y - drag.start.y)));
+  const el = noteEls.get(it.id);
+  if (el) {
+    el.style.width = `${it.w}px`;
+    el.style.height = `${it.h}px`;
+    el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0) rotate(${noteRot(it)}deg)`;
+  }
+  refreshLinkPositions();
+}
+
+function startBox(e) {
+  const p = toWorld(e);
+  pushUndo();
+  const box = {
+    id: uid(), type: 'box', x: Math.round(p.x), y: Math.round(p.y), w: 1, h: 1, label: 'group',
+  };
+  board().items.push(box);
+  selection = new Set([box.id]);
+  drag = { mode: 'box', start: p, box, moved: false };
+  render();
+}
+
+function boxDrag(e) {
+  const p = toWorld(e);
+  const { box, start } = drag;
+  box.x = Math.round(Math.min(p.x, start.x));
+  box.y = Math.round(Math.min(p.y, start.y));
+  box.w = Math.round(Math.abs(p.x - start.x));
+  box.h = Math.round(Math.abs(p.y - start.y));
+  drag.moved = box.w > 30 && box.h > 30;
+  applyBoxPosition(box);
+  const el = boxEls.get(box.id);
+  if (el) {
+    el.style.width = `${box.w}px`;
+    el.style.height = `${box.h}px`;
+  }
+  redrawBoxShape(box);
+  refreshLinkPositions();
+}
+
+function snapRect(box) {
+  const threshold = 8;
+  const snap = (v) => {
+    const s = Math.round(v / GRID) * GRID;
+    return Math.abs(s - v) < threshold ? s : v;
+  };
+  box.x = snap(box.x);
+  box.y = snap(box.y);
+  box.w = Math.max(GRID * 2, snap(box.w));
+  box.h = Math.max(GRID * 2, snap(box.h));
+}
+
+function startMarquee(e) {
+  const r = stage.getBoundingClientRect();
+  marquee = {
+    startClient: { x: e.clientX, y: e.clientY },
+    base: new Set(selection),
+    moved: false,
+  };
+  marqueeEl.hidden = false;
+  marqueeEl.style.left = `${e.clientX - r.left}px`;
+  marqueeEl.style.top = `${e.clientY - r.top}px`;
+  marqueeEl.style.width = '0px';
+  marqueeEl.style.height = '0px';
+}
+
+function marqueeMove(e) {
+  const r = stage.getBoundingClientRect();
+  const x = Math.min(marquee.startClient.x, e.clientX) - r.left;
+  const y = Math.min(marquee.startClient.y, e.clientY) - r.top;
+  const w = Math.abs(e.clientX - marquee.startClient.x);
+  const h = Math.abs(e.clientY - marquee.startClient.y);
+  marqueeEl.style.left = `${x}px`;
+  marqueeEl.style.top = `${y}px`;
+  marqueeEl.style.width = `${w}px`;
+  marqueeEl.style.height = `${h}px`;
+  marquee.moved = w + h > 3;
+
+  const v = board().view;
+  const wx = (x - v.x) / v.scale;
+  const wy = (y - v.y) / v.scale;
+  const ww = w / v.scale;
+  const wh = h / v.scale;
+  selection = new Set(marquee.base);
+  for (const it of board().items) {
+    if (it.type !== 'note' && it.type !== 'box') continue;
+    const hit = it.x + it.w >= wx && it.x <= wx + ww && it.y + it.h >= wy && it.y <= wy + wh;
+    if (hit) selection.add(it.id);
+  }
+  applySelection();
+}
+
+function startLink(e, itemEl) {
+  const p = toWorld(e);
+  linking = { from: itemEl ? itemEl.dataset.id : null, fromPoint: p, to: p };
+  previewSvg.innerHTML = '';
+}
+
+function linkingMove(e) {
+  linking.to = toWorld(e);
+  const from = linking.from ? itemById(linking.from) : null;
+  const start = from ? edgePoint(from, linking.to) : linking.fromPoint;
+  previewSvg.innerHTML = `<line x1="${round1(start.x)}" y1="${round1(start.y)}" x2="${round1(linking.to.x)}" y2="${round1(linking.to.y)}" stroke="#2f6bd8" stroke-width="2" stroke-dasharray="7 5"/>`;
+}
+
+function finishLink(e) {
+  const targetEl = document.elementFromPoint(e.clientX, e.clientY)?.closest('.note, .box');
+  const toId = targetEl?.dataset.id || null;
+  const { from, fromPoint, to } = linking;
+  previewSvg.innerHTML = '';
+  linking = null;
+
+  if (toId && toId !== from) {
+    pushUndo();
+    board().items.push({ id: uid(), type: 'arrow', from, to: toId });
+    save();
+    render();
+    return;
+  }
+  if (from) {
+    pushUndo();
+    board().items.push({
+      id: uid(), type: 'arrow', from, x2: Math.round(to.x), y2: Math.round(to.y),
+    });
+    save();
+    render();
+    return;
+  }
+  if (Math.hypot(to.x - fromPoint.x, to.y - fromPoint.y) > 24) {
+    pushUndo();
+    board().items.push({
+      id: uid(),
+      type: 'arrow',
+      x1: Math.round(fromPoint.x),
+      y1: Math.round(fromPoint.y),
+      x2: Math.round(to.x),
+      y2: Math.round(to.y),
+    });
+    save();
+  }
+  render();
+}
+
+function startStroke(e) {
+  const p = toWorld(e);
+  pushUndo();
+  const color = board().surface === 'black' ? '#ffd166' : '#b23a2f';
+  const stroke = {
+    id: uid(), type: 'stroke', points: [[round1(p.x), round1(p.y)]], color, width: 3,
+  };
+  board().items.push(stroke);
+  drag = { mode: 'pen', stroke };
+  render();
+}
+
+function penMove(e) {
+  const p = toWorld(e);
+  const points = drag.stroke.points;
+  const [lx, ly] = points[points.length - 1];
+  if (Math.hypot(p.x - lx, p.y - ly) < 1.5) return;
+  points.push([round1(p.x), round1(p.y)]);
+  const path = inkEls.get(drag.stroke.id);
+  if (path) path.setAttribute('d', strokePath(points));
+  else render();
+}
+
+function finishStroke() {
+  const stroke = drag.stroke;
+  const points = stroke.points;
+  if (points.length < 4) {
+    board().items = board().items.filter((i) => i.id !== stroke.id);
+  } else if (points.length > 12) {
+    const [fx, fy] = points[0];
+    const [lx, ly] = points[points.length - 1];
+    const closed = Math.hypot(lx - fx, ly - fy) < 40 / board().view.scale;
+    if (closed) {
+      const inside = board().items.filter((it) => it.type === 'note' && pointInPolygon(centre(it), points));
+      if (inside.length) {
+        selection = new Set(inside.map((it) => it.id));
+        setStatus(`Circled ${inside.length} note${inside.length === 1 ? '' : 's'} — G boxes them, or drag them anywhere.`);
+      }
+    }
+  }
+  save();
+}
+
+function assignBoxes(ids) {
+  if (!ids.length) return;
+  const b = board();
+  const moved = new Set(ids);
+  const boxes = b.items.filter((it) => it.type === 'box' && !moved.has(it.id));
+  for (const it of b.items) {
+    if (it.type !== 'note' || !moved.has(it.id)) continue;
+    const c = centre(it);
+    let best = null;
+    for (const box of boxes) {
+      const inside = c.x >= box.x && c.x <= box.x + box.w && c.y >= box.y && c.y <= box.y + box.h;
+      if (inside && (!best || box.w * box.h < best.w * best.h)) best = box;
+    }
+    it.boxId = best ? best.id : null;
+  }
+}
+
+function onDown(e) {
+  if (e.target.closest('dialog')) return;
+  const itemEl = e.target.closest('.note, .box');
+
+  if (spaceDown || e.button === 1 || e.button === 2) {
+    e.preventDefault();
+    startPan(e);
+    return;
+  }
+  if (itemEl && e.target.classList.contains('note-handle')) {
+    e.preventDefault();
+    startResize(e, itemEl);
+    return;
+  }
+
+  switch (tool) {
+    case 'note': {
+      if (itemEl && itemEl.classList.contains('note')) {
+        beginEdit(noteEls.get(itemEl.dataset.id), itemById(itemEl.dataset.id));
+        return;
+      }
+      const p = toWorld(e);
+      pushUndo();
+      const note = makeNote(p.x - NOTE_W / 2, p.y - NOTE_H / 2);
+      board().items.push(note);
+      selection = new Set([note.id]);
+      save();
+      render();
+      beginEdit(noteEls.get(note.id), note);
+      return;
+    }
+    case 'box':
+      startBox(e);
+      return;
+    case 'link':
+      startLink(e, itemEl);
+      return;
+    case 'pen':
+      startStroke(e);
+      return;
+    case 'pan':
+      startPan(e);
+      return;
+    default:
+      selectDown(e, itemEl);
+  }
+}
+
+function onMove(e) {
+  if (drag) {
+    if (drag.mode === 'pan') {
+      board().view.x = drag.view.x + (e.clientX - drag.startClient.x);
+      board().view.y = drag.view.y + (e.clientY - drag.startClient.y);
+      applyView();
+      return;
+    }
+    if (drag.mode === 'move') return moveDrag(e);
+    if (drag.mode === 'resize') return resizeDrag(e);
+    if (drag.mode === 'box') return boxDrag(e);
+    if (drag.mode === 'pen') return penMove(e);
+  }
+  if (marquee) return marqueeMove(e);
+  if (linking) return linkingMove(e);
+}
+
+function onUp(e) {
+  if (drag) {
+    const mode = drag.mode;
+    if (mode === 'move') {
+      if (drag.moved) {
+        const notesToCheck = drag.ids.filter((id) => !drag.carried.has(id));
+        assignBoxes(notesToCheck);
+      }
+      document.body.classList.remove('dragging');
+    } else if (mode === 'box') {
+      if (!drag.moved) {
+        board().items = board().items.filter((i) => i.id !== drag.box.id);
+        selection.clear();
+      } else {
+        snapRect(drag.box);
+        if (!drag.box.label) drag.box.label = 'group';
+      }
+    } else if (mode === 'pen') {
+      finishStroke();
+    } else if (mode === 'pan') {
+      document.body.classList.remove('panning');
+    }
+    drag = null;
+    render();
+    save();
+    return;
+  }
+  if (marquee) {
+    marqueeEl.hidden = true;
+    if (!marquee.moved) {
+      selection = new Set();
+      render();
+    }
+    marquee = null;
+    return;
+  }
+  if (linking) finishLink(e);
+}
+
+// ------------------------------------------------------------------ export
+
+function roundRect(ctx, x, y, w, h, r) {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + w - radius, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+  ctx.lineTo(x + w, y + h - radius);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+  ctx.lineTo(x + radius, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+}
+
+function wrapText(ctx, text, x, y, maxWidth, lineHeight, maxLines) {
+  const words = String(text || '').split(/\s+/).filter(Boolean);
+  let line = '';
+  let lines = 0;
+  for (const word of words) {
+    const test = line ? `${line} ${word}` : word;
+    if (ctx.measureText(test).width > maxWidth && line) {
+      ctx.fillText(line, x, y + lines * lineHeight);
+      lines += 1;
+      line = word;
+      if (lines >= maxLines) return;
+    } else {
+      line = test;
+    }
+  }
+  if (line && lines < maxLines) ctx.fillText(line, x, y + lines * lineHeight);
+}
+
+function drawDots(ctx, bounds, pad, surface) {
+  const color = surface === 'black'
+    ? 'rgba(255,255,255,0.14)'
+    : surface === 'cork'
+      ? 'rgba(60,34,8,0.20)'
+      : 'rgba(70,58,34,0.18)';
+  ctx.save();
+  ctx.fillStyle = color;
+  let count = 0;
+  const startX = Math.ceil((bounds.x - pad) / GRID) * GRID;
+  const startY = Math.ceil((bounds.y - pad) / GRID) * GRID;
+  for (let x = startX; x < bounds.x + bounds.w + pad && count < 4000; x += GRID) {
+    for (let y = startY; y < bounds.y + bounds.h + pad && count < 4000; y += GRID) {
+      ctx.beginPath();
+      ctx.arc(x, y, 1.1, 0, Math.PI * 2);
+      ctx.fill();
+      count += 1;
+    }
+  }
+  ctx.restore();
+}
+
+function drawCork(ctx, bounds, pad, w, h) {
+  let seed = 1337;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  for (let i = 0; i < 1400; i += 1) {
+    const x = bounds.x - pad + rand() * w;
+    const y = bounds.y - pad + rand() * h;
+    const r = 0.6 + rand() * 1.8;
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(112, 72, 30, 0.22)' : 'rgba(255, 232, 190, 0.22)';
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function slug(text) {
+  return String(text || 'board').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'board';
+}
+
+async function exportPng() {
+  const b = board();
+  const bounds = contentBounds();
+  if (!bounds) return setStatus('Nothing on this board to export yet.');
+
+  const pad = 70;
+  const dpr = 2;
+  const w = Math.max(320, Math.round(bounds.w + pad * 2));
+  const h = Math.max(240, Math.round(bounds.h + pad * 2));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.translate(-bounds.x + pad, -bounds.y + pad);
+
+  ctx.fillStyle = SURFACES[b.surface].bg;
+  ctx.fillRect(bounds.x - pad, bounds.y - pad, w, h);
+  drawDots(ctx, bounds, pad, b.surface);
+  if (b.surface === 'cork') drawCork(ctx, bounds, pad, w, h);
+
+  for (const it of b.items) {
+    if (it.type !== 'box') continue;
+    const stroke = b.surface === 'black' ? 'rgba(235,230,218,0.7)' : b.surface === 'cork' ? 'rgba(58,36,10,0.7)' : 'rgba(58,50,34,0.68)';
+    ctx.save();
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = stroke;
+    ctx.lineJoin = 'round';
+    const outline = roughRectPoints(it.x, it.y, it.w, it.h, it.id);
+    ctx.beginPath();
+    outline.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    ctx.fill();
+    ctx.stroke();
+    const second = roughRectPoints(it.x + 1.2, it.y - 1.4, it.w, it.h, `${it.id}-b`);
+    ctx.globalAlpha = 0.4;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    second.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+
+    if (it.label) {
+      ctx.save();
+      ctx.translate(it.x + 30, it.y - 8);
+      ctx.rotate((-1.4 * Math.PI) / 180);
+      ctx.font = `13px ${HAND_FONT}`;
+      const textW = ctx.measureText(it.label).width;
+      ctx.fillStyle = 'rgba(255, 232, 150, 0.94)';
+      ctx.fillRect(-7, -12, textW + 14, 22);
+      ctx.fillStyle = '#3a2c05';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(it.label, 0, 0);
+      ctx.restore();
+    }
+  }
+
+  for (const it of b.items) {
+    if (it.type !== 'note') continue;
+    const pal = palette(it.color);
+    const rot = (noteRot(it) * Math.PI) / 180;
+    const cx = it.x + it.w / 2;
+    const cy = it.y + it.h / 2;
+    const paper = roughRectPoints(it.x, it.y, it.w, it.h, it.id, 18);
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    ctx.translate(-cx, -cy);
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(24, 18, 6, 0.24)';
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetY = 7;
+    ctx.beginPath();
+    paper.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.closePath();
+    ctx.fillStyle = pal.bg;
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.beginPath();
+    paper.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.closePath();
+    ctx.clip();
+    ctx.fillStyle = pal.ink;
+    ctx.font = `17px ${HAND_FONT}`;
+    ctx.textBaseline = 'top';
+    wrapText(ctx, it.text, it.x + 14, it.y + 15, it.w - 28, 23, Math.max(1, Math.floor((it.h - 26) / 23)));
+    ctx.restore();
+
+    ctx.fillStyle = 'rgba(0,0,0,0.10)';
+    ctx.beginPath();
+    ctx.moveTo(it.x + it.w - 16, it.y + it.h);
+    ctx.lineTo(it.x + it.w, it.y + it.h - 16);
+    ctx.lineTo(it.x + it.w, it.y + it.h);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  for (const it of b.items) {
+    if (it.type !== 'stroke' || !it.points.length) continue;
+    ctx.beginPath();
+    it.points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.strokeStyle = it.color;
+    ctx.lineWidth = it.width || 3;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+  }
+
+  for (const it of b.items) {
+    if (it.type !== 'arrow') continue;
+    const ends = arrowEnds(it);
+    if (!ends) continue;
+    const color = it.color || '#8a5a2b';
+    const sketch = arrowSketch(ends.p1, ends.p2, it.id);
+    const angle = Math.atan2(ends.p2.y - sketch.control.y, ends.p2.x - sketch.control.x);
+    const head = Math.min(15, 8 + Math.hypot(ends.p2.x - ends.p1.x, ends.p2.y - ends.p1.y) * 0.06);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(ends.p1.x, ends.p1.y);
+    ctx.quadraticCurveTo(sketch.control.x, sketch.control.y, ends.p2.x, ends.p2.y);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(ends.p2.x - head * Math.cos(angle - 0.5), ends.p2.y - head * Math.sin(angle - 0.5));
+    ctx.lineTo(ends.p2.x, ends.p2.y);
+    ctx.lineTo(ends.p2.x - head * Math.cos(angle + 0.5), ends.p2.y - head * Math.sin(angle + 0.5));
+    ctx.stroke();
+  }
+
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) return setStatus('Could not draw the PNG in this browser.');
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `wbcraft-${slug(b.name)}.png`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  setStatus(`Exported ${w}×${h} PNG.`);
+}
+
+// ------------------------------------------------------------------ boards
+
+function newBoard() {
+  const name = window.prompt('Name this board', `Board ${state.boards.length + 1}`);
+  if (name === null) return;
+  const b = normaliseBoard({
+    name: name.trim() || 'Untitled board',
+    surface: board()?.surface || 'white',
+    view: { x: 90, y: 120, scale: 1 },
+  });
+  state.boards.push(b);
+  state.active = state.boards.length - 1;
+  selection.clear();
+  save();
+  render();
+  fitView();
+  setStatus('New board ready. Press N and click to write.');
+}
+
+function renameBoard() {
+  const b = board();
+  const name = window.prompt('Rename this board', b.name);
+  if (name === null) return;
+  b.name = name.trim() || b.name;
+  save();
+  render();
+}
+
+function deleteBoard() {
+  if (state.boards.length === 1) {
+    if (!window.confirm('This is the only board. Clear everything on it?')) return;
+    pushUndo();
+    board().items = [];
+    selection.clear();
+    save();
+    render();
+    setStatus('Board cleared.');
+    return;
+  }
+  if (!window.confirm(`Delete “${board().name}”? Other boards stay.`)) return;
+  state.boards.splice(state.active, 1);
+  state.active = clamp(state.active, 0, state.boards.length - 1);
+  selection.clear();
+  save();
+  render();
+}
+
+function setSurface(next) {
+  const b = board();
+  b.surface = next;
+  save();
+  render();
+}
+
+// -------------------------------------------------------------- brain dump
+
+function makeDumpNotes(lines) {
+  pushUndo();
+  const b = board();
+  const r = stage.getBoundingClientRect();
+  const v = b.view;
+  const cx = (r.width / 2 - v.x) / v.scale;
+  const cy = (r.height / 2 - v.y) / v.scale;
+  const cols = Math.min(4, Math.max(1, Math.ceil(Math.sqrt(lines.length))));
+  const startX = Math.round(cx - (cols * (NOTE_W + 16)) / 2);
+  const startY = Math.round(cy - 100);
+  const made = [];
+  lines.forEach((line, i) => {
+    const note = makeNote(
+      startX + (i % cols) * (NOTE_W + 16),
+      startY + Math.floor(i / cols) * (NOTE_H + 16),
+      line,
+      noteColor,
+    );
+    b.items.push(note);
+    made.push(note.id);
+  });
+  selection = new Set(made);
+  save();
+  render();
+  setStatus(`${made.length} notes dropped on the board.`);
+}
+
+// ------------------------------------------------------------------ wiring
+
+for (const p of PALETTE) {
+  const swatch = document.createElement('button');
+  swatch.type = 'button';
+  swatch.className = 'swatch';
+  swatch.dataset.color = p.id;
+  swatch.title = p.name;
+  swatch.style.background = p.bg;
+  swatch.setAttribute('aria-pressed', String(p.id === noteColor));
+  swatch.addEventListener('click', () => applyColor(p.id));
+  colorsEl.appendChild(swatch);
+}
+
+for (const btn of document.querySelectorAll('.tool[data-tool]')) {
+  btn.addEventListener('click', () => setTool(btn.dataset.tool));
+}
+
+$('#combine').addEventListener('click', combine);
+$('#tidy').addEventListener('click', tidy);
+$('#duplicate').addEventListener('click', duplicate);
+$('#remove').addEventListener('click', deleteSelection);
+$('#zoom-in').addEventListener('click', () => {
+  const r = stage.getBoundingClientRect();
+  zoomAt(r.left + r.width / 2, r.top + r.height / 2, 1.2);
+});
+$('#zoom-out').addEventListener('click', () => {
+  const r = stage.getBoundingClientRect();
+  zoomAt(r.left + r.width / 2, r.top + r.height / 2, 1 / 1.2);
+});
+$('#fit').addEventListener('click', fitView);
+$('#export-png').addEventListener('click', exportPng);
+$('#help').addEventListener('click', () => helpDialog.showModal());
+
+$('#new-board').addEventListener('click', newBoard);
+$('#rename-board').addEventListener('click', renameBoard);
+$('#delete-board').addEventListener('click', deleteBoard);
+boardSelect.addEventListener('change', () => {
+  state.active = Number(boardSelect.value) || 0;
+  selection.clear();
+  save();
+  render();
+  if (!board().view.fitted) fitView();
+});
+surfaceSelect.addEventListener('change', () => setSurface(surfaceSelect.value));
+
+$('#brain-dump').addEventListener('click', () => {
+  dumpText.value = '';
+  dumpDialog.showModal();
+  dumpText.focus();
+});
+$('#dump-form').addEventListener('submit', (e) => {
+  if (e.submitter && e.submitter.value !== 'add') return;
+  const lines = dumpText.value.split('\n').map((line) => line.trim()).filter(Boolean);
+  if (lines.length) makeDumpNotes(lines);
+});
+
+stage.addEventListener('pointerdown', onDown);
+
+// Coalesce pointer movement to one update per frame: a mouse can report far more
+// events than the screen can show.
+let moveFrame = 0;
+let pendingMove = null;
+function queueMove(e) {
+  pendingMove = e;
+  if (moveFrame) return;
+  moveFrame = requestAnimationFrame(() => {
+    moveFrame = 0;
+    const ev = pendingMove;
+    pendingMove = null;
+    if (ev) onMove(ev);
+  });
+}
+
+window.addEventListener('pointermove', queueMove);
+window.addEventListener('pointerup', (e) => {
+  if (pendingMove) {
+    const ev = pendingMove;
+    pendingMove = null;
+    onMove(ev);
+  }
+  onUp(e);
+});
+window.addEventListener('pointercancel', onUp);
+stage.addEventListener('contextmenu', (e) => e.preventDefault());
+notesLayer.addEventListener('keydown', (e) => {
+  if (e.target.classList.contains('note-text')) {
+    e.stopPropagation();
+    if (e.key === 'Escape') e.target.blur();
+  }
+});
+
+stage.addEventListener('dblclick', (e) => {
+  if (e.target.closest('.note, .box')) return;
+  if (tool !== 'select') return;
+  const p = toWorld(e);
+  pushUndo();
+  const note = makeNote(p.x - NOTE_W / 2, p.y - NOTE_H / 2);
+  board().items.push(note);
+  selection = new Set([note.id]);
+  save();
+  render();
+  beginEdit(noteEls.get(note.id), note);
+});
+
+stage.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const b = board();
+  if (e.ctrlKey || e.metaKey) {
+    zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.002));
+    return;
+  }
+  b.view.x -= e.deltaX;
+  b.view.y -= e.deltaY;
+  applyView();
+  save();
+}, { passive: false });
+
+window.addEventListener('keydown', (e) => {
+  const active = document.activeElement;
+  const typing = active && (active.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName));
+
+  if (e.code === 'Space' && !typing) {
+    spaceDown = true;
+    e.preventDefault();
+  }
+  if (typing) return;
+
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && e.key.toLowerCase() === 'z') {
+    e.preventDefault();
+    if (e.shiftKey) redo();
+    else undo();
+    return;
+  }
+  if (mod && e.key.toLowerCase() === 'y') {
+    e.preventDefault();
+    redo();
+    return;
+  }
+  if (mod && e.key.toLowerCase() === 'a') {
+    e.preventDefault();
+    selection = new Set(board().items.filter((i) => i.type === 'note' || i.type === 'box').map((i) => i.id));
+    render();
+    return;
+  }
+  if (mod && e.key.toLowerCase() === 'd') {
+    e.preventDefault();
+    duplicate();
+    return;
+  }
+  if (e.key === 'Delete' || e.key === 'Backspace') {
+    e.preventDefault();
+    deleteSelection();
+    return;
+  }
+  if (e.key === 'Escape') {
+    selection.clear();
+    previewSvg.innerHTML = '';
+    setTool('select');
+    render();
+    return;
+  }
+  if (e.key === '?') {
+    helpDialog.showModal();
+    return;
+  }
+  switch (e.key.toLowerCase()) {
+    case 'v': setTool('select'); break;
+    case 'n': setTool('note'); break;
+    case 'b': setTool('box'); break;
+    case 'l': setTool('link'); break;
+    case 'p': setTool('pen'); break;
+    case 'h': setTool('pan'); break;
+    case 'g': combine(); break;
+    case 't': tidy(); break;
+    case 'f': fitView(); break;
+    default: break;
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'Space') spaceDown = false;
+});
+
+window.addEventListener('beforeunload', writeNow);
+
+// ------------------------------------------------------------------- start
+
+state = load();
+setTool('select');
+render();
+if (!board().view.fitted) fitView();

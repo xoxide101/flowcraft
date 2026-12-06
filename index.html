@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WBcraft — the idea board</title>
+    <meta name="description" content="A local-first idea board: write notes, circle them, drag them into boxes and link ideas together." />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#1a1c20" />
+    <link rel="stylesheet" href="./app.css?v=7" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231a1c20'/%3E%3Crect x='7' y='7' width='8' height='8' fill='%23ffd166'/%3E%3Crect x='17' y='7' width='8' height='8' fill='%23ef6f6c'/%3E%3Crect x='7' y='17' width='8' height='8' fill='%236fb3ff'/%3E%3Crect x='17' y='17' width='8' height='8' fill='%238ad07a'/%3E%3C/svg%3E" />
+  </head>
+  <body data-surface="white" data-tool="select">
+    <header class="topbar">
+      <div class="brand">
+        <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <div class="brand-text">
+          <h1>WBcraft</h1>
+          <p>white board · black board · cork board</p>
+        </div>
+      </div>
+
+      <div class="boards">
+        <label class="field">
+          <span>Board</span>
+          <select id="board-select"></select>
+        </label>
+        <button class="btn" id="new-board" title="Start another board">+ Board</button>
+        <label class="field">
+          <span>Surface</span>
+          <select id="surface-select">
+            <option value="white">White board</option>
+            <option value="black">Black board</option>
+            <option value="cork">Cork board</option>
+          </select>
+        </label>
+        <button class="btn ghost" id="rename-board">Rename</button>
+        <button class="btn ghost" id="delete-board">Delete</button>
+      </div>
+
+      <div class="top-actions">
+        <button class="btn" id="brain-dump" title="Paste or type notes, one per line">Brain dump</button>
+        <button class="btn" id="export-png">Export PNG</button>
+        <button class="btn icon" id="help" title="Keys and gestures">?</button>
+      </div>
+    </header>
+
+    <nav class="tools" aria-label="Tools">
+      <div class="tool-group" role="group" aria-label="Tools">
+        <button class="tool" data-tool="select">Select <kbd>V</kbd></button>
+        <button class="tool" data-tool="note">Note <kbd>N</kbd></button>
+        <button class="tool" data-tool="box">Box <kbd>B</kbd></button>
+        <button class="tool" data-tool="link">Link <kbd>L</kbd></button>
+        <button class="tool" data-tool="pen">Pen <kbd>P</kbd></button>
+        <button class="tool" data-tool="pan">Pan <kbd>H</kbd></button>
+      </div>
+
+      <div class="tool-group" id="colors" role="group" aria-label="Note colour"></div>
+
+      <div class="tool-group" role="group" aria-label="Actions">
+        <button class="tool" id="combine" title="Put selected notes in one box">Combine <kbd>G</kbd></button>
+        <button class="tool" id="tidy" title="Line up and sort notes">Tidy <kbd>T</kbd></button>
+        <button class="tool" id="duplicate">Copy <kbd>⌘D</kbd></button>
+        <button class="tool danger" id="remove">Delete <kbd>⌫</kbd></button>
+      </div>
+
+      <div class="tool-group zoom" role="group" aria-label="Zoom">
+        <button class="tool" id="zoom-out" title="Zoom out">−</button>
+        <span id="zoom-label">100%</span>
+        <button class="tool" id="zoom-in" title="Zoom in">+</button>
+        <button class="tool" id="fit" title="Fit everything on screen">Fit <kbd>F</kbd></button>
+      </div>
+    </nav>
+
+    <main id="stage">
+      <div id="world">
+        <svg id="grid" aria-hidden="true">
+          <defs>
+            <pattern id="pin-dots" width="26" height="26" patternUnits="userSpaceOnUse">
+              <circle cx="1" cy="1" r="1.15"></circle>
+            </pattern>
+          </defs>
+          <rect x="-50000" y="-50000" width="100000" height="100000" fill="url(#pin-dots)"></rect>
+        </svg>
+        <svg id="shapes" aria-hidden="true"></svg>
+        <div id="boxes"></div>
+        <div id="notes"></div>
+        <svg id="ink" aria-hidden="true"></svg>
+        <svg id="links" aria-hidden="true"></svg>
+        <svg id="preview" aria-hidden="true"></svg>
+      </div>
+      <div id="marquee" hidden></div>
+      <p id="status" class="status"></p>
+    </main>
+
+    <dialog id="dump-dialog">
+      <form method="dialog" id="dump-form">
+        <h2>Brain dump</h2>
+        <p class="muted">One idea per line. Each line lands on the board as its own note, ready to move.</p>
+        <textarea id="dump-text" rows="10" placeholder="the thing nobody sells&#10;what if the box was the interface&#10;ask the shop about cork samples"></textarea>
+        <menu>
+          <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+          <button class="btn" id="dump-add" value="add">Make notes</button>
+        </menu>
+      </form>
+    </dialog>
+
+    <dialog id="help-dialog">
+      <form method="dialog">
+        <h2>Ways to work</h2>
+        <div class="help-grid">
+          <div>
+            <h3>Notes</h3>
+            <ul>
+              <li><b>N</b> then click: a new note. Double-click a note to write.</li>
+              <li><b>Esc</b> finishes writing. <b>⌫</b> deletes the selection.</li>
+              <li>Drag the corner of a note to resize it.</li>
+              <li>Pick a colour, then click notes to recolour them.</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Ideas into structure</h3>
+            <ul>
+              <li><b>B</b> draws a box. Drag notes into it and the box carries them.</li>
+              <li><b>G</b> combines the selected notes into a box.</li>
+              <li><b>L</b> drags a link from one note to another.</li>
+              <li><b>P</b> draws. Loop around notes with the pen to select them.</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Moving around</h3>
+            <ul>
+              <li>Wheel scrolls, <b>⌘/Ctrl + wheel</b> zooms, <b>space</b>-drag pans.</li>
+              <li>Drag empty space with Select to marquee-select.</li>
+              <li><b>T</b> tidies and sorts, <b>F</b> fits the board, <b>⌘Z</b> undoes.</li>
+              <li>Everything saves in this browser as you go.</li>
+            </ul>
+          </div>
+        </div>
+        <menu><button class="btn" value="close">Back to the board</button></menu>
+      </form>
+    </dialog>
+
+    <script type="module" src="./js/app.js?v=8"></script>
+  </body>
+</html>

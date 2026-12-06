@@ -1,0 +1,532 @@
+/* WBcraft — one stylesheet, no build step. */
+
+:root {
+  --ink: #e9e5db;
+  --ink-dim: #a6a197;
+  --panel: #1a1c21;
+  --panel-2: #23262d;
+  --line: #33373f;
+  --accent: #ffd166;
+  --accent-ink: #241c02;
+  --danger: #ef6f6c;
+  --radius: 9px;
+  --shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+  --hand: "Segoe Print", "Bradley Hand", "Comic Sans MS", "Chalkboard SE", cursive;
+  --ui: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--ui);
+  font-size: 14px;
+  overflow: hidden;
+}
+
+/* ---------------------------------------------------------------- top bar */
+
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  padding: 9px 14px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 168px;
+}
+
+.mark {
+  display: grid;
+  grid-template-columns: repeat(2, 9px);
+  grid-template-rows: repeat(2, 9px);
+  gap: 2px;
+  padding: 5px;
+  background: #0e1013;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.mark i:nth-child(1) { background: #ffd166; }
+.mark i:nth-child(2) { background: #ef6f6c; }
+.mark i:nth-child(3) { background: #6fb3ff; }
+.mark i:nth-child(4) { background: #8ad07a; }
+
+.brand-text h1 {
+  margin: 0;
+  font-size: 17px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.brand-text p {
+  margin: 1px 0 0;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+
+.boards {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  flex: 1 1 auto;
+}
+
+.field { display: flex; flex-direction: column; gap: 2px; }
+
+.field > span {
+  font-size: 9px;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+
+.top-actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+/* ---------------------------------------------------------------- buttons */
+
+.btn,
+.tool,
+select {
+  font-family: var(--ui);
+  font-size: 12.5px;
+  color: var(--ink);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 7px 11px;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, transform 0.05s;
+}
+
+.btn:hover, .tool:hover, select:hover { background: #2c3038; border-color: #464b55; }
+.btn:active, .tool:active { transform: translateY(1px); }
+.btn:focus-visible, .tool:focus-visible, select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.btn.ghost { background: transparent; box-shadow: none; color: var(--ink-dim); }
+.btn.ghost:hover { color: var(--ink); background: #22252b; }
+.btn.icon { padding: 6px 10px; font-weight: 700; }
+
+select {
+  padding: 6px 8px;
+  min-width: 120px;
+  max-width: 200px;
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink-dim) 50%),
+    linear-gradient(135deg, var(--ink-dim) 50%, transparent 50%);
+  background-position: calc(100% - 14px) 52%, calc(100% - 9px) 52%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 26px;
+}
+
+/* ---------------------------------------------------------------- toolbar */
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 7px 12px;
+  background: #1d2026;
+  border-bottom: 1px solid var(--line);
+}
+
+.tool-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-right: 10px;
+  border-right: 1px solid var(--line);
+}
+.tool-group:last-child { border-right: 0; padding-right: 0; }
+
+.tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  white-space: nowrap;
+}
+
+.tool kbd {
+  font-family: var(--ui);
+  font-size: 9.5px;
+  color: var(--ink-dim);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0 4px;
+  line-height: 14px;
+}
+
+.tool[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: #d7ab3f;
+  color: var(--accent-ink);
+  font-weight: 650;
+  box-shadow: none;
+}
+.tool[aria-pressed="true"] kbd { color: #5b4708; border-color: #c69c33; }
+
+.tool.danger:hover { color: #fff; background: #8f2f2c; border-color: #b2433f; }
+
+.zoom { gap: 6px; margin-left: auto; }
+.zoom #zoom-label {
+  min-width: 46px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-dim);
+  font-size: 11.5px;
+}
+
+/* colour swatches */
+#colors { gap: 6px; }
+
+.swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 2px solid #0f1114;
+  box-shadow: 0 0 0 1px #3a3f48;
+  cursor: pointer;
+  padding: 0;
+}
+.swatch:hover { transform: translateY(-1px); }
+.swatch[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--accent);
+  transform: translateY(-1px);
+}
+.swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* ---------------------------------------------------------------- the board */
+
+#stage {
+  position: relative;
+  flex: 1 1 auto;
+  overflow: hidden;
+  touch-action: none;
+  cursor: default;
+  background: #f7f4ed;
+}
+
+/*
+ * The pin dots live inside #world as an SVG pattern. Panning and zooming is then
+ * one transform on the world instead of repainting a full-screen gradient.
+ */
+#grid {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+body[data-surface="white"] #stage { background: #f7f4ed; }
+body[data-surface="white"] #grid circle { fill: rgba(70, 58, 34, 0.22); }
+
+body[data-surface="black"] #stage { background: #15171b; }
+body[data-surface="black"] #grid circle { fill: rgba(255, 255, 255, 0.17); }
+
+body[data-surface="cork"] #stage {
+  background-color: #c79a67;
+  background-image:
+    radial-gradient(circle at 22% 18%, rgba(255, 232, 190, 0.35), transparent 42%),
+    radial-gradient(circle at 78% 72%, rgba(88, 52, 20, 0.28), transparent 46%),
+    repeating-radial-gradient(circle at 12% 42%, rgba(90, 58, 24, 0.24) 0 1.5px, transparent 1.5px 5px),
+    repeating-radial-gradient(circle at 68% 22%, rgba(255, 226, 176, 0.28) 0 1.5px, transparent 1.5px 6px),
+    repeating-radial-gradient(circle at 44% 82%, rgba(74, 45, 16, 0.2) 0 1.5px, transparent 1.5px 7px);
+  background-size: 320px 320px, 380px 380px, 46px 46px, 52px 52px, 60px 60px;
+}
+body[data-surface="cork"] #grid circle { fill: rgba(60, 34, 8, 0.26); }
+
+body[data-tool="note"] #stage { cursor: copy; }
+body[data-tool="box"] #stage { cursor: crosshair; }
+body[data-tool="link"] #stage { cursor: alias; }
+body[data-tool="pen"] #stage { cursor: crosshair; }
+body[data-tool="pan"] #stage { cursor: grab; }
+body.panning #stage { cursor: grabbing; }
+body.dragging #stage { cursor: grabbing; }
+
+#world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+#boxes, #notes {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+}
+
+#shapes, #ink, #links, #preview {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------- notes */
+
+.note {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 50% 50%;
+  /* transform only: moving a note never triggers layout */
+  box-shadow: 0 7px 13px rgba(24, 18, 6, 0.2);
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* the torn paper is the inner layer, so the outer note can keep a cheap shadow */
+.note .paper {
+  position: absolute;
+  inset: 0;
+  padding: 12px 13px 14px;
+  border-radius: 2px;
+  font-family: var(--hand);
+  font-size: 17px;
+  line-height: 1.34;
+  overflow: hidden;
+  word-break: break-word;
+  clip-path: polygon(0% 1%, 100% 0%, 99% 100%, 0% 99%);
+  contain: paint;
+}
+
+.note .paper::after {
+  /* a paper fold, so a note reads as a note */
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  border-width: 0 0 14px 14px;
+  border-style: solid;
+  border-color: transparent transparent rgba(0, 0, 0, 0.13) transparent;
+}
+
+.note,
+.box {
+  /* dragging paper should never select the words on it */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.note .note-text {
+  height: 100%;
+  overflow: auto;
+  outline: none;
+  white-space: pre-wrap;
+  scrollbar-width: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.note .note-text[contenteditable="true"] {
+  user-select: text;
+  -webkit-user-select: text;
+}
+.note .note-text::-webkit-scrollbar { width: 0; height: 0; }
+.note .note-text[contenteditable="true"] { cursor: text; }
+
+.note .note-text[contenteditable="true"]:focus {
+  /* only while the caret is really in the note */
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.14) inset;
+  border-radius: 2px;
+}
+.note .note-text:empty::before {
+  content: "write here…";
+  opacity: 0.42;
+}
+
+.note-handle {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  opacity: 0;
+}
+.note:hover .note-handle, .note.selected .note-handle { opacity: 0.55; }
+
+/* promote to its own layer only while it is actually being dragged */
+body.dragging .note,
+body.dragging .box { will-change: transform; }
+
+.note.selected {
+  box-shadow: 0 0 0 3px rgba(47, 107, 216, 0.55), 0 7px 13px rgba(24, 18, 6, 0.2);
+}
+
+/* ---------------------------------------------------------------- boxes */
+
+.box {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  /* the outline itself is drawn by hand in the shapes layer; this element is
+     the area you can grab and the place the label hangs */
+  border: 0;
+  background: transparent;
+  cursor: grab;
+}
+
+.box .box-label {
+  position: absolute;
+  top: -16px;
+  left: 18px;
+  padding: 3px 11px;
+  font-family: var(--hand);
+  font-size: 13.5px;
+  color: #3a2c05;
+  background: rgba(255, 232, 150, 0.95);
+  transform: rotate(-1.3deg);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.18);
+  /* a torn strip of masking tape */
+  clip-path: polygon(0% 8%, 5% 0%, 95% 3%, 100% 12%, 99% 90%, 94% 100%, 6% 96%, 1% 86%);
+  white-space: nowrap;
+  max-width: 80%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  outline: none;
+}
+
+body[data-surface="black"] .box .box-label { background: rgba(255, 226, 130, 0.9); }
+
+.box .box-label[contenteditable="true"] {
+  text-overflow: clip;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.25);
+}
+
+/* ---------------------------------------------------------------- marquee + status */
+
+#marquee {
+  position: absolute;
+  border: 1.5px solid #2f6bd8;
+  background: rgba(47, 107, 216, 0.12);
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.status {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  margin: 0;
+  padding: 5px 10px;
+  font-size: 11px;
+  color: #3b3a35;
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 99px;
+  pointer-events: none;
+  backdrop-filter: blur(3px);
+}
+body[data-surface="black"] .status { color: #e7e2d6; background: rgba(30, 33, 39, 0.72); border-color: rgba(255, 255, 255, 0.12); }
+body[data-surface="cork"] .status { color: #3a2409; background: rgba(255, 244, 224, 0.7); border-color: rgba(70, 40, 10, 0.18); }
+
+/* ---------------------------------------------------------------- dialogs */
+
+dialog {
+  width: min(620px, calc(100vw - 32px));
+  padding: 20px 22px;
+  color: var(--ink);
+  background: #21242a;
+  border: 1px solid #3a3f48;
+  border-radius: 14px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+dialog::backdrop { background: rgba(10, 12, 15, 0.6); backdrop-filter: blur(2px); }
+
+dialog h2 { margin: 0 0 6px; font-size: 18px; }
+dialog h3 { margin: 14px 0 6px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+dialog .muted { margin: 0 0 12px; color: var(--ink-dim); font-size: 12.5px; }
+
+dialog textarea {
+  width: 100%;
+  padding: 11px 12px;
+  font-family: var(--hand);
+  font-size: 16px;
+  line-height: 1.5;
+  color: #23262d;
+  background: #fffdf3;
+  border: 1px solid #3a3f48;
+  border-radius: 10px;
+  resize: vertical;
+}
+dialog textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+dialog menu {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 0;
+}
+
+.help-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 4px 18px;
+}
+.help-grid ul { margin: 0; padding-left: 18px; }
+.help-grid li { margin: 4px 0; font-size: 12.5px; color: #d7d2c7; }
+.help-grid b { color: #fff; }
+
+@media (max-width: 900px) {
+  .brand-text p { display: none; }
+  .topbar { gap: 8px; padding: 8px 10px; }
+  .brand { flex: 1 1 auto; min-width: 0; }
+  .boards { order: 3; flex: 1 1 100%; gap: 6px; }
+  .top-actions { order: 2; margin-left: auto; }
+  .boards .field { flex: 1 1 auto; }
+  .boards select { min-width: 0; width: 100%; }
+  .tools { gap: 6px 8px; padding: 6px 8px; }
+  .tool-group { padding-right: 8px; }
+  .zoom { margin-left: 0; }
+  .btn { padding: 7px 9px; }
+}
+
+@media (max-width: 560px) {
+  .tool kbd { display: none; }
+  .tool { padding: 6px 8px; }
+  .brand-text h1 { font-size: 15px; }
+}
