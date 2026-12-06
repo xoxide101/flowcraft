@@ -6,18 +6,41 @@ step, no dependencies, no server — open it and start writing.
 
 ## Run it
 
-The app is a single ES module, so serve the folder over HTTP rather than opening
-the file directly:
+Shared boards (server, CLI and agents on the same boards):
+
+    node server.js            # http://localhost:8787
+    PORT=3000 node server.js  # another port
+
+Local only (no API, boards stay in this browser):
 
     python3 -m http.server 8000
 
-Then open http://localhost:8000.
+Then open the URL. The status bar shows `live` when the app is talking to the
+server, `local` when it is not.
+
+## Shared boards and agents
+
+`server.js` serves the app, keeps the boards in `data/boards.json` and exposes a
+small REST API plus a server-sent-events stream. `cli.js` drives it from the
+terminal; agents can use the same API.
+
+    node cli.js status
+    node cli.js note "Talk to the team" --color pink
+    node cli.js items --board "First board"
+    node cli.js snapshot --json
+
+Full endpoint table, item shapes, agent recipes and the merge rules:
+[docs/API.md](docs/API.md).
 
 ## What is here
 
     index.html   app shell and layers
     app.css      surfaces, paper/tape look, toolbars
     js/app.js    the whole app (one ES module)
+    js/sync.js   optional live sync with server.js
+    server.js    static server + REST API + SSE + 3-way merge (no deps)
+    cli.js       terminal client for the API (no deps)
+    docs/API.md  API, CLI and agent documentation
 
 ## Notes
 
@@ -45,4 +68,7 @@ Then open http://localhost:8000.
   button pans from anywhere on the board (no browser autoscroll).
 - Touch and pen: pointer events throughout, pinch to zoom, two fingers to pan,
   long-press for the menu, larger targets on coarse pointers.
+- With `server.js` running, every board edit is merged into the shared document
+  and pushed to the other open browsers over SSE; without it the app is exactly
+  the local-only board it was before.
 - This is a separate project from Moneycraft.

@@ -10,6 +10,7 @@
 import {
   round1, tiltOf, paperClip, roughRectPoints, pointsPath, arrowSketch,
 } from './vendor/sketch.js';
+import { startSync } from './sync.js?v=1';
 
 const NOTE_W = 190;
 const NOTE_H = 150;
@@ -164,6 +165,42 @@ function normaliseBoard(raw) {
   };
 }
 
+let pendingRemote = null;
+
+// A document arrives from the shared server: keep this browser's zoom/pan and
+// the sheet it is drawing on, take the content.
+function applyRemoteState(remote) {
+  if (document.activeElement?.isContentEditable) {
+    pendingRemote = remote;
+    return;
+  }
+  const activeId = board()?.id;
+  const local = new Map(state.boards.map((b) => [b.id, b]));
+  const boards = (Array.isArray(remote.boards) ? remote.boards : []).map((raw) => {
+    const b = normaliseBoard(raw);
+    const mine = local.get(b.id);
+    if (mine) {
+      b.view = mine.view;
+      b.sheet = mine.sheet || 'base';
+    }
+    return b;
+  });
+  if (!boards.length) return;
+  state.boards = boards;
+  const at = boards.findIndex((b) => b.id === activeId);
+  state.active = at >= 0 ? at : clamp(state.active, 0, boards.length - 1);
+  selection.clear();
+  render();
+  writeNow();
+}
+
+window.addEventListener('focusout', () => {
+  if (!pendingRemote) return;
+  const remote = pendingRemote;
+  pendingRemote = null;
+  setTimeout(() => applyRemoteState(remote), 0);
+});
+
 function load() {
   try {
     const raw = localStorage.getItem(STORE_KEY);
@@ -196,10 +233,12 @@ function seed() {
 }
 
 let saveTimer = 0;
+let sync = null;
 
 function save() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(writeNow, 180);
+  if (sync) sync.markDirty();
 }
 
 function writeNow() {
@@ -745,6 +784,18 @@ function refreshLinkPositions() {
     parts.curve.setAttribute('d', sketch.curve);
     parts.head.setAttribute('d', sketch.head);
   }
+}
+
+function setLiveBadge(mode) {
+  const el = $('#live');
+  if (!el) return;
+  el.dataset.state = mode;
+  el.textContent = mode === 'live' ? 'live' : mode === 'offline' ? 'sync…' : 'local';
+  el.title = mode === 'live'
+    ? 'Live: this board is shared with the server, the CLI and agents'
+    : mode === 'offline'
+      ? 'Server unreachable — edits are saved in this browser and will retry'
+      : 'Local only — run node server.js to share this board';
 }
 
 function setStatus(text) {
@@ -2738,3 +2789,9 @@ state = load();
 setTool('select');
 render();
 if (!board().view.fitted) fitView();
+
+sync = startSync({
+  getBoards: () => state.boards,
+  applyRemote: applyRemoteState,
+  onStatus: setLiveBadge,
+});

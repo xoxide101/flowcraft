@@ -1,0 +1,558 @@
+#!/usr/bin/env node
+'use strict';
+
+// WBCraft server: serves the app, keeps the shared boards in one JSON file and
+// exposes a small REST API (plus SSE) so the CLI, agents and browsers can work
+// on the same boards at the same time.
+//
+//   node server.js            → http://localhost:8787
+//   PORT=3000 node server.js
+//
+// No dependencies. Node 18+.
+
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+const ROOT = __dirname;
+const PORT = Number(process.env.PORT) || 8787;
+const DATA_FILE = process.env.WBCRAFT_DATA
+  ? path.resolve(process.env.WBCRAFT_DATA)
+  : path.join(ROOT, 'data', 'boards.json');
+const MAX_BODY = 16 * 1024 * 1024;
+const MAX_HISTORY = 40;
+const NOTE_W = 190;
+const NOTE_H = 150;
+
+const TYPES = new Set(['note', 'text', 'box', 'image', 'stroke', 'arrow']);
+const PALETTE = new Set([
+  'yellow', 'pink', 'blue', 'green', 'orange', 'white', 'mint',
+  'lavender', 'peach', 'sky', 'rose', 'lemon', 'sage', 'grey',
+]);
+const SHEETS = new Set(['base', 'tracing', 'film']);
+const SURFACES = new Set(['white', 'black', 'cork']);
+const PEN_KINDS = new Set(['pen', 'marker', 'finetip', 'highlighter']);
+
+const clone = (value) => JSON.parse(JSON.stringify(value));
+const newId = (prefix = 'i') => `${prefix}-${crypto.randomBytes(6).toString('hex')}`;
+const num = (value, fallback = 0) => (Number.isFinite(Number(value)) ? Number(value) : fallback);
+const clampNum = (value, min, max, fallback) => Math.min(max, Math.max(min, num(value, fallback)));
+const str = (value, fallback = '') => (typeof value === 'string' ? value : fallback);
+
+function httpError(status, message) {
+  const err = new Error(message);
+  err.status = status;
+  return err;
+}
+
+// --------------------------------------------------------------------- state
+
+let state = { rev: 0, boards: [] };
+const history = new Map();
+const clients = new Set();
+let writeTimer = 0;
+
+function normItem(raw, layerOverride) {
+  if (!raw || typeof raw !== 'object' || !TYPES.has(raw.type)) {
+    throw httpError(400, `item.type must be one of ${[...TYPES].join(', ')}`);
+  }
+  const it = { type: raw.type };
+  it.id = typeof raw.id === 'string' && raw.id ? raw.id.slice(0, 80) : newId();
+  const layer = layerOverride || raw.layer;
+  if (SHEETS.has(layer) && layer !== 'base') it.layer = layer;
+
+  switch (raw.type) {
+    case 'note':
+      it.x = num(raw.x, 0);
+      it.y = num(raw.y, 0);
+      it.w = clampNum(raw.w, 100, 4000, NOTE_W);
+      it.h = clampNum(raw.h, 70, 4000, NOTE_H);
+      it.text = str(raw.text, '');
+      it.color = PALETTE.has(raw.color) ? raw.color : 'yellow';
+      if (raw.boxId) it.boxId = String(raw.boxId).slice(0, 80);
+      break;
+    case 'text':
+      it.x = num(raw.x, 0);
+      it.y = num(raw.y, 0);
+      it.text = str(raw.text, '');
+      it.size = clampNum(raw.size, 8, 160, 26);
+      it.w = clampNum(raw.w, 0, 20000, 0);
+      it.h = clampNum(raw.h, 0, 20000, 0);
+      break;
+    case 'box':
+      it.x = num(raw.x, 0);
+      it.y = num(raw.y, 0);
+      it.w = clampNum(raw.w, 20, 20000, 320);
+      it.h = clampNum(raw.h, 20, 20000, 240);
+      it.label = str(raw.label, 'group');
+      break;
+    case 'image':
+      if (typeof raw.src !== 'string' || !raw.src) throw httpError(400, 'image.src is required');
+      it.src = raw.src.slice(0, 4000000);
+      it.x = num(raw.x, 0);
+      it.y = num(raw.y, 0);
+      it.w = clampNum(raw.w, 40, 8000, 420);
+      it.h = clampNum(raw.h, 40, 8000, 310);
+      break;
+    case 'stroke': {
+      const points = Array.isArray(raw.points)
+        ? raw.points
+          .filter((p) => Array.isArray(p) && p.length >= 2)
+          .map(([x, y]) => [num(x, 0), num(y, 0)])
+        : [];
+      if (points.length < 2) throw httpError(400, 'stroke.points needs at least two [x, y] points');
+      it.points = points;
+      it.color = str(raw.color, '#23262d').slice(0, 40);
+      it.width = clampNum(raw.width, 0.5, 80, 3);
+      it.opacity = clampNum(raw.opacity, 0.05, 1, 0.9);
+      if (PEN_KINDS.has(raw.kind)) it.kind = raw.kind;
+      break;
+    }
+    case 'arrow':
+      if (raw.from) it.from = String(raw.from).slice(0, 80);
+      if (raw.to) it.to = String(raw.to).slice(0, 80);
+      for (const key of ['x1', 'y1', 'x2', 'y2']) {
+        if (raw[key] !== undefined) it[key] = num(raw[key], 0);
+      }
+      if (!it.from && !Number.isFinite(it.x1)) {
+        throw httpError(400, 'arrow needs from/to, or x1,y1,x2,y2');
+      }
+      if (raw.color) it.color = String(raw.color).slice(0, 40);
+      break;
+    default:
+      break;
+  }
+  return it;
+}
+
+function normBoard(raw) {
+  const b = raw && typeof raw === 'object' ? raw : {};
+  return {
+    id: typeof b.id === 'string' && b.id ? b.id.slice(0, 80) : newId('b'),
+    name: str(b.name, 'Untitled board').slice(0, 120),
+    surface: SURFACES.has(b.surface) ? b.surface : 'white',
+    sheet: SHEETS.has(b.sheet) ? b.sheet : 'base',
+    sheets: {
+      tracing: { shown: Boolean(b.sheets?.tracing?.shown) },
+      film: { shown: Boolean(b.sheets?.film?.shown) },
+    },
+    items: Array.isArray(b.items) ? b.items.map((it) => normItem(it, null)) : [],
+  };
+}
+
+function load() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+    if (Array.isArray(raw?.boards)) {
+      state = { rev: num(raw.rev, 0), boards: raw.boards.map(normBoard) };
+      history.set(state.rev, clone(state));
+      return;
+    }
+  } catch (err) {
+    if (err.code !== 'ENOENT') console.warn('wbcraft: could not read', DATA_FILE, err.message);
+  }
+  state = { rev: 0, boards: [] };
+  history.set(0, clone(state));
+}
+
+function persist() {
+  clearTimeout(writeTimer);
+  writeTimer = setTimeout(flush, 120);
+}
+
+async function flush() {
+  clearTimeout(writeTimer);
+  try {
+    await fs.promises.mkdir(path.dirname(DATA_FILE), { recursive: true });
+    const tmp = `${DATA_FILE}.${process.pid}.tmp`;
+    await fs.promises.writeFile(tmp, JSON.stringify({ rev: state.rev, boards: state.boards }, null, 2));
+    await fs.promises.rename(tmp, DATA_FILE);
+  } catch (err) {
+    console.error('wbcraft: could not save', DATA_FILE, err.message);
+  }
+}
+
+function broadcast(rev) {
+  for (const res of clients) {
+    try {
+      res.write(`event: rev\ndata: ${JSON.stringify({ rev })}\n\n`);
+    } catch {
+      clients.delete(res);
+    }
+  }
+}
+
+function commit(boards) {
+  state = { rev: state.rev + 1, boards };
+  history.set(state.rev, clone(state));
+  while (history.size > MAX_HISTORY) history.delete(history.keys().next().value);
+  persist();
+  broadcast(state.rev);
+  return state;
+}
+
+// -------------------------------------------------------------- 3-way merge
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const byId = (list) => new Map((list || []).map((it) => [it.id, it]));
+
+function mergeItems(base, incoming, current) {
+  const b0 = byId(base);
+  const b1 = byId(incoming);
+  const b2 = byId(current);
+  const order = [...b2.keys(), ...[...b1.keys()].filter((id) => !b2.has(id))];
+  const out = [];
+  for (const id of order) {
+    const i0 = b0.get(id);
+    const i1 = b1.get(id);
+    const i2 = b2.get(id);
+    if (!i0) {
+      // both sides may have added items since this base: keep every addition
+      if (i1 && i2) out.push(same(i1, i2) ? i2 : i1);
+      else out.push(i1 || i2);
+      continue;
+    }
+    if (i1) {
+      if (!i2) out.push(i1); // deleted on the server, edited by the client
+      else out.push(same(i1, i0) ? i2 : i1); // untouched by the client → take the server's
+      continue;
+    }
+    // the client removed it: delete unless the server changed it meanwhile
+    if (i2 && !same(i2, i0)) out.push(i2);
+  }
+  return out;
+}
+
+function mergeBoard(b0, b1, b2) {
+  const out = { ...b2 };
+  for (const key of ['name', 'surface']) {
+    if (b1[key] !== undefined && (!b0 || b1[key] !== b0[key])) out[key] = b1[key];
+  }
+  if (b1.sheets && (!b0 || !same(b1.sheets, b0.sheets))) out.sheets = b1.sheets;
+  out.items = mergeItems(b0?.items, b1.items || [], b2.items || []);
+  return out;
+}
+
+function mergeBoards(baseBoards, incomingBoards, currentBoards) {
+  const b0 = byId(baseBoards);
+  const b1 = byId(incomingBoards);
+  const b2 = byId(currentBoards);
+  const out = [];
+  const seen = new Set();
+  for (const id of [...b2.keys(), ...[...b1.keys()].filter((x) => !b2.has(x))]) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const base = b0.get(id);
+    const inc = b1.get(id);
+    const cur = b2.get(id);
+    if (!inc) {
+      if (!cur) continue;
+      if (!base || same(base, cur)) continue; // deliberate delete
+      out.push(cur); // changed elsewhere, keep it
+      continue;
+    }
+    if (!cur) {
+      out.push(inc);
+      continue;
+    }
+    out.push(mergeBoard(base, inc, cur));
+  }
+  return out;
+}
+
+// --------------------------------------------------------------------- HTTP
+
+function sendJson(res, status, body, extra = {}) {
+  const data = JSON.stringify(body);
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    'access-control-allow-origin': '*',
+    ...extra,
+  });
+  res.end(data);
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > MAX_BODY) {
+        reject(httpError(413, 'body too large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (!chunks.length) return resolve({});
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+      } catch {
+        reject(httpError(400, 'body must be JSON'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function boardById(id) {
+  const board = state.boards.find((b) => b.id === id);
+  if (!board) throw httpError(404, `no board ${id}`);
+  return board;
+}
+
+function boardSummary(b) {
+  return {
+    id: b.id,
+    name: b.name,
+    surface: b.surface,
+    sheet: b.sheet,
+    sheets: b.sheets,
+    items: b.items.length,
+    notes: b.items.filter((i) => i.type === 'note').length,
+    ink: b.items.filter((i) => i.type === 'stroke').length,
+    sheetItems: b.items.filter((i) => i.layer).length,
+  };
+}
+
+function replaceBoard(next) {
+  return state.boards.map((b) => (b.id === next.id ? next : b));
+}
+
+const API_MAP = {
+  name: 'wbcraft',
+  version: 1,
+  docs: 'docs/API.md',
+  collaboration: 'Every change bumps rev and is pushed to all connected browsers over /api/events.',
+  endpoints: {
+    'GET /api/health': 'server status and current rev',
+    'GET /api/state': 'the whole document: { rev, boards }',
+    'PUT /api/state': 'merge a client document in: { baseRev, boards }',
+    'GET /api/events': 'server-sent events: event "rev" on every change',
+    'GET /api/boards': 'board summaries',
+    'POST /api/boards': '{ name?, surface? } -> new board',
+    'GET /api/boards/:id': 'one board with its items',
+    'PATCH /api/boards/:id': '{ name?, surface?, sheet?, sheets? }',
+    'DELETE /api/boards/:id': 'remove a board',
+    'POST /api/boards/:id/items': '{ items: [...] } or one item -> created items',
+    'PATCH /api/boards/:id/items/:itemId': 'change fields on one item',
+    'DELETE /api/boards/:id/items/:itemId': 'remove one item',
+    'POST /api/boards/:id/clear': 'empty a board',
+  },
+  itemTypes: [...TYPES],
+  sheet: [...SHEETS],
+  palette: [...PALETTE],
+};
+
+async function api(req, res, url) {
+  const { pathname } = url;
+  const method = req.method || 'GET';
+
+  if (method === 'OPTIONS') {
+    res.writeHead(204, {
+      'access-control-allow-origin': '*',
+      'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
+      'access-control-allow-headers': 'content-type',
+      'access-control-max-age': '600',
+    });
+    return res.end();
+  }
+
+  if (pathname === '/api' || pathname === '/api/') return sendJson(res, 200, API_MAP);
+  if (pathname === '/api/health') {
+    return sendJson(res, 200, {
+      ok: true, name: 'wbcraft', rev: state.rev, boards: state.boards.length, clients: clients.size,
+    });
+  }
+  if (pathname === '/api/events') return events(req, res);
+
+  if (pathname === '/api/state') {
+    if (method === 'GET') return sendJson(res, 200, { rev: state.rev, boards: state.boards });
+    if (method === 'PUT') {
+      const body = await readBody(req);
+      if (!Array.isArray(body.boards)) throw httpError(400, 'boards must be an array');
+      const incoming = body.boards.map(normBoard);
+      const baseRev = num(body.baseRev, -1);
+      const base = history.get(baseRev) || clone(state);
+      const merged = mergeBoards(base.boards, incoming, state.boards);
+      const next = commit(merged);
+      return sendJson(res, 200, { rev: next.rev, boards: next.boards });
+    }
+    throw httpError(405, 'GET or PUT /api/state');
+  }
+
+  if (pathname === '/api/boards') {
+    if (method === 'GET') return sendJson(res, 200, { rev: state.rev, boards: state.boards.map(boardSummary) });
+    if (method === 'POST') {
+      const body = await readBody(req);
+      const board = normBoard({ ...body, items: [] });
+      board.id = newId('b');
+      const next = commit([...state.boards, board]);
+      return sendJson(res, 201, { rev: next.rev, board });
+    }
+    throw httpError(405, 'GET or POST /api/boards');
+  }
+
+  const match = pathname.match(/^\/api\/boards\/([^/]+)(?:\/(items|clear)(?:\/([^/]+))?)?$/);
+  if (!match) throw httpError(404, `no route ${method} ${pathname}`);
+  const board = boardById(decodeURIComponent(match[1]));
+  const action = match[2];
+  const itemId = match[3] ? decodeURIComponent(match[3]) : null;
+
+  if (!action) {
+    if (method === 'GET') return sendJson(res, 200, { rev: state.rev, board });
+    if (method === 'PATCH') {
+      const body = await readBody(req);
+      const next = { ...board };
+      if (typeof body.name === 'string' && body.name.trim()) next.name = body.name.trim().slice(0, 120);
+      if (SURFACES.has(body.surface)) next.surface = body.surface;
+      if (SHEETS.has(body.sheet)) next.sheet = body.sheet;
+      if (body.sheets && typeof body.sheets === 'object') {
+        for (const layer of ['tracing', 'film']) {
+          if (body.sheets[layer] && typeof body.sheets[layer].shown === 'boolean') {
+            next.sheets = { ...next.sheets, [layer]: { shown: body.sheets[layer].shown } };
+          }
+        }
+      }
+      const result = commit(replaceBoard(next));
+      return sendJson(res, 200, { rev: result.rev, board: next });
+    }
+    if (method === 'DELETE') {
+      let boards = state.boards.filter((b) => b.id !== board.id);
+      if (!boards.length) boards = [normBoard({ name: 'Board 1', items: [] })];
+      const result = commit(boards);
+      return sendJson(res, 200, { rev: result.rev, boards: boards.map(boardSummary) });
+    }
+    throw httpError(405, 'GET, PATCH or DELETE a board');
+  }
+
+  if (action === 'clear') {
+    if (method !== 'POST') throw httpError(405, 'POST /api/boards/:id/clear');
+    const result = commit(replaceBoard({ ...board, items: [] }));
+    return sendJson(res, 200, { rev: result.rev, board: { ...board, items: [] } });
+  }
+
+  if (action === 'items' && !itemId) {
+    if (method !== 'POST') throw httpError(405, 'POST /api/boards/:id/items');
+    const body = await readBody(req);
+    const list = Array.isArray(body.items) ? body.items : Array.isArray(body) ? body : [body];
+    if (!list.length) throw httpError(400, 'send { items: [...] } or one item');
+    const layer = SHEETS.has(body.layer) ? body.layer : board.sheet;
+    const created = list.map((raw) => normItem(raw, layer));
+    const result = commit(replaceBoard({ ...board, items: [...board.items, ...created] }));
+    return sendJson(res, 201, { rev: result.rev, board: board.id, items: created });
+  }
+
+  if (action === 'items' && itemId) {
+    const existing = board.items.find((i) => i.id === itemId);
+    if (!existing) throw httpError(404, `no item ${itemId}`);
+    if (method === 'PATCH') {
+      const body = await readBody(req);
+      const merged = normItem({ ...existing, ...body, id: existing.id, type: existing.type }, existing.layer);
+      const result = commit(replaceBoard({ ...board, items: board.items.map((i) => (i.id === itemId ? merged : i)) }));
+      return sendJson(res, 200, { rev: result.rev, item: merged });
+    }
+    if (method === 'DELETE') {
+      const result = commit(replaceBoard({ ...board, items: board.items.filter((i) => i.id !== itemId) }));
+      return sendJson(res, 200, { rev: result.rev, board: board.id, item: itemId });
+    }
+    throw httpError(405, 'PATCH or DELETE an item');
+  }
+
+  throw httpError(404, `no route ${method} ${pathname}`);
+}
+
+function events(req, res) {
+  res.writeHead(200, {
+    'content-type': 'text/event-stream; charset=utf-8',
+    'cache-control': 'no-cache, no-transform',
+    connection: 'keep-alive',
+    'access-control-allow-origin': '*',
+  });
+  res.write('retry: 1500\n\n');
+  res.write(`event: rev\ndata: ${JSON.stringify({ rev: state.rev })}\n\n`);
+  clients.add(res);
+  const heartbeat = setInterval(() => {
+    try {
+      res.write(': ping\n\n');
+    } catch {
+      clients.delete(res);
+    }
+  }, 20000);
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    clients.delete(res);
+  });
+}
+
+// ------------------------------------------------------------------- static
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.ico': 'image/x-icon',
+  '.txt': 'text/plain; charset=utf-8',
+  '.md': 'text/markdown; charset=utf-8',
+};
+
+function serveStatic(req, res, pathname) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { error: 'method not allowed' });
+  let file;
+  try {
+    file = decodeURIComponent(pathname);
+  } catch {
+    return sendJson(res, 400, { error: 'bad path' });
+  }
+  if (file === '/' || file === '') file = '/index.html';
+  const abs = path.resolve(ROOT, `.${file}`);
+  const inside = abs === ROOT || abs.startsWith(ROOT + path.sep);
+  const privatePath = /(^|[\\/])(data|node_modules|\.git)([\\/]|$)/.test(abs.slice(ROOT.length));
+  if (!inside || privatePath) return sendJson(res, 404, { error: 'not found' });
+
+  fs.stat(abs, (err, stat) => {
+    if (err || !stat.isFile()) return sendJson(res, 404, { error: 'not found' });
+    const type = MIME[path.extname(abs).toLowerCase()] || 'application/octet-stream';
+    res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache', 'content-length': stat.size });
+    if (req.method === 'HEAD') return res.end();
+    fs.createReadStream(abs).on('error', () => res.destroy()).pipe(res);
+  });
+}
+
+// --------------------------------------------------------------------- boot
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+    if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+    return serveStatic(req, res, url.pathname);
+  } catch (err) {
+    if (res.headersSent) return res.destroy();
+    sendJson(res, err.status || 500, { error: err.message || 'server error' });
+  }
+});
+
+process.on('SIGINT', async () => {
+  await flush();
+  process.exit(0);
+});
+process.on('SIGTERM', async () => {
+  await flush();
+  process.exit(0);
+});
+
+load();
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`WBCraft server on http://localhost:${PORT}  (data: ${DATA_FILE})`);
+});

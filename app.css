@@ -729,6 +729,20 @@ dialog menu {
 body[data-tracing="1"] #overlay { display: block; }
 body[data-film="1"] #overlay-film { display: block; }
 
+.live {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  font: 600 10px/1.5 "Inter", "Segoe UI", system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #8f98a3;
+  border: 1px solid #3a3f46;
+  border-radius: 999px;
+  cursor: default;
+}
+.live[data-state="live"] { color: #8ad07a; border-color: #3f5d3a; }
+.live[data-state="offline"] { color: #ffd166; border-color: #5d4c2a; }
+
 .sheet-group {
   display: flex;
   align-items: center;
