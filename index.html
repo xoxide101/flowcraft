@@ -7,10 +7,10 @@
     <meta name="description" content="A local-first idea board: write notes, circle them, drag them into boxes and link ideas together." />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#1a1c20" />
-    <link rel="stylesheet" href="./app.css?v=12" />
+    <link rel="stylesheet" href="./app.css?v=13" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231a1c20'/%3E%3Crect x='7' y='7' width='8' height='8' fill='%23ffd166'/%3E%3Crect x='17' y='7' width='8' height='8' fill='%23ef6f6c'/%3E%3Crect x='7' y='17' width='8' height='8' fill='%236fb3ff'/%3E%3Crect x='17' y='17' width='8' height='8' fill='%238ad07a'/%3E%3C/svg%3E" />
   </head>
-  <body data-surface="white" data-tool="select" data-overlay="none">
+  <body data-surface="white" data-tool="select" data-sheet="base" data-tracing="0" data-film="0">
     <header class="topbar">
       <div class="brand">
         <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
@@ -93,6 +93,7 @@
         <svg id="preview" aria-hidden="true"></svg>
       </div>
       <div id="overlay" aria-hidden="true"></div>
+      <div id="overlay-film" aria-hidden="true"></div>
       <div id="marquee" hidden></div>
     </main>
 
@@ -102,11 +103,16 @@
     </nav>
 
     <footer class="statusbar">
-      <div class="overlay-group" role="group" aria-label="Overlay sheet">
-        <span class="bar-label">Overlay</span>
-        <button data-overlay="none" aria-pressed="true">None</button>
-        <button data-overlay="tracing">Tracing paper</button>
-        <button data-overlay="film">Clear film</button>
+      <div class="sheet-group" role="group" aria-label="Paper sheets">
+        <span class="bar-label">Sheet</span>
+        <select id="sheet-select" title="Where new notes, ink and pictures go">
+          <option value="base">Board</option>
+          <option value="tracing">Tracing paper</option>
+          <option value="film">Clear film</option>
+        </select>
+        <button class="sheet-eye" data-sheet="tracing" aria-pressed="false" title="Show or hide the tracing paper">Tracing</button>
+        <button class="sheet-eye" data-sheet="film" aria-pressed="false" title="Show or hide the clear film">Film</button>
+        <button id="sheet-detach" title="Take this sheet off as its own board" disabled>⧉</button>
       </div>
       <p id="status" class="status"></p>
       <div class="zoom-group" role="group" aria-label="Zoom">
@@ -151,7 +157,8 @@
             <ul>
               <li><b>P</b> draws; the pen menu picks <b>pen, marker, fine tip or highlighter</b> and its ink.</li>
               <li><b>E</b> erases ink: drag across a stroke to lift it.</li>
-              <li>Overlays at the bottom left lay <b>tracing paper</b> or <b>clear film</b> over the board.</li>
+              <li><b>Sheet</b> at the bottom left picks where you draw: the board, <b>tracing paper</b>, or <b>clear film</b>. What you add stays on that sheet and is saved with the board.</li>
+              <li>The <b>Tracing</b> and <b>Film</b> buttons show or hide each sheet; <b>⧉</b> takes the sheet you are on off as a board of its own.</li>
               <li><b>G</b> boxes selected notes, <b>B</b> draws a box, <b>L</b> links two things.</li>
             </ul>
           </div>
@@ -170,6 +177,6 @@
       </form>
     </dialog>
 
-    <script type="module" src="./js/app.js?v=19"></script>
+    <script type="module" src="./js/app.js?v=20"></script>
   </body>
 </html>

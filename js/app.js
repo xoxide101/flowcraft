@@ -52,6 +52,7 @@ const PENS = {
   highlighter: { name: 'Highlighter', width: 20, opacity: 0.28 },
 };
 
+const SHEETS = { base: 'board', tracing: 'tracing paper', film: 'clear film' };
 const SURFACES = {
   white: { name: 'White board', bg: '#f7f4ed' },
   black: { name: 'Black board', bg: '#15171b' },
@@ -76,6 +77,7 @@ const zoomLabel = $('#zoom-label');
 const tabsEl = $('#board-tabs');
 const imagesLayer = $('#images');
 const surfaceSelect = $('#surface-select');
+const sheetSelect = $('#sheet-select');
 const penPop = $('#pen-pop');
 const inksEl = $('#inks');
 const colorPop = $('#color-pop');
@@ -141,9 +143,15 @@ function normaliseBoard(raw) {
       scale: clamp(Number(b.view?.scale) || 1, 0.15, 4),
       fitted: Boolean(b.view?.fitted),
     },
-    overlay: ['none', 'tracing', 'film'].includes(b.overlay) ? b.overlay : 'none',
+    sheet: ['base', 'tracing', 'film'].includes(b.sheet) ? b.sheet : 'base',
+    sheets: {
+      tracing: { shown: Boolean(b.sheets?.tracing?.shown ?? b.overlay === 'tracing') },
+      film: { shown: Boolean(b.sheets?.film?.shown ?? b.overlay === 'film') },
+    },
     items: Array.isArray(b.items)
-      ? b.items.filter((it) => it && it.type && (it.type !== 'image' || typeof it.src === 'string'))
+      ? b.items
+        .filter((it) => it && it.type && (it.type !== 'image' || typeof it.src === 'string'))
+        .map((it) => (['tracing', 'film'].includes(it.layer) ? it : { ...it, layer: undefined }))
       : [],
   };
 }
@@ -282,6 +290,7 @@ function contentBounds() {
     if (y > maxY) maxY = y;
   };
   for (const it of board().items) {
+    if (!sheetShown(layerOf(it))) continue;
     if (it.type === 'note' || it.type === 'box' || it.type === 'text' || it.type === 'image') {
       grow(it.x, it.y);
       grow(it.x + it.w, it.y + it.h);
@@ -330,9 +339,17 @@ function applyView() {
   world.style.transform = `translate3d(${b.view.x}px, ${b.view.y}px, 0) scale(${b.view.scale})`;
   zoomLabel.textContent = `${Math.round(b.view.scale * 100)}%`;
   surfaceSelect.value = b.surface;
-  document.body.dataset.overlay = b.overlay || 'none';
-  for (const btn of document.querySelectorAll('.statusbar [data-overlay]')) {
-    btn.setAttribute('aria-pressed', String(btn.dataset.overlay === (b.overlay || 'none')));
+  const layer = activeLayer();
+  document.body.dataset.sheet = layer;
+  document.body.dataset.tracing = b.sheets.tracing.shown ? '1' : '0';
+  document.body.dataset.film = b.sheets.film.shown ? '1' : '0';
+  sheetSelect.value = layer;
+  for (const btn of document.querySelectorAll('.sheet-eye')) {
+    btn.setAttribute('aria-pressed', String(Boolean(b.sheets[btn.dataset.sheet]?.shown)));
+  }
+  const detachBtn = $('#sheet-detach');
+  if (detachBtn) {
+    detachBtn.disabled = layer === 'base' || !b.items.some((it) => layerOf(it) === layer);
   }
 }
 
@@ -347,6 +364,7 @@ function render() {
   drawTexts(b);
   drawInk(b);
   drawLinks(b);
+  applyLayers();
   renderTabs();
   updateStatus();
 }
@@ -728,8 +746,9 @@ function updateStatus() {
   const notes = b.items.filter((i) => i.type === 'note').length;
   const boxes = b.items.filter((i) => i.type === 'box').length;
   const writing = b.items.filter((i) => i.type === 'text').length;
+  const onSheet = activeLayer() === 'base' ? '' : ` · on the ${SHEETS[activeLayer()]}`;
   const hints = {
-    select: 'Drag empty space to select · drag notes to move them · right-click for everything',
+    select: `Drag empty space to select · drag notes to move them · right-click for everything${onSheet}`,
     note: 'Click the board to drop a note, or double-click one to write',
     write: 'Click anywhere to write straight on the board, no note',
     box: 'Drag a box, then drop notes inside it',
@@ -803,6 +822,7 @@ function combine() {
     id: uid(), type: 'box', x: Math.round(minX), y: Math.round(minY),
     w: Math.round(maxX - minX), h: Math.round(maxY - minY), label: 'group',
   };
+  if (activeLayer() !== 'base') box.layer = activeLayer();
   b.items.unshift(box);
   for (const n of notes) n.boxId = box.id;
   selection = new Set([box.id]);
@@ -813,7 +833,7 @@ function combine() {
 
 function tidy() {
   const b = board();
-  const notes = b.items.filter((i) => i.type === 'note' && (selection.size ? selection.has(i.id) : true));
+  const notes = b.items.filter((i) => i.type === 'note' && layerOf(i) === activeLayer() && (selection.size ? selection.has(i.id) : true));
   if (notes.length < 2) return setStatus('Select a few notes (or add more) before tidying.');
 
   pushUndo();
@@ -1098,7 +1118,7 @@ function startBox(e) {
   const box = {
     id: uid(), type: 'box', x: Math.round(p.x), y: Math.round(p.y), w: 1, h: 1, label: 'group',
   };
-  board().items.push(box);
+  addItem(box);
   selection = new Set([box.id]);
   drag = { mode: 'box', start: p, box, moved: false };
   render();
@@ -1167,6 +1187,7 @@ function marqueeMove(e) {
   const wh = h / v.scale;
   selection = new Set(marquee.base);
   for (const it of board().items) {
+    if (layerOf(it) !== activeLayer()) continue;
     if (it.type !== 'note' && it.type !== 'box' && it.type !== 'text' && it.type !== 'image') continue;
     const hit = it.x + it.w >= wx && it.x <= wx + ww && it.y + it.h >= wy && it.y <= wy + wh;
     if (hit) selection.add(it.id);
@@ -1196,14 +1217,14 @@ function finishLink(e) {
 
   if (toId && toId !== from) {
     pushUndo();
-    board().items.push({ id: uid(), type: 'arrow', from, to: toId });
+    addItem({ id: uid(), type: 'arrow', from, to: toId });
     save();
     render();
     return;
   }
   if (from) {
     pushUndo();
-    board().items.push({
+    addItem({
       id: uid(), type: 'arrow', from, x2: Math.round(to.x), y2: Math.round(to.y),
     });
     save();
@@ -1212,7 +1233,7 @@ function finishLink(e) {
   }
   if (Math.hypot(to.x - fromPoint.x, to.y - fromPoint.y) > 24) {
     pushUndo();
-    board().items.push({
+    addItem({
       id: uid(),
       type: 'arrow',
       x1: Math.round(fromPoint.x),
@@ -1240,7 +1261,7 @@ function startStroke(e) {
     width: pen.width,
     opacity: pen.opacity,
   };
-  board().items.push(stroke);
+  addItem(stroke);
   drag = { mode: 'pen', stroke };
   render();
 }
@@ -1287,7 +1308,7 @@ function finishStroke() {
     const [lx, ly] = points[points.length - 1];
     const closed = Math.hypot(lx - fx, ly - fy) < 40 / board().view.scale;
     if (closed) {
-      const inside = board().items.filter((it) => (it.type === 'note' || it.type === 'text') && pointInPolygon(centre(it), points));
+      const inside = board().items.filter((it) => layerOf(it) === activeLayer() && (it.type === 'note' || it.type === 'text') && pointInPolygon(centre(it), points));
       if (inside.length) {
         selection = new Set(inside.map((it) => it.id));
         setStatus(`Circled ${inside.length} note${inside.length === 1 ? '' : 's'} — G boxes them, or drag them anywhere.`);
@@ -1301,7 +1322,7 @@ function assignBoxes(ids) {
   if (!ids.length) return;
   const b = board();
   const moved = new Set(ids);
-  const boxes = b.items.filter((it) => it.type === 'box' && !moved.has(it.id));
+  const boxes = b.items.filter((it) => it.type === 'box' && !moved.has(it.id) && layerOf(it) === activeLayer());
   for (const it of b.items) {
     if (it.type !== 'note' || !moved.has(it.id)) continue;
     const c = centre(it);
@@ -1346,7 +1367,7 @@ function onDown(e) {
       const p = toWorld(e);
       pushUndo();
       const note = makeNote(p.x - NOTE_W / 2, p.y - NOTE_H / 2);
-      board().items.push(note);
+      addItem(note);
       selection = new Set([note.id]);
       save();
       render();
@@ -1505,14 +1526,99 @@ function duplicateBoard(index) {
   setStatus(`Copied the board to “${copy.name}”.`);
 }
 
-function setOverlay(next) {
+const layerOf = (it) => it.layer || 'base';
+const activeLayer = () => board()?.sheet || 'base';
+const sheetShown = (layer) => layer === 'base' || Boolean(board()?.sheets?.[layer]?.shown);
+
+// New things land on the sheet you are drawing on, not always on the board.
+function addItem(item) {
+  const layer = activeLayer();
+  if (layer !== 'base') item.layer = layer;
+  board().items.push(item);
+  return item;
+}
+
+// Sheets under the pen follow the board; marks on other sheets are visible but
+// out of reach until you switch to that sheet.
+function applyLayers() {
   const b = board();
-  b.overlay = ['none', 'tracing', 'film'].includes(next) ? next : 'none';
-  document.body.dataset.overlay = b.overlay;
-  for (const btn of document.querySelectorAll('.statusbar [data-overlay]')) {
-    btn.setAttribute('aria-pressed', String(btn.dataset.overlay === b.overlay));
+  if (!b) return;
+  const active = activeLayer();
+  const maps = { note: noteEls, box: boxEls, text: textEls, image: imageEls, stroke: inkEls };
+  for (const it of b.items) {
+    const layer = layerOf(it);
+    const visible = layer === 'base' || Boolean(b.sheets[layer]?.shown);
+    const el = maps[it.type]?.get(it.id);
+    if (el) {
+      el.style.display = visible ? '' : 'none';
+      el.style.pointerEvents = layer === active ? '' : 'none';
+    }
+    if (it.type === 'box') {
+      const g = shapeEls.get(it.id);
+      if (g) g.style.display = visible ? '' : 'none';
+    }
+    if (it.type === 'arrow') {
+      const parts = linkEls.get(it.id);
+      if (parts) {
+        for (const part of [parts.curve, parts.head]) part.style.display = visible ? '' : 'none';
+      }
+    }
   }
+}
+
+function setSheet(next) {
+  const b = board();
+  if (!SHEETS[next]) next = 'base';
+  b.sheet = next;
+  if (next !== 'base') b.sheets[next].shown = true;
+  selection.clear();
   save();
+  render();
+  setStatus(next === 'base'
+    ? 'On the board itself — new notes, ink and pictures land here.'
+    : `On the ${SHEETS[next]} — what you add stays on this sheet, and the board shows through.`);
+}
+
+function toggleSheet(layer) {
+  const b = board();
+  if (!b.sheets[layer]) return;
+  const shown = !b.sheets[layer].shown;
+  b.sheets[layer].shown = shown;
+  if (!shown && b.sheet === layer) b.sheet = 'base';
+  save();
+  render();
+  setStatus(shown
+    ? `${SHEETS[layer]} over the board — pick it under Sheet to draw on it.`
+    : `${SHEETS[layer]} hidden. Its notes are still saved.`);
+}
+
+// The sheet comes off the board and becomes a board of its own.
+function detachSheet() {
+  const b = board();
+  const layer = activeLayer();
+  if (layer === 'base') return setStatus('Pick the tracing paper or clear film first — that sheet becomes the new board.');
+  const items = b.items.filter((it) => layerOf(it) === layer);
+  if (!items.length) return setStatus('This sheet is empty — draw on it first, then take it off.');
+  pushUndo();
+  const copy = normaliseBoard({
+    name: `${b.name} — ${SHEETS[layer]}`,
+    surface: b.surface,
+    view: { x: b.view.x, y: b.view.y, scale: b.view.scale },
+    items: items.map((it) => {
+      const raw = JSON.parse(JSON.stringify(it));
+      delete raw.layer;
+      return raw;
+    }),
+  });
+  b.items = b.items.filter((it) => layerOf(it) !== layer);
+  b.sheet = 'base';
+  state.boards.push(copy);
+  state.active = state.boards.length - 1;
+  selection.clear();
+  save();
+  render();
+  fitView();
+  setStatus(`“${copy.name}” is a board of its own now.`);
 }
 
 // ------------------------------------------------------------------ pens
@@ -1624,7 +1730,7 @@ async function addImageFromSrc(src, at) {
     id: uid(), type: 'image', src: meta.src,
     x: Math.round(p.x - width / 2), y: Math.round(p.y - height / 2), w: width, h: height,
   };
-  board().items.push(item);
+  addItem(item);
   selection = new Set([item.id]);
   save();
   render();
@@ -1690,7 +1796,7 @@ function pasteClipboard() {
     copy.x = Math.round(item.x + 26);
     copy.y = Math.round(item.y + 26);
     if (copy.boxId) copy.boxId = idMap.get(copy.boxId) || null;
-    b.items.push(copy);
+    addItem(copy);
     made.push(copy.id);
   }
   for (const item of clipboard) {
@@ -1698,7 +1804,7 @@ function pasteClipboard() {
     const from = idMap.get(item.from) || (itemById(item.from) ? item.from : null);
     const to = idMap.get(item.to) || (itemById(item.to) ? item.to : null);
     if (!from && !to && !Number.isFinite(item.x1)) continue;
-    b.items.push({ ...JSON.parse(JSON.stringify(item)), id: uid(), from: from || undefined, to: to || undefined });
+    addItem({ ...JSON.parse(JSON.stringify(item)), id: uid(), from: from || undefined, to: to || undefined });
   }
   selection = new Set(made);
   save();
@@ -1766,6 +1872,7 @@ function openBoardMenuAt(clientX, clientY) {
 
 function selectAll() {
   selection = new Set(board().items
+    .filter((i) => layerOf(i) === activeLayer())
     .filter((i) => i.type === 'note' || i.type === 'box' || i.type === 'text' || i.type === 'image')
     .map((i) => i.id));
   applySelection();
@@ -1775,7 +1882,7 @@ function selectAll() {
 function createTextAt(p, edit = false) {
   pushUndo();
   const item = makeText(p.x, p.y, '');
-  board().items.push(item);
+  addItem(item);
   selection = new Set([item.id]);
   save();
   render();
@@ -1795,7 +1902,7 @@ function startLooseEditing(el, item) {
 function createNoteAt(p) {
   pushUndo();
   const note = makeNote(p.x - NOTE_W / 2, p.y - NOTE_H / 2);
-  board().items.push(note);
+  addItem(note);
   selection = new Set([note.id]);
   save();
   render();
@@ -1838,7 +1945,7 @@ function makeNotesFromSelection() {
     const note = makeNote(t.x - 13, t.y - 16, t.text, noteColor);
     note.w = Math.max(NOTE_W, Math.round((t.w || NOTE_W) + 30));
     note.h = Math.max(NOTE_H, Math.round((t.h || NOTE_H) + 34));
-    b.items.push(note);
+    addItem(note);
     made.push(note.id);
   }
   const gone = new Set(texts.map((t) => t.id));
@@ -1935,7 +2042,7 @@ function menuGroupsAt(p, itemEl) {
     { label: 'Link an image…', action: () => { closeMenu(); linkImage(); } },
   ]);
   groups.push([
-    { label: 'Select all', hint: '⌘A', action: selectAll },
+    { label: 'Select all on this sheet', hint: '⌘A', action: selectAll },
     { label: 'Fit board', hint: 'F', action: fitView },
     { label: 'Brain dump…', action: () => { closeMenu(); dumpDialog.showModal(); } },
   ]);
@@ -2041,9 +2148,12 @@ async function exportPng() {
   drawDots(ctx, bounds, pad, b.surface);
   if (b.surface === 'cork') drawCork(ctx, bounds, pad, w, h);
 
+  // hidden sheets stay out of the export, just as they are out of sight
+  const exportItems = b.items.filter((it) => sheetShown(layerOf(it)));
+
   // pictures, loaded first so the PNG can draw them synchronously below
   const imageSources = new Map();
-  for (const it of b.items) {
+  for (const it of exportItems) {
     if (it.type !== 'image') continue;
     const img = new Image();
     img.src = it.src;
@@ -2054,7 +2164,7 @@ async function exportPng() {
     }
     imageSources.set(it.id, img);
   }
-  for (const it of b.items) {
+  for (const it of exportItems) {
     if (it.type !== 'image') continue;
     const img = imageSources.get(it.id);
     if (!img || !img.width) continue;
@@ -2066,7 +2176,7 @@ async function exportPng() {
     ctx.restore();
   }
 
-  for (const it of b.items) {
+  for (const it of exportItems) {
     if (it.type !== 'box') continue;
     const stroke = b.surface === 'black' ? 'rgba(235,230,218,0.7)' : b.surface === 'cork' ? 'rgba(58,36,10,0.7)' : 'rgba(58,50,34,0.68)';
     ctx.save();
@@ -2104,7 +2214,7 @@ async function exportPng() {
     }
   }
 
-  for (const it of b.items) {
+  for (const it of exportItems) {
     if (it.type !== 'note') continue;
     const pal = palette(it.color);
     const rot = (tiltOf(it) * Math.PI) / 180;
@@ -2151,7 +2261,7 @@ async function exportPng() {
   }
 
   // writing sits above the paper, the way marker does on a real board
-  for (const it of b.items) {
+  for (const it of exportItems) {
     if (it.type !== 'text' || !String(it.text || '').trim()) continue;
     const size = it.size || 26;
     ctx.save();
@@ -2162,7 +2272,7 @@ async function exportPng() {
     ctx.restore();
   }
 
-  for (const it of b.items) {
+  for (const it of exportItems) {
     if (it.type !== 'stroke' || !it.points.length) continue;
     ctx.beginPath();
     it.points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
@@ -2173,7 +2283,7 @@ async function exportPng() {
     ctx.stroke();
   }
 
-  for (const it of b.items) {
+  for (const it of exportItems) {
     if (it.type !== 'arrow') continue;
     const ends = arrowEnds(it);
     if (!ends) continue;
@@ -2281,7 +2391,7 @@ function makeDumpNotes(lines) {
       line,
       noteColor,
     );
-    b.items.push(note);
+    addItem(note);
     made.push(note.id);
   });
   selection = new Set(made);
@@ -2342,9 +2452,11 @@ colorBtn.addEventListener('click', (e) => {
   else closeColorPop();
 });
 
-for (const btn of document.querySelectorAll('.statusbar [data-overlay]')) {
-  btn.addEventListener('click', () => setOverlay(btn.dataset.overlay));
+sheetSelect.addEventListener('change', () => setSheet(sheetSelect.value));
+for (const btn of document.querySelectorAll('.sheet-eye')) {
+  btn.addEventListener('click', () => toggleSheet(btn.dataset.sheet));
 }
+$('#sheet-detach').addEventListener('click', detachSheet);
 
 $('#insert-image').addEventListener('click', () => {
   imageInput.value = '';
@@ -2367,6 +2479,7 @@ $('#more').addEventListener('click', () => {
     [
       { label: 'Rename board…', action: renameBoard },
       { label: 'Duplicate board', action: () => duplicateBoard(state.active) },
+      { label: 'Take this sheet off as a board', action: detachSheet },
       { label: 'Close board', action: deleteBoard },
     ],
     [{ label: 'Help and shortcuts', hint: '?', action: () => helpDialog.showModal() }],
@@ -2485,7 +2598,7 @@ stage.addEventListener('dblclick', (e) => {
   const p = toWorld(e);
   pushUndo();
   const note = makeNote(p.x - NOTE_W / 2, p.y - NOTE_H / 2);
-  board().items.push(note);
+  addItem(note);
   selection = new Set([note.id]);
   save();
   render();
