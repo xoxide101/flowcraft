@@ -22,6 +22,10 @@ Then open http://localhost:8000.
 ## Notes
 
 - Boards autosave to `localStorage` under `wbcraft.v1`.
-- Keys: V select, N note, B box, L link, P pen, H pan, G combine, T tidy,
-  F fit, Delete remove, Ctrl/Cmd+Z undo.
+- Keys: V select, N note, W write on the board, B box, L link, P pen, H pan,
+  G combine, T tidy, F fit, Delete remove, Ctrl/Cmd+Z undo.
+- Write straight on the surface with W (no note), select the writing with the
+  marquee or the pen, and right-click it to turn it into a note.
+- Right-click anywhere for the menu: write here, add a note, or act on whatever
+  is selected.
 - This is a separate project from Moneycraft.

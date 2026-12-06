@@ -7,7 +7,7 @@
     <meta name="description" content="A local-first idea board: write notes, circle them, drag them into boxes and link ideas together." />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#1a1c20" />
-    <link rel="stylesheet" href="./app.css?v=7" />
+    <link rel="stylesheet" href="./app.css?v=8" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231a1c20'/%3E%3Crect x='7' y='7' width='8' height='8' fill='%23ffd166'/%3E%3Crect x='17' y='7' width='8' height='8' fill='%23ef6f6c'/%3E%3Crect x='7' y='17' width='8' height='8' fill='%236fb3ff'/%3E%3Crect x='17' y='17' width='8' height='8' fill='%238ad07a'/%3E%3C/svg%3E" />
   </head>
   <body data-surface="white" data-tool="select">
@@ -49,6 +49,7 @@
       <div class="tool-group" role="group" aria-label="Tools">
         <button class="tool" data-tool="select">Select <kbd>V</kbd></button>
         <button class="tool" data-tool="note">Note <kbd>N</kbd></button>
+        <button class="tool" data-tool="write">Write <kbd>W</kbd></button>
         <button class="tool" data-tool="box">Box <kbd>B</kbd></button>
         <button class="tool" data-tool="link">Link <kbd>L</kbd></button>
         <button class="tool" data-tool="pen">Pen <kbd>P</kbd></button>
@@ -85,6 +86,7 @@
         <svg id="shapes" aria-hidden="true"></svg>
         <div id="boxes"></div>
         <div id="notes"></div>
+        <div id="texts"></div>
         <svg id="ink" aria-hidden="true"></svg>
         <svg id="links" aria-hidden="true"></svg>
         <svg id="preview" aria-hidden="true"></svg>
@@ -92,6 +94,8 @@
       <div id="marquee" hidden></div>
       <p id="status" class="status"></p>
     </main>
+
+    <div id="menu" class="menu" role="menu" hidden></div>
 
     <dialog id="dump-dialog">
       <form method="dialog" id="dump-form">
@@ -113,6 +117,8 @@
             <h3>Notes</h3>
             <ul>
               <li><b>N</b> then click: a new note. Double-click a note to write.</li>
+              <li><b>W</b> then click: write straight on the board, no note. Double-click the writing to change it.</li>
+              <li>Select writing with the marquee or the pen, then right-click and choose <b>Make it a note</b>.</li>
               <li><b>Esc</b> finishes writing. <b>⌫</b> deletes the selection.</li>
               <li>Drag the corner of a note to resize it.</li>
               <li>Pick a colour, then click notes to recolour them.</li>
@@ -133,6 +139,7 @@
               <li>Wheel scrolls, <b>⌘/Ctrl + wheel</b> zooms, <b>space</b>-drag pans.</li>
               <li>Drag empty space with Select to marquee-select.</li>
               <li><b>T</b> tidies and sorts, <b>F</b> fits the board, <b>⌘Z</b> undoes.</li>
+              <li><b>Right-click</b> anywhere for what you can do there: write, add a note, or act on the selection.</li>
               <li>Everything saves in this browser as you go.</li>
             </ul>
           </div>
@@ -141,6 +148,6 @@
       </form>
     </dialog>
 
-    <script type="module" src="./js/app.js?v=9"></script>
+    <script type="module" src="./js/app.js?v=15"></script>
   </body>
 </html>

@@ -41,6 +41,7 @@ const stage = $('#stage');
 const world = $('#world');
 const boxesLayer = $('#boxes');
 const notesLayer = $('#notes');
+const textsLayer = $('#texts');
 const shapesSvg = $('#shapes');
 const inkSvg = $('#ink');
 const linksSvg = $('#links');
@@ -54,6 +55,7 @@ const colorsEl = $('#colors');
 const dumpDialog = $('#dump-dialog');
 const dumpText = $('#dump-text');
 const helpDialog = $('#help-dialog');
+const menuEl = $('#menu');
 
 // ------------------------------------------------------------------- state
 
@@ -75,6 +77,7 @@ const boxEls = new Map();
 const shapeEls = new Map();
 const linkEls = new Map();
 const inkEls = new Map();
+const textEls = new Map();
 
 function board() {
   return state.boards[state.active];
@@ -241,7 +244,7 @@ function contentBounds() {
     if (y > maxY) maxY = y;
   };
   for (const it of board().items) {
-    if (it.type === 'note' || it.type === 'box') {
+    if (it.type === 'note' || it.type === 'box' || it.type === 'text') {
       grow(it.x, it.y);
       grow(it.x + it.w, it.y + it.h);
     } else if (it.type === 'stroke') {
@@ -298,6 +301,7 @@ function render() {
   drawShapes(b);
   drawBoxes(b);
   drawNotes(b);
+  drawTexts(b);
   drawInk(b);
   drawLinks(b);
   syncBoardSelect();
@@ -318,12 +322,18 @@ function applyBoxPosition(it) {
   if (g) g.setAttribute('transform', `translate(${it.x} ${it.y})`);
 }
 
+function applyTextPosition(it) {
+  const el = textEls.get(it.id);
+  if (el) el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0)`;
+}
+
 function applyPositions(ids) {
   for (const id of ids) {
     const it = itemById(id);
     if (!it) continue;
     if (it.type === 'note') applyNotePosition(it);
     else if (it.type === 'box') applyBoxPosition(it);
+    else if (it.type === 'text') applyTextPosition(it);
   }
   refreshLinkPositions();
 }
@@ -332,10 +342,12 @@ function applyPositions(ids) {
 function applySelection() {
   for (const [id, el] of noteEls) el.classList.toggle('selected', selection.has(id));
   for (const [id, el] of boxEls) el.classList.toggle('selected', selection.has(id));
+  for (const [id, el] of textEls) el.classList.toggle('selected', selection.has(id));
   for (const [id, g] of shapeEls) {
     const path = g.querySelector('.sel');
     if (path) path.style.display = selection.has(id) ? '' : 'none';
   }
+  updateStatus();
 }
 
 function syncBoardSelect() {
@@ -427,6 +439,54 @@ function drawNotes(b) {
     if (!live.has(id)) {
       el.remove();
       noteEls.delete(id);
+    }
+  }
+}
+
+// Writing straight on the board: a marker line with no paper under it.
+function inkFor(surface) {
+  if (surface === 'black') return '#f4efe3';
+  if (surface === 'cork') return '#2c1b06';
+  return '#23262d';
+}
+
+function drawTexts(b) {
+  const live = new Set();
+  const ink = inkFor(b.surface);
+  for (const it of b.items) {
+    if (it.type !== 'text') continue;
+    live.add(it.id);
+    let el = textEls.get(it.id);
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'loose';
+      el.dataset.id = it.id;
+      el.spellcheck = false;
+      el.addEventListener('dblclick', (ev) => {
+        ev.stopPropagation();
+        const item = itemById(el.dataset.id);
+        if (item) beginLooseEdit(el, item);
+      });
+      textsLayer.appendChild(el);
+      textEls.set(it.id, el);
+    }
+    el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0)`;
+    if (it.size) el.style.fontSize = `${it.size}px`;
+    el.style.color = ink;
+    el.classList.toggle('selected', selection.has(it.id));
+    if (document.activeElement !== el && el.textContent !== (it.text || '')) el.textContent = it.text || '';
+    // the writing measures itself once, so marquee, links and export know its size
+    const w = Math.round(el.offsetWidth);
+    const h = Math.round(el.offsetHeight);
+    if (w && (it.w !== w || it.h !== h)) {
+      it.w = w;
+      it.h = h;
+    }
+  }
+  for (const [id, el] of textEls) {
+    if (!live.has(id)) {
+      el.remove();
+      textEls.delete(id);
     }
   }
 }
@@ -569,16 +629,18 @@ function updateStatus() {
   if (!b) return;
   const notes = b.items.filter((i) => i.type === 'note').length;
   const boxes = b.items.filter((i) => i.type === 'box').length;
+  const writing = b.items.filter((i) => i.type === 'text').length;
   const hints = {
-    select: 'Drag empty space to select · drag notes to move them',
+    select: 'Drag empty space to select · drag notes to move them · right-click for everything',
     note: 'Click the board to drop a note, or double-click one to write',
+    write: 'Click anywhere to write straight on the board, no note',
     box: 'Drag a box, then drop notes inside it',
     link: 'Drag from one note to another',
     pen: 'Draw freely · loop around notes to select them',
     pan: 'Drag to move the board',
   };
   const selected = selection.size ? ` · ${selection.size} selected` : '';
-  setStatus(`${hints[tool] || ''} · ${notes} notes · ${boxes} boxes${selected}`);
+  setStatus(`${hints[tool] || ''} · ${notes} notes · ${writing} writing · ${boxes} boxes${selected}`);
 }
 
 // ------------------------------------------------------------------- tools
@@ -590,6 +652,12 @@ function setTool(next) {
     btn.setAttribute('aria-pressed', String(btn.dataset.tool === next));
   }
   updateStatus();
+}
+
+function makeText(x, y, text = '') {
+  return {
+    id: uid(), type: 'text', x: Math.round(x), y: Math.round(y), w: 120, h: 42, text, size: 26,
+  };
 }
 
 function makeNote(x, y, text = '', color = noteColor) {
@@ -671,7 +739,7 @@ function duplicate() {
   const map = new Map();
   for (const it of [...b.items]) {
     if (!selection.has(it.id)) continue;
-    if (it.type === 'note' || it.type === 'box') {
+    if (it.type === 'note' || it.type === 'box' || it.type === 'text') {
       const copy = { ...it, id: uid(), x: it.x + 28, y: it.y + 28 };
       map.set(it.id, copy.id);
       b.items.push(copy);
@@ -998,7 +1066,7 @@ function marqueeMove(e) {
   const wh = h / v.scale;
   selection = new Set(marquee.base);
   for (const it of board().items) {
-    if (it.type !== 'note' && it.type !== 'box') continue;
+    if (it.type !== 'note' && it.type !== 'box' && it.type !== 'text') continue;
     const hit = it.x + it.w >= wx && it.x <= wx + ww && it.y + it.h >= wy && it.y <= wy + wh;
     if (hit) selection.add(it.id);
   }
@@ -1019,7 +1087,7 @@ function linkingMove(e) {
 }
 
 function finishLink(e) {
-  const targetEl = document.elementFromPoint(e.clientX, e.clientY)?.closest('.note, .box');
+  const targetEl = document.elementFromPoint(e.clientX, e.clientY)?.closest('.note, .box, .loose');
   const toId = targetEl?.dataset.id || null;
   const { from, fromPoint, to } = linking;
   previewSvg.innerHTML = '';
@@ -1089,7 +1157,7 @@ function finishStroke() {
     const [lx, ly] = points[points.length - 1];
     const closed = Math.hypot(lx - fx, ly - fy) < 40 / board().view.scale;
     if (closed) {
-      const inside = board().items.filter((it) => it.type === 'note' && pointInPolygon(centre(it), points));
+      const inside = board().items.filter((it) => (it.type === 'note' || it.type === 'text') && pointInPolygon(centre(it), points));
       if (inside.length) {
         selection = new Set(inside.map((it) => it.id));
         setStatus(`Circled ${inside.length} note${inside.length === 1 ? '' : 's'} — G boxes them, or drag them anywhere.`);
@@ -1118,9 +1186,11 @@ function assignBoxes(ids) {
 
 function onDown(e) {
   if (e.target.closest('dialog')) return;
-  const itemEl = e.target.closest('.note, .box');
+  if (e.target.isContentEditable) return;
+  if (e.button === 2) return; // right-click opens the menu
+  const itemEl = e.target.closest('.note, .box, .loose');
 
-  if (spaceDown || e.button === 1 || e.button === 2) {
+  if (spaceDown || e.button === 1) {
     e.preventDefault();
     startPan(e);
     return;
@@ -1145,6 +1215,14 @@ function onDown(e) {
       save();
       render();
       beginEdit(noteEls.get(note.id), note);
+      return;
+    }
+    case 'write': {
+      if (itemEl && itemEl.classList.contains('loose')) {
+        startLooseEditing(itemEl, itemById(itemEl.dataset.id));
+        return;
+      }
+      createTextAt(toWorld(e), true);
       return;
     }
     case 'box':
@@ -1218,6 +1296,180 @@ function onUp(e) {
     return;
   }
   if (linking) finishLink(e);
+}
+
+// ----------------------------------------------------------- right-click menu
+
+function selectAll() {
+  selection = new Set(board().items
+    .filter((i) => i.type === 'note' || i.type === 'box' || i.type === 'text')
+    .map((i) => i.id));
+  applySelection();
+  updateStatus();
+}
+
+function createTextAt(p, edit = false) {
+  pushUndo();
+  const item = makeText(p.x, p.y, '');
+  board().items.push(item);
+  selection = new Set([item.id]);
+  save();
+  render();
+  if (edit) startLooseEditing(textEls.get(item.id), item);
+  return item;
+}
+
+// Focus on the next frame: the click that creates the writing is still settling,
+// and focusing now would be undone by it (which would blur and delete the empty text).
+function startLooseEditing(el, item) {
+  if (!el || !item) return;
+  requestAnimationFrame(() => {
+    if (itemById(item.id)) beginLooseEdit(el, item);
+  });
+}
+
+function createNoteAt(p) {
+  pushUndo();
+  const note = makeNote(p.x - NOTE_W / 2, p.y - NOTE_H / 2);
+  board().items.push(note);
+  selection = new Set([note.id]);
+  save();
+  render();
+  beginEdit(noteEls.get(note.id), note);
+}
+
+function beginLooseEdit(el, item) {
+  if (!el || !item) return;
+  editState = { item, el, before: item.text || '', snap: snapshot(), loose: true };
+  el.contentEditable = 'true';
+  el.focus();
+  placeCaretEnd(el);
+  el.addEventListener('blur', endLooseEdit, { once: true });
+}
+
+function endLooseEdit() {
+  if (!editState || !editState.loose) return;
+  const { item, el, before, snap } = editState;
+  editState = null;
+  el.contentEditable = 'false';
+  const text = el.textContent.replace(/\u00a0/g, ' ').replace(/[ \t]+$/gm, '').trim();
+  item.text = text;
+  if (text !== before) pushUndo(snap);
+  if (!text) {
+    board().items = board().items.filter((i) => i.id !== item.id);
+    selection.delete(item.id);
+  }
+  save();
+  render();
+}
+
+// Selected writing becomes paper: one note per piece, sized to fit its words.
+function makeNotesFromSelection() {
+  const b = board();
+  const texts = b.items.filter((i) => i.type === 'text' && selection.has(i.id) && String(i.text || '').trim());
+  if (!texts.length) return setStatus('Select some writing first — marquee over it, or loop the pen around it.');
+  pushUndo();
+  const made = [];
+  for (const t of texts) {
+    const note = makeNote(t.x - 13, t.y - 16, t.text, noteColor);
+    note.w = Math.max(NOTE_W, Math.round((t.w || NOTE_W) + 30));
+    note.h = Math.max(NOTE_H, Math.round((t.h || NOTE_H) + 34));
+    b.items.push(note);
+    made.push(note.id);
+  }
+  const gone = new Set(texts.map((t) => t.id));
+  b.items = b.items.filter((i) => !gone.has(i.id));
+  selection = new Set(made);
+  save();
+  render();
+  setStatus(`Made ${made.length} note${made.length === 1 ? '' : 's'} from the writing.`);
+}
+
+function openMenu(clientX, clientY, groups, title) {
+  const flat = [];
+  const body = groups.filter((g) => g.length).map((group, gi) => {
+    const buttons = group.map((item) => {
+      flat.push(item);
+      return `<button type="button" data-m="${flat.length - 1}"${item.disabled ? ' disabled' : ''}>${escapeHtml(item.label)}${item.hint ? `<kbd>${escapeHtml(item.hint)}</kbd>` : ''}</button>`;
+    }).join('');
+    return `${gi ? '<hr>' : ''}${buttons}`;
+  }).join('');
+  menuEl.innerHTML = `${title ? `<div class="menu-title">${escapeHtml(title)}</div>` : ''}${body}`;
+  menuEl._flat = flat;
+  menuEl.hidden = false;
+  menuEl.style.left = '0px';
+  menuEl.style.top = '0px';
+  const r = menuEl.getBoundingClientRect();
+  menuEl.style.left = `${Math.max(8, Math.min(clientX, window.innerWidth - r.width - 8))}px`;
+  menuEl.style.top = `${Math.max(8, Math.min(clientY, window.innerHeight - r.height - 8))}px`;
+}
+
+function closeMenu() {
+  if (menuEl.hidden) return;
+  menuEl.hidden = true;
+  menuEl.innerHTML = '';
+  menuEl._flat = null;
+}
+
+function menuGroupsAt(p, itemEl) {
+  const sel = [...selection].map(itemById).filter(Boolean);
+  const notes = sel.filter((i) => i.type === 'note');
+  const texts = sel.filter((i) => i.type === 'text');
+  const target = itemEl ? itemById(itemEl.dataset.id) : null;
+  const groups = [];
+
+  if (target?.type === 'text') {
+    groups.push([
+      { label: 'Edit writing', hint: 'Double-click', action: () => beginLooseEdit(textEls.get(target.id), target) },
+      { label: texts.length > 1 ? `Make ${texts.length} notes from the writing` : 'Make it a note', hint: '↩', action: makeNotesFromSelection },
+    ]);
+  } else if (target?.type === 'note') {
+    groups.push([
+      { label: 'Edit text', hint: 'Double-click', action: () => beginEdit(noteEls.get(target.id), target) },
+      {
+        label: 'Link from this note',
+        hint: 'L',
+        action: () => {
+          selection = new Set([target.id]);
+          applySelection();
+          setTool('link');
+          setStatus('Drag from that note to another.');
+        },
+      },
+    ]);
+  } else if (target?.type === 'box') {
+    groups.push([
+      { label: 'Edit label', hint: 'Double-click', action: () => beginLabelEdit(boxEls.get(target.id), target) },
+    ]);
+  } else {
+    groups.push([
+      { label: 'Write here', hint: 'W', action: () => createTextAt(p, true) },
+      { label: 'New note here', hint: 'N', action: () => createNoteAt(p) },
+    ]);
+  }
+
+  const actions = [];
+  if (texts.length && target?.type !== 'text') {
+    actions.push({ label: texts.length > 1 ? `Make ${texts.length} notes from the writing` : 'Make note from writing', action: makeNotesFromSelection });
+  }
+  if (notes.length >= 2) actions.push({ label: `Combine ${notes.length} notes into a box`, hint: 'G', action: combine });
+  if (notes.length >= 2) actions.push({ label: 'Tidy selection', hint: 'T', action: tidy });
+  if (sel.length) actions.push({ label: sel.length > 1 ? `Duplicate ${sel.length} items` : 'Duplicate', hint: '⌘D', action: duplicate });
+  if (sel.length) actions.push({ label: sel.length > 1 ? `Delete ${sel.length} items` : 'Delete', hint: '⌫', action: deleteSelection });
+  if (actions.length) groups.push(actions);
+
+  if (target) {
+    groups.push([
+      { label: 'Write here', hint: 'W', action: () => createTextAt(p, true) },
+      { label: 'New note here', hint: 'N', action: () => createNoteAt(p) },
+    ]);
+  }
+  groups.push([
+    { label: 'Select all', hint: '⌘A', action: selectAll },
+    { label: 'Fit board', hint: 'F', action: fitView },
+    { label: 'Brain dump…', action: () => { closeMenu(); dumpDialog.showModal(); } },
+  ]);
+  return groups;
 }
 
 // ------------------------------------------------------------------ export
@@ -1400,6 +1652,18 @@ async function exportPng() {
     ctx.closePath();
     ctx.fill();
 
+    ctx.restore();
+  }
+
+  // writing sits above the paper, the way marker does on a real board
+  for (const it of b.items) {
+    if (it.type !== 'text' || !String(it.text || '').trim()) continue;
+    const size = it.size || 26;
+    ctx.save();
+    ctx.fillStyle = b.surface === 'black' ? '#f4efe3' : b.surface === 'cork' ? '#2c1b06' : '#23262d';
+    ctx.font = `${size}px ${HAND_FONT}`;
+    ctx.textBaseline = 'top';
+    wrapText(ctx, it.text, it.x + 2, it.y + 4, Math.max(140, (it.w || 300) - 6), Math.round(size * 1.28), 60);
     ctx.restore();
   }
 
@@ -1590,6 +1854,38 @@ $('#dump-form').addEventListener('submit', (e) => {
 
 stage.addEventListener('pointerdown', onDown);
 
+// Right-click is the do-what-you-mean menu: write here, add a note, or act on
+// whatever is selected.
+stage.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  if (e.target.closest('dialog')) return;
+  const itemEl = e.target.closest('.note, .box, .loose');
+  if (itemEl && !selection.has(itemEl.dataset.id)) {
+    selection = new Set([itemEl.dataset.id]);
+    applySelection();
+  } else if (!itemEl && selection.size) {
+    selection.clear();
+    applySelection();
+  }
+  const title = !itemEl && selection.size > 1 ? `${selection.size} selected` : null;
+  openMenu(e.clientX, e.clientY, menuGroupsAt(toWorld(e), itemEl), title);
+});
+
+window.addEventListener('pointerdown', (e) => {
+  if (!menuEl.hidden && !e.target.closest('#menu')) closeMenu();
+}, true);
+
+menuEl.addEventListener('contextmenu', (e) => e.preventDefault());
+menuEl.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-m]');
+  if (!btn) return;
+  const item = menuEl._flat?.[Number(btn.dataset.m)];
+  closeMenu();
+  if (item && !item.disabled) item.action();
+});
+
+window.addEventListener('blur', closeMenu);
+
 // Coalesce pointer movement to one update per frame: a mouse can report far more
 // events than the screen can show.
 let moveFrame = 0;
@@ -1673,8 +1969,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (mod && e.key.toLowerCase() === 'a') {
     e.preventDefault();
-    selection = new Set(board().items.filter((i) => i.type === 'note' || i.type === 'box').map((i) => i.id));
-    render();
+    selectAll();
     return;
   }
   if (mod && e.key.toLowerCase() === 'd') {
@@ -1688,6 +1983,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.key === 'Escape') {
+    closeMenu();
     selection.clear();
     previewSvg.innerHTML = '';
     setTool('select');
@@ -1701,6 +1997,7 @@ window.addEventListener('keydown', (e) => {
   switch (e.key.toLowerCase()) {
     case 'v': setTool('select'); break;
     case 'n': setTool('note'); break;
+    case 'w': setTool('write'); break;
     case 'b': setTool('box'); break;
     case 'l': setTool('link'); break;
     case 'p': setTool('pen'); break;
