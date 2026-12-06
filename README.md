@@ -22,10 +22,21 @@ Then open http://localhost:8000.
 ## Notes
 
 - Boards autosave to `localStorage` under `wbcraft.v1`.
-- Keys: V select, N note, W write on the board, B box, L link, P pen, H pan,
-  G combine, T tidy, F fit, Delete remove, Ctrl/Cmd+Z undo.
+- Keys: V select, N note, W write on the board, B box, L link, P pen, E eraser,
+  H pan, G combine, T tidy, F fit, Delete remove, Ctrl/Cmd+Z undo,
+  Ctrl/Cmd+C copy, Ctrl/Cmd+V paste.
+- The pen has four tips (pen, marker, fine tip, highlighter) and six inks; the
+  eraser lifts whole strokes, one undo per gesture.
+- The bottom bar is the status bar: overlays (none, tracing paper, clear film)
+  on the left, the board status in the middle, zoom −/%/+/Fit on the right.
+- Board tabs sit above the status bar: click to switch, `+` to add, right-click
+  (or long-press) a tab to rename, duplicate or close it.
+- Copy a selection with Ctrl/Cmd+C, switch board, paste it there with
+  Ctrl/Cmd+V. Images come from the Image button, a URL, a drop, or a paste.
 - Write straight on the surface with W (no note), select the writing with the
   marquee or the pen, and right-click it to turn it into a note.
-- Right-click anywhere for the menu: write here, add a note, or act on whatever
-  is selected.
+- Right-click (or long-press on touch) anywhere for the menu: write here, add a
+  note, insert an image, or act on whatever is selected.
+- Touch and pen: pointer events throughout, pinch to zoom, two fingers to pan,
+  long-press for the menu, larger targets on coarse pointers.
 - This is a separate project from Moneycraft.
