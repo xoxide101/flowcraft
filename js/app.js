@@ -4,7 +4,12 @@
 // link them. Everything lives in localStorage, so the board is a file in this
 // browser and nothing leaves it.
 //
-// No build step, no dependencies: this file is the whole program.
+// No build step, no dependencies: this file is the whole program, apart from
+// the shared hand-drawn geometry kit vendored from libs/sketch.
+
+import {
+  round1, tiltOf, paperClip, roughRectPoints, pointsPath, arrowSketch,
+} from './vendor/sketch.js';
 
 const NOTE_W = 190;
 const NOTE_H = 150;
@@ -77,7 +82,6 @@ function board() {
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-const round1 = (n) => Math.round(n * 10) / 10;
 const centre = (it) => ({ x: it.x + (it.w || 0) / 2, y: it.y + (it.h || 0) / 2 });
 const itemById = (id) => board().items.find((i) => i.id === id);
 
@@ -268,92 +272,10 @@ function pointInPolygon(point, polygon) {
 
 // ------------------------------------------------------- the hand-made look
 
-// A small deterministic random source, so a note keeps the same tilt and torn
-// edge every time the board is drawn.
-function randSource(seedText) {
-  let h = 2166136261;
-  for (const ch of String(seedText)) {
-    h ^= ch.charCodeAt(0);
-    h = Math.imul(h, 16777619);
-  }
-  return () => {
-    h ^= h << 13;
-    h ^= h >>> 17;
-    h ^= h << 5;
-    return ((h >>> 0) % 10000) / 10000;
-  };
-}
-
-function noteRot(it) {
-  if (typeof it.rot === 'number') return it.rot;
-  const r = randSource(`rot-${it.id}`);
-  return Math.round((r() * 3.6 - 1.8) * 10) / 10;
-}
-
-// Torn paper: a polygon with a little wobble on every edge.
-function paperClip(id) {
-  const r = randSource(`paper-${id}`);
-  const j = (n) => Math.round(n * 10) / 10;
-  const top = [0, 13, 29, 46, 63, 80, 92, 100].map((p) => `${j(p + r() * 1.2 - 0.6)}% ${j(r() * 1.2)}%`);
-  const right = [14, 36, 60, 84].map((p) => `${j(100 - r() * 1.2)}% ${p}%`);
-  const bottom = [100, 86, 70, 52, 34, 18, 8, 0].map((p) => `${j(p + r() * 1.2 - 0.6)}% ${j(100 - r() * 1.2)}%`);
-  const left = [84, 60, 36, 14].map((p) => `${j(r() * 1.2)}% ${p}%`);
-  return `polygon(${[...top, ...right, ...bottom, ...left].join(', ')})`;
-}
-
-// Wobbly rectangle: points along each edge, offset a little. Used for the
-// hand-drawn box outlines and for paper edges in the PNG export.
-function roughRectPoints(x, y, w, h, seedText, step = 30) {
-  const r = randSource(`rough-${seedText}`);
-  const points = [];
-  const edge = (x1, y1, x2, y2) => {
-    const length = Math.hypot(x2 - x1, y2 - y1);
-    const count = Math.max(2, Math.round(length / step));
-    for (let i = 0; i < count; i += 1) {
-      const t = i / count;
-      points.push([
-        x1 + (x2 - x1) * t + (r() - 0.5) * 3.2,
-        y1 + (y2 - y1) * t + (r() - 0.5) * 3.2,
-      ]);
-    }
-  };
-  edge(x, y, x + w, y);
-  edge(x + w, y, x + w, y + h);
-  edge(x + w, y + h, x, y + h);
-  edge(x, y + h, x, y);
-  return points;
-}
-
-function pointsPath(points) {
-  return `${points.map(([x, y], i) => `${i ? 'L' : 'M'}${round1(x)} ${round1(y)}`).join(' ')} Z`;
-}
-
 function boxStroke(surface) {
   if (surface === 'black') return 'rgba(235, 230, 218, 0.6)';
   if (surface === 'cork') return 'rgba(58, 36, 10, 0.62)';
   return 'rgba(58, 50, 34, 0.58)';
-}
-
-// A marker line, not a ruler: the link bows and the head is two strokes.
-function arrowSketch(p1, p2, id) {
-  const dx = p2.x - p1.x;
-  const dy = p2.y - p1.y;
-  const length = Math.hypot(dx, dy) || 1;
-  const nx = -dy / length;
-  const ny = dx / length;
-  const r = randSource(`arrow-${id}`);
-  const bend = (0.05 + r() * 0.13) * length * (r() > 0.5 ? 1 : -1);
-  const cx = (p1.x + p2.x) / 2 + nx * bend;
-  const cy = (p1.y + p2.y) / 2 + ny * bend;
-  const angle = Math.atan2(p2.y - cy, p2.x - cx);
-  const head = Math.min(15, 8 + length * 0.06);
-  const h1 = [p2.x - head * Math.cos(angle - 0.5), p2.y - head * Math.sin(angle - 0.5)];
-  const h2 = [p2.x - head * Math.cos(angle + 0.5), p2.y - head * Math.sin(angle + 0.5)];
-  return {
-    curve: `M${round1(p1.x)} ${round1(p1.y)} Q${round1(cx)} ${round1(cy)} ${round1(p2.x)} ${round1(p2.y)}`,
-    head: `M${round1(h1[0])} ${round1(h1[1])} L${round1(p2.x)} ${round1(p2.y)} L${round1(h2[0])} ${round1(h2[1])}`,
-    control: { x: cx, y: cy },
-  };
 }
 
 // ------------------------------------------------------------------ render
@@ -386,7 +308,7 @@ function render() {
 
 function applyNotePosition(it) {
   const el = noteEls.get(it.id);
-  if (el) el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0) rotate(${noteRot(it)}deg)`;
+  if (el) el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0) rotate(${tiltOf(it)}deg)`;
 }
 
 function applyBoxPosition(it) {
@@ -488,7 +410,7 @@ function drawNotes(b) {
     const paper = el.querySelector('.paper');
     el.style.width = `${it.w}px`;
     el.style.height = `${it.h}px`;
-    el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0) rotate(${noteRot(it)}deg)`;
+    el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0) rotate(${tiltOf(it)}deg)`;
     paper.style.background = pal.bg;
     paper.style.color = pal.ink;
     if (paper.dataset.paper !== it.id) {
@@ -996,7 +918,7 @@ function resizeDrag(e) {
   if (el) {
     el.style.width = `${it.w}px`;
     el.style.height = `${it.h}px`;
-    el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0) rotate(${noteRot(it)}deg)`;
+    el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0) rotate(${tiltOf(it)}deg)`;
   }
   refreshLinkPositions();
 }
@@ -1438,7 +1360,7 @@ async function exportPng() {
   for (const it of b.items) {
     if (it.type !== 'note') continue;
     const pal = palette(it.color);
-    const rot = (noteRot(it) * Math.PI) / 180;
+    const rot = (tiltOf(it) * Math.PI) / 180;
     const cx = it.x + it.w / 2;
     const cy = it.y + it.h / 2;
     const paper = roughRectPoints(it.x, it.y, it.w, it.h, it.id, 18);
