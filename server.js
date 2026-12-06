@@ -16,7 +16,13 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 
 const ROOT = __dirname;
-const PORT = Number(process.env.PORT) || 8787;
+// Plain HTTP on port 80 by default. PORT or PORTS (comma separated) override it;
+// ports below 1024 need root (sudo node server.js).
+const PORT_ARG = process.env.PORTS || process.env.PORT || '';
+const PORTS = (PORT_ARG ? PORT_ARG.split(',') : ['80'])
+  .map((value) => Number(String(value).trim()))
+  .filter((value) => Number.isInteger(value) && value > 0 && value < 65536);
+const IMPLICIT_PORT = !PORT_ARG;
 const DATA_FILE = process.env.WBCRAFT_DATA
   ? path.resolve(process.env.WBCRAFT_DATA)
   : path.join(ROOT, 'data', 'boards.json');
@@ -532,7 +538,7 @@ function serveStatic(req, res, pathname) {
 
 // --------------------------------------------------------------------- boot
 
-const server = http.createServer(async (req, res) => {
+async function handleRequest(req, res) {
   try {
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
@@ -541,7 +547,40 @@ const server = http.createServer(async (req, res) => {
     if (res.headersSent) return res.destroy();
     sendJson(res, err.status || 500, { error: err.message || 'server error' });
   }
-});
+}
+
+const servers = [];
+
+function startOn(port) {
+  return new Promise((resolve) => {
+    const server = http.createServer(handleRequest);
+    const fail = (err) => {
+      server.removeListener('listening', ok);
+      if (err.code === 'EACCES' && port < 1024) {
+        console.error(`WBCraft: port ${port} needs root — run "sudo node server.js", or set PORT=8080.`);
+        if (IMPLICIT_PORT && port === 80) {
+          console.error('WBCraft: starting on http://localhost:8080 instead.');
+          resolve(startOn(8080));
+          return;
+        }
+      } else if (err.code === 'EADDRINUSE') {
+        console.error(`WBCraft: port ${port} is already in use — stop the other process or set PORT.`);
+      } else {
+        console.error(`WBCraft: could not listen on ${port}: ${err.message}`);
+      }
+      resolve(false);
+    };
+    const ok = () => {
+      server.removeListener('error', fail);
+      servers.push(server);
+      console.log(`WBCraft on http://localhost:${port}  (plain HTTP, data: ${DATA_FILE})`);
+      resolve(true);
+    };
+    server.once('error', fail);
+    server.once('listening', ok);
+    server.listen(port, '0.0.0.0');
+  });
+}
 
 process.on('SIGINT', async () => {
   await flush();
@@ -553,6 +592,10 @@ process.on('SIGTERM', async () => {
 });
 
 load();
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`WBCraft server on http://localhost:${PORT}  (data: ${DATA_FILE})`);
-});
+(async () => {
+  for (const port of PORTS) await startOn(port);
+  if (!servers.length) {
+    console.error('WBCraft: no port could be opened.');
+    process.exit(1);
+  }
+})();

@@ -9,10 +9,15 @@ WBCraft runs two ways:
   on the same boards at the same time.
 
 ```
-node server.js                 # http://localhost:8787
-PORT=3000 node server.js       # pick a port
+sudo node server.js            # http://localhost/  (port 80, plain HTTP)
+node server.js                 # not root: falls back to http://localhost:8080
+PORT=8080 node server.js       # pick a port
+PORTS=80,3000 node server.js   # serve on several ports at once
 WBCRAFT_DATA=/tmp/wb.json node server.js
 ```
+
+There is no HTTPS and no TLS setup: the server speaks plain HTTP on purpose, so
+point clients at `http://host/` (port 80) rather than `https://`.
 
 The browser shows `live` in the status bar when it is connected, `local` when
 there is no server, and `sync…` while it is reconnecting.
@@ -26,7 +31,7 @@ hidden per board, and can be taken off as a board of their own.
 
 ## REST API
 
-Base URL: `http://localhost:8787`. All bodies are JSON, all responses are JSON.
+Base URL: `http://localhost` (port 80). All bodies are JSON, all responses are JSON.
 `GET /api` returns this map, `GET /api/health` is the liveness probe.
 
 | Method | Path | Body / result |
@@ -105,19 +110,19 @@ An agent only needs the API. Read, decide, write, verify:
 
 ```bash
 # 1. what is there?
-curl -s localhost:8787/api/state
+curl -s localhost/api/state
 
 # 2. add a note and keep the id
-curl -s localhost:8787/api/boards/BOARD_ID/items \
+curl -s localhost/api/boards/BOARD_ID/items \
   -H 'content-type: application/json' \
   -d '{"type":"note","text":"Agent was here","x":300,"y":200,"color":"mint"}'
 
 # 3. change it later
-curl -s -X PATCH localhost:8787/api/boards/BOARD_ID/items/ITEM_ID \
+curl -s -X PATCH localhost/api/boards/BOARD_ID/items/ITEM_ID \
   -H 'content-type: application/json' -d '{"text":"Agent updated this"}'
 
 # 4. watch for human edits while you work
-curl -N localhost:8787/api/events
+curl -N localhost/api/events
 ```
 
 The same through the CLI, with JSON for parsing:
@@ -152,5 +157,5 @@ Notes for agents:
   rewritten atomically. Back it up by copying the file; reset by deleting it.
 
 Limits worth knowing: the whole document travels on every push, so very large
-image data URLs make sync heavier; there is no auth, so run the server on a
-trusted network only.
+image data URLs make sync heavier. It is an open whiteboard: no accounts, no
+auth, no TLS.

@@ -6,17 +6,24 @@ step, no dependencies, no server — open it and start writing.
 
 ## Run it
 
-Shared boards (server, CLI and agents on the same boards):
+Shared boards (server, CLI and agents on the same boards), plain HTTP on port
+80 — no HTTPS:
 
-    node server.js            # http://localhost:8787
-    PORT=3000 node server.js  # another port
+    sudo node server.js        # http://localhost/  (port 80)
+    node server.js             # not root: falls back to http://localhost:8080
+    PORT=8080 node server.js   # pick another port
+    PORTS=80,3000 node server.js   # several ports at once
+
+If the port is busy or needs privileges the server says so; nothing is served
+over TLS, by design.
 
 Local only (no API, boards stay in this browser):
 
     python3 -m http.server 8000
 
-Then open the URL. The status bar shows `live` when the app is talking to the
-server, `local` when it is not.
+Then open the URL. On port 80 that is just `http://localhost/` (or the machine's
+LAN address). The status bar shows `live` when the app is talking to the server,
+`local` when it is not.
 
 ## Shared boards and agents
 

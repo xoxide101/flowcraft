@@ -10,9 +10,9 @@
 //   node cli.js ink "0,0 40,20 80,0" --color red
 //   node cli.js snapshot --json
 //
-// Server: --url http://host:port or WBCRAFT_URL (default http://127.0.0.1:8787)
+// Server: --url http://host:port or WBCRAFT_URL (default http://127.0.0.1, port 80)
 
-const DEFAULT_URL = process.env.WBCRAFT_URL || 'http://127.0.0.1:8787';
+const DEFAULT_URL = process.env.WBCRAFT_URL || 'http://127.0.0.1';
 
 function parse(argv) {
   const words = [];
@@ -149,6 +149,8 @@ Notes
     sheet unless you pass --layer base.
   - Every change bumps the revision and live browsers update over SSE.
   - --json prints the raw server reply, for scripts and agents.
+  - The server speaks plain HTTP on port 80 by default (sudo node server.js);
+    point the CLI elsewhere with --url http://host:port.
 `;
 
 async function main() {
