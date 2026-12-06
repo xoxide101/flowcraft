@@ -893,6 +893,38 @@ function combine() {
   setStatus(`Combined ${notes.length} notes into one box.`);
 }
 
+// A box is a merge of notes: uncombine frees them again and lifts the box.
+function boxedNotes() {
+  const b = board();
+  const boxes = new Set(
+    b.items
+      .filter((i) => i.type === 'box' && layerOf(i) === activeLayer() && selection.has(i.id))
+      .map((i) => i.id),
+  );
+  for (const it of b.items) {
+    if (it.type === 'note' && it.boxId && selection.has(it.id)) boxes.add(it.boxId);
+  }
+  return b.items.filter((i) => i.type === 'note' && i.boxId && boxes.has(i.boxId) && layerOf(i) === activeLayer());
+}
+
+function uncombine() {
+  const b = board();
+  const notes = boxedNotes();
+  if (!notes.length) return setStatus('Select a box, or a note inside one, to uncombine it into free items.');
+  const boxIds = new Set(notes.map((n) => n.boxId));
+  pushUndo();
+  for (const n of notes) n.boxId = null;
+  b.items = b.items.filter((i) => {
+    if (i.type === 'box' && boxIds.has(i.id)) return false;
+    if (i.type === 'arrow' && (boxIds.has(i.from) || boxIds.has(i.to))) return false;
+    return true;
+  });
+  selection = new Set(notes.map((n) => n.id));
+  save();
+  render();
+  setStatus(`Uncombined ${notes.length} note${notes.length === 1 ? '' : 's'} — they are free items again.`);
+}
+
 function tidy() {
   const b = board();
   const notes = b.items.filter((i) => i.type === 'note' && layerOf(i) === activeLayer() && (selection.size ? selection.has(i.id) : true));
@@ -2086,6 +2118,7 @@ function menuGroupsAt(p, itemEl) {
     actions.push({ label: texts.length > 1 ? `Make ${texts.length} notes from the writing` : 'Make note from writing', action: makeNotesFromSelection });
   }
   if (notes.length >= 2) actions.push({ label: `Combine ${notes.length} notes into a box`, hint: 'G', action: combine });
+  if (boxedNotes().length) actions.push({ label: 'Uncombine into free notes', hint: '⇧G', action: uncombine });
   if (notes.length >= 2) actions.push({ label: 'Tidy selection', hint: 'T', action: tidy });
   if (sel.length) actions.push({ label: 'Copy', hint: '⌘C', action: copySelection });
   if (clipboard.length) actions.push({ label: 'Paste here', hint: '⌘V', action: pasteClipboard });
@@ -2481,6 +2514,7 @@ for (const btn of document.querySelectorAll('.tool[data-tool]')) {
 }
 
 $('#combine').addEventListener('click', combine);
+$('#uncombine').addEventListener('click', uncombine);
 $('#tidy').addEventListener('click', tidy);
 $('#duplicate').addEventListener('click', duplicate);
 $('#remove').addEventListener('click', deleteSelection);
@@ -2770,7 +2804,10 @@ window.addEventListener('keydown', (e) => {
     case 'p': setTool('pen'); break;
     case 'e': setTool('eraser'); break;
     case 'h': setTool('pan'); break;
-    case 'g': combine(); break;
+    case 'g':
+      if (e.shiftKey) uncombine();
+      else combine();
+      break;
     case 't': tidy(); break;
     case 'f': fitView(); break;
     default: break;

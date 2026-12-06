@@ -38,6 +38,7 @@
 
         <div class="tool-group actions" id="selection-tools" role="group" aria-label="Selection actions" hidden>
           <button class="tool" id="combine" title="Put selected notes in one box (G)">Combine</button>
+          <button class="tool" id="uncombine" title="Take the notes out of their box (Shift+G)">Uncombine</button>
           <button class="tool" id="tidy" title="Line up and sort notes (T)">Tidy</button>
           <button class="tool" id="duplicate" title="Duplicate selection (Ctrl/Cmd+D)">Duplicate</button>
           <button class="tool danger" id="remove" title="Delete selection (Del)">Delete</button>
@@ -171,7 +172,7 @@
               <li><b>E</b> erases ink: drag across a stroke to lift it.</li>
               <li><b>Sheet</b> at the bottom left picks where you draw: the board, <b>tracing paper</b>, or <b>clear film</b>. What you add stays on that sheet and is saved with the board.</li>
               <li>The <b>Tracing</b> and <b>Film</b> buttons show or hide each sheet; <b>⧉</b> takes the sheet you are on off as a board of its own.</li>
-              <li><b>G</b> boxes selected notes, <b>B</b> draws a box, <b>L</b> links two things.</li>
+              <li><b>G</b> boxes selected notes, <b>Shift+G</b> takes them back out as free items; <b>B</b> draws a box, <b>L</b> links two things.</li>
             </ul>
           </div>
           <div>
@@ -189,6 +190,6 @@
       </form>
     </dialog>
 
-    <script type="module" src="./js/app.js?v=23"></script>
+    <script type="module" src="./js/app.js?v=24"></script>
   </body>
 </html>

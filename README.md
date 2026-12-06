@@ -53,8 +53,11 @@ Full endpoint table, item shapes, agent recipes and the merge rules:
 
 - Boards autosave to `localStorage` under `wbcraft.v1`.
 - Keys: V select, N note, W write on the board, B box, L link, P pen, E eraser,
-  H pan, G combine, T tidy, F fit, Delete remove, Ctrl/Cmd+Z undo,
-  Ctrl/Cmd+C copy, Ctrl/Cmd+V paste.
+  H pan, G combine, Shift+G uncombine, T tidy, F fit, Delete remove,
+  Ctrl/Cmd+Z undo, Ctrl/Cmd+C copy, Ctrl/Cmd+V paste.
+- A box groups notes. **Combine** (G) puts the selected notes in one box;
+  **Uncombine** (Shift+G) takes the notes back out as free items and removes the
+  box. Both are one undo step.
 - The pen has four tips (pen, marker, fine tip, highlighter) and six inks; the
   eraser lifts whole strokes, one undo per gesture.
 - The bottom bar is the status bar: sheets (board, tracing paper, clear film)
