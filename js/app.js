@@ -289,6 +289,13 @@ function redo() {
   setStatus('Redone.');
 }
 
+function refreshHistory() {
+  const undoBtn = $('#undo');
+  const redoBtn = $('#redo');
+  if (undoBtn) undoBtn.disabled = !undoStack.length;
+  if (redoBtn) redoBtn.disabled = !redoStack.length;
+}
+
 // ---------------------------------------------------------------- geometry
 
 function toWorld(e) {
@@ -805,6 +812,7 @@ function setStatus(text) {
 function updateStatus() {
   const b = board();
   if (!b) return;
+  refreshHistory();
   const notes = b.items.filter((i) => i.type === 'note').length;
   const boxes = b.items.filter((i) => i.type === 'box').length;
   const writing = b.items.filter((i) => i.type === 'text').length;
@@ -2515,6 +2523,8 @@ for (const btn of document.querySelectorAll('.tool[data-tool]')) {
 
 $('#combine').addEventListener('click', combine);
 $('#uncombine').addEventListener('click', uncombine);
+$('#undo').addEventListener('click', undo);
+$('#redo').addEventListener('click', redo);
 $('#tidy').addEventListener('click', tidy);
 $('#duplicate').addEventListener('click', duplicate);
 $('#remove').addEventListener('click', deleteSelection);

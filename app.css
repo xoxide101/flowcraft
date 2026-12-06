@@ -132,6 +132,13 @@ select {
 .btn.ghost:hover { color: var(--ink); background: #22252b; }
 .btn.icon { padding: 6px 10px; font-weight: 700; }
 
+.history { display: flex; gap: 4px; }
+.history .btn { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; padding: 6px 7px; }
+.history svg { display: block; }
+.btn:disabled, .tool:disabled { opacity: 0.35; cursor: default; }
+.btn:disabled:hover { background: var(--panel-2); border-color: var(--line); }
+.btn:disabled:active { transform: none; }
+
 select {
   padding: 6px 8px;
   min-width: 120px;
