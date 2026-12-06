@@ -37,6 +37,8 @@ Then open http://localhost:8000.
   marquee or the pen, and right-click it to turn it into a note.
 - Right-click (or long-press on touch) anywhere for the menu: write here, add a
   note, insert an image, or act on whatever is selected.
+- Mouse: wheel scrolls the board, Ctrl/Cmd+wheel zooms, and holding the middle
+  button pans from anywhere on the board (no browser autoscroll).
 - Touch and pen: pointer events throughout, pinch to zoom, two fingers to pan,
   long-press for the menu, larger targets on coarse pointers.
 - This is a separate project from Moneycraft.

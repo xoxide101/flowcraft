@@ -2403,6 +2403,15 @@ window.addEventListener('pointercancel', (e) => {
   if (pointers.size < 2) pinch = null;
 }, true);
 
+// The middle button is the hand tool: suppress the browser's autoscroll and
+// middle-click paste so the whole gesture belongs to the board.
+stage.addEventListener('mousedown', (e) => {
+  if (e.button === 1) e.preventDefault();
+});
+stage.addEventListener('auxclick', (e) => {
+  if (e.button === 1) e.preventDefault();
+});
+
 stage.addEventListener('pointerdown', onDown);
 
 // Right-click is the do-what-you-mean menu: write here, add a note, or act on
