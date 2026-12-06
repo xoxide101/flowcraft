@@ -276,7 +276,8 @@ body[data-tool="pan"] #stage { cursor: grab; }
 body.panning #stage { cursor: grabbing; }
 body.dragging #stage { cursor: grabbing; }
 
-#world {
+#world,
+#world-sheets {
   position: absolute;
   top: 0;
   left: 0;
@@ -286,7 +287,8 @@ body.dragging #stage { cursor: grabbing; }
   will-change: transform;
 }
 
-#boxes, #notes, #texts {
+#boxes, #notes, #texts,
+#boxes-s, #notes-s, #texts-s {
   position: absolute;
   top: 0;
   left: 0;
@@ -294,7 +296,8 @@ body.dragging #stage { cursor: grabbing; }
   height: 0;
 }
 
-#shapes, #ink, #links, #preview {
+#shapes, #ink, #links, #preview,
+#shapes-s, #ink-s, #links-s {
   position: absolute;
   top: 0;
   left: 0;
@@ -792,7 +795,8 @@ body[data-film="1"] #overlay-film { display: block; }
 
 /* ------------------------------------------------------------------ images */
 
-#images {
+#images,
+#images-s {
   position: absolute;
   top: 0;
   left: 0;

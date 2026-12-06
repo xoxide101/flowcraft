@@ -76,6 +76,14 @@ const statusEl = $('#status');
 const zoomLabel = $('#zoom-label');
 const tabsEl = $('#board-tabs');
 const imagesLayer = $('#images');
+const worldSheets = $('#world-sheets');
+const imagesSheetLayer = $('#images-s');
+const shapesSheetSvg = $('#shapes-s');
+const boxesSheetLayer = $('#boxes-s');
+const notesSheetLayer = $('#notes-s');
+const textsSheetLayer = $('#texts-s');
+const inkSheetSvg = $('#ink-s');
+const linksSheetSvg = $('#links-s');
 const surfaceSelect = $('#surface-select');
 const sheetSelect = $('#sheet-select');
 const penPop = $('#pen-pop');
@@ -337,6 +345,7 @@ function applyView() {
   if (!b) return;
   document.body.dataset.surface = b.surface;
   world.style.transform = `translate3d(${b.view.x}px, ${b.view.y}px, 0) scale(${b.view.scale})`;
+  worldSheets.style.transform = world.style.transform;
   zoomLabel.textContent = `${Math.round(b.view.scale * 100)}%`;
   surfaceSelect.value = b.surface;
   const layer = activeLayer();
@@ -459,7 +468,7 @@ function drawImages(b) {
       el.className = 'image-item';
       el.dataset.id = it.id;
       el.innerHTML = '<img alt="" draggable="false" /><span class="image-handle" title="Resize"></span>';
-      imagesLayer.appendChild(el);
+      (layerOf(it) === 'base' ? imagesLayer : imagesSheetLayer).appendChild(el);
       imageEls.set(it.id, el);
     }
     el.style.width = `${it.w}px`;
@@ -493,7 +502,7 @@ function drawBoxes(b) {
         const item = itemById(el.dataset.id);
         if (item) beginLabelEdit(el, item);
       });
-      boxesLayer.appendChild(el);
+      (layerOf(it) === 'base' ? boxesLayer : boxesSheetLayer).appendChild(el);
       boxEls.set(it.id, el);
     }
     el.style.width = `${it.w}px`;
@@ -529,7 +538,7 @@ function drawNotes(b) {
         const item = itemById(el.dataset.id);
         if (item) beginEdit(el, item);
       });
-      notesLayer.appendChild(el);
+      (layerOf(it) === 'base' ? notesLayer : notesSheetLayer).appendChild(el);
       noteEls.set(it.id, el);
     }
     const pal = palette(it.color);
@@ -581,7 +590,7 @@ function drawTexts(b) {
         const item = itemById(el.dataset.id);
         if (item) beginLooseEdit(el, item);
       });
-      textsLayer.appendChild(el);
+      (layerOf(it) === 'base' ? textsLayer : textsSheetLayer).appendChild(el);
       textEls.set(it.id, el);
     }
     el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0)`;
@@ -621,7 +630,7 @@ function drawInk(b) {
       path.setAttribute('stroke-linecap', 'round');
       path.setAttribute('stroke-linejoin', 'round');
       path.setAttribute('opacity', '0.9');
-      inkSvg.appendChild(path);
+      (layerOf(it) === 'base' ? inkSvg : inkSheetSvg).appendChild(path);
       inkEls.set(it.id, path);
     }
           path.setAttribute('d', strokePath(it.points));
@@ -656,7 +665,7 @@ function drawShapes(b) {
     let g = shapeEls.get(it.id);
     if (!g) {
       g = document.createElementNS(SVG_NS, 'g');
-      shapesSvg.appendChild(g);
+      (layerOf(it) === 'base' ? shapesSvg : shapesSheetSvg).appendChild(g);
       shapeEls.set(it.id, g);
     }
     g.setAttribute('transform', `translate(${it.x} ${it.y})`);
@@ -679,7 +688,8 @@ function redrawBoxShape(it) {
     shapeEls.set(it.id, g);
   }
   g.setAttribute('transform', `translate(${it.x} ${it.y})`);
-  g.innerHTML = boxShapeMarkup(it, boxStroke(board().surface));
+      g.innerHTML = boxShapeMarkup(it, boxStroke(board().surface));
+    if (!g.parentNode) (layerOf(it) === 'base' ? shapesSvg : shapesSheetSvg).appendChild(g);
 }
 
 // Links are two paths per arrow, kept in a map so a drag can rewrite just their
@@ -693,17 +703,18 @@ function drawLinks(b) {
     live.add(it.id);
     let parts = linkEls.get(it.id);
     if (!parts) {
+      const host = layerOf(it) === 'base' ? linksSvg : linksSheetSvg;
       const curve = document.createElementNS(SVG_NS, 'path');
       curve.setAttribute('fill', 'none');
       curve.setAttribute('stroke-width', '2.4');
       curve.setAttribute('stroke-linecap', 'round');
-      linksSvg.appendChild(curve);
+      host.appendChild(curve);
       const head = document.createElementNS(SVG_NS, 'path');
       head.setAttribute('fill', 'none');
       head.setAttribute('stroke-width', '2.4');
       head.setAttribute('stroke-linecap', 'round');
       head.setAttribute('stroke-linejoin', 'round');
-      linksSvg.appendChild(head);
+      host.appendChild(head);
       parts = { curve, head };
       linkEls.set(it.id, parts);
     }

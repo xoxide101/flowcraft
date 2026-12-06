@@ -7,7 +7,7 @@
     <meta name="description" content="A local-first idea board: write notes, circle them, drag them into boxes and link ideas together." />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#1a1c20" />
-    <link rel="stylesheet" href="./app.css?v=13" />
+    <link rel="stylesheet" href="./app.css?v=14" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231a1c20'/%3E%3Crect x='7' y='7' width='8' height='8' fill='%23ffd166'/%3E%3Crect x='17' y='7' width='8' height='8' fill='%23ef6f6c'/%3E%3Crect x='7' y='17' width='8' height='8' fill='%236fb3ff'/%3E%3Crect x='17' y='17' width='8' height='8' fill='%238ad07a'/%3E%3C/svg%3E" />
   </head>
   <body data-surface="white" data-tool="select" data-sheet="base" data-tracing="0" data-film="0">
@@ -90,10 +90,21 @@
         <div id="texts"></div>
         <svg id="ink" aria-hidden="true"></svg>
         <svg id="links" aria-hidden="true"></svg>
-        <svg id="preview" aria-hidden="true"></svg>
       </div>
       <div id="overlay" aria-hidden="true"></div>
       <div id="overlay-film" aria-hidden="true"></div>
+
+      <!-- sheet marks live above the tint, so ink and notes stay sharp -->
+      <div id="world-sheets">
+        <div id="images-s"></div>
+        <svg id="shapes-s" aria-hidden="true"></svg>
+        <div id="boxes-s"></div>
+        <div id="notes-s"></div>
+        <div id="texts-s"></div>
+        <svg id="ink-s" aria-hidden="true"></svg>
+        <svg id="links-s" aria-hidden="true"></svg>
+        <svg id="preview" aria-hidden="true"></svg>
+      </div>
       <div id="marquee" hidden></div>
     </main>
 
@@ -177,6 +188,6 @@
       </form>
     </dialog>
 
-    <script type="module" src="./js/app.js?v=20"></script>
+    <script type="module" src="./js/app.js?v=21"></script>
   </body>
 </html>
