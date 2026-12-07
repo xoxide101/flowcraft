@@ -51,14 +51,46 @@ const PALETTE = [
 ];
 
 const INKS = [
+  // Row 1: Neutrals
   { id: 'ink', name: 'Charcoal', color: '#1b1a19' },
+  { id: 'slate', name: 'Slate', color: '#485460' },
+  { id: 'silver', name: 'Cool Gray', color: '#8a94a6' },
+  { id: 'chalk', name: 'Pure White', color: '#ffffff' },
+  // Row 2: Blues
+  { id: 'navy', name: 'Navy', color: '#00396b' },
   { id: 'blue', name: 'Fabric Blue', color: '#0078d4' },
-  { id: 'red', name: 'Crimson', color: '#e81123' },
-  { id: 'green', name: 'Emerald', color: '#107c10' },
-  { id: 'orange', name: 'Tangerine', color: '#f7630c' },
-  { id: 'violet', name: 'Violet', color: '#8764b8' },
+  { id: 'azure', name: 'Azure', color: '#2899f5' },
+  { id: 'sky', name: 'Sky Blue', color: '#56ccf2' },
+  // Row 3: Teals & Cyans
+  { id: 'deepteal', name: 'Deep Teal', color: '#005b70' },
   { id: 'teal', name: 'Teal', color: '#00b7c3' },
-  { id: 'chalk', name: 'White', color: '#ffffff' },
+  { id: 'aqua', name: 'Aqua', color: '#2ce6ce' },
+  { id: 'mintink', name: 'Mint', color: '#6ee7b7' },
+  // Row 4: Greens
+  { id: 'forest', name: 'Forest', color: '#0b6a0b' },
+  { id: 'green', name: 'Emerald', color: '#107c10' },
+  { id: 'leaf', name: 'Leaf Green', color: '#2ecc71' },
+  { id: 'lime', name: 'Lime', color: '#84cc16' },
+  // Row 5: Yellows & Golds
+  { id: 'sun', name: 'Sun Yellow', color: '#ffd60a' },
+  { id: 'gold', name: 'Gold', color: '#f59e0b' },
+  { id: 'amber', name: 'Amber', color: '#ff8c00' },
+  { id: 'orange', name: 'Tangerine', color: '#f7630c' },
+  // Row 6: Reds & Corals
+  { id: 'crimson', name: 'Deep Red', color: '#a4262c' },
+  { id: 'red', name: 'Crimson', color: '#e81123' },
+  { id: 'coral', name: 'Coral', color: '#ff5252' },
+  { id: 'salmon', name: 'Salmon', color: '#ff8a80' },
+  // Row 7: Pinks & Magentas
+  { id: 'berry', name: 'Berry', color: '#9b1c5d' },
+  { id: 'magenta', name: 'Magenta', color: '#e3008c' },
+  { id: 'hotpink', name: 'Hot Pink', color: '#ff4da6' },
+  { id: 'rose', name: 'Rose Pink', color: '#ff9ec7' },
+  // Row 8: Purples & Earth
+  { id: 'indigo', name: 'Indigo', color: '#4f46e5' },
+  { id: 'violet', name: 'Violet', color: '#8764b8' },
+  { id: 'lavender', name: 'Lavender', color: '#b794f4' },
+  { id: 'espresso', name: 'Espresso', color: '#6b3e26' },
 ];
 
 const PENS = {
