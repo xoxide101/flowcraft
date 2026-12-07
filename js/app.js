@@ -6331,7 +6331,7 @@ visioStudio = initVisioStudio({
   exportSvg,
   exportPng,
   openBoardFile: () => boardInput?.click(),
-  saveBoardJson,
+  saveBoardJson: saveBoardFile,
   newBoard,
   setStatus,
   duplicateSelection: duplicate,
