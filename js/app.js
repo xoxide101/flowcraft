@@ -13,6 +13,7 @@ import {
 import { startSync } from './sync.js?v=3';
 import { sampleBoard } from './samples.js?v=4';
 import { installCommands } from './commands.js?v=14';
+import { parseVisio } from './visio.js?v=1';
 
 const NOTE_W = 190;
 const NOTE_H = 150;
@@ -2358,6 +2359,19 @@ function shareSelection() {
   }
 }
 
+async function importVisioFile(file, at) {
+  try {
+    const { board: raw, stats } = await parseVisio(await file.arrayBuffer());
+    if (!raw.items.length) return setStatus('That Visio page has no shapes to import.');
+    const loaded = addBoardFromJson(raw);
+    const page = stats.pages > 1 ? ` (page 1 of ${stats.pages})` : '';
+    setStatus(`Imported ${stats.shapes} Visio shape${stats.shapes === 1 ? '' : 's'} and ${stats.arrows} connector${stats.arrows === 1 ? '' : 's'}${page} into “${loaded.name}”.`);
+    if (at) fitView();
+  } catch (error) {
+    setStatus(`Could not import that Visio file: ${error.message}`);
+  }
+}
+
 function openBoardFile(file) {
   const reader = new FileReader();
   reader.onload = () => {
@@ -3699,7 +3713,8 @@ $('#insert-image').addEventListener('click', () => {
 });
 boardInput.addEventListener('change', () => {
   const file = boardInput.files?.[0];
-  if (file) openBoardFile(file);
+  if (file && /\.vsdx$/i.test(file.name)) importVisioFile(file);
+  else if (file) openBoardFile(file);
   boardInput.value = '';
 });
 
@@ -3720,7 +3735,7 @@ $('#more').addEventListener('click', () => {
     [
       { label: 'Load sample board', action: loadSample },
       { label: 'Save board as JSON…', action: saveBoardFile },
-      { label: 'Open board file…', action: () => { boardInput.value = ''; boardInput.click(); } },
+      { label: 'Open board or Visio file…', action: () => { boardInput.value = ''; boardInput.click(); } },
       { label: 'Clear this board', action: clearBoard },
     ],
     [
@@ -3862,7 +3877,10 @@ stage.addEventListener('dblclick', (e) => {
 stage.addEventListener('dragover', (e) => e.preventDefault());
 stage.addEventListener('drop', (e) => {
   e.preventDefault();
-  const file = [...(e.dataTransfer?.files || [])].find((f) => String(f.type).startsWith('image/'));
+  const files = [...(e.dataTransfer?.files || [])];
+  const visio = files.find((f) => /\.vsdx$/i.test(f.name));
+  if (visio) return importVisioFile(visio, toWorld(e));
+  const file = files.find((f) => String(f.type).startsWith('image/'));
   if (file) insertImageFile(file, toWorld(e));
 });
 

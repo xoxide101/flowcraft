@@ -3,6 +3,16 @@
 The version lives here, in `CraftBoard.version` (`js/commands.js`), in the README
 and in the zip name. They should always say the same number.
 
+## 0.11.7
+
+- **Import Visio drawings (.vsdx).** The More menu and drag-and-drop now take a
+  `.vsdx`, unpack it in the browser (no dependencies, store and deflate) and turn
+  page 1 into a board: boxes keep position, size, text and the nearest flowchart
+  shape; connectors become straight links between the shapes they touch. Theme,
+  masters, rotations and extra pages are not carried over.
+- `node test/visio.mjs` builds .vsdx packages in memory and checks the parser;
+  `test/fixtures/flow.vsdx` is the same drawing for trying the UI.
+
 ## 0.11.6
 
 - **The app renders its hand-drawn geometry through wasm** when `?engine=wasm`
