@@ -768,6 +768,8 @@ body[data-film="1"] #overlay-film { display: block; }
 }
 .sheet-group #sheet-detach { padding: 4px 8px; font-size: 14px; line-height: 1; }
 .sheet-group #sheet-detach:disabled { opacity: 0.35; cursor: default; }
+.sheet-group #sheet-snapshot { padding: 4px 7px; font-size: 11px; letter-spacing: 0.02em; }
+.sheet-group #sheet-snapshot:disabled { opacity: 0.35; cursor: default; }
 
 /* ---------------------------------------------------------------- pen menu */
 

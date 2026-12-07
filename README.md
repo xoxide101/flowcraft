@@ -65,8 +65,11 @@ Full endpoint table, item shapes, agent recipes and the merge rules:
   on the left, the board status in the middle, zoom −/%/+/Fit on the right.
 - A sheet is a real layer, saved with its board. Pick one under Sheet and new
   notes, ink and pictures stay on it, over or under the board's own work; the
-  Tracing and Film buttons show or hide each sheet. ⧉ takes the sheet you are on
-  off the board and makes it a board of its own, ready to show and add to.
+  Tracing and Film buttons show or hide each sheet. **Snap** keeps a picture of
+  what shows through the sheet you are on (the board, plus the tracing paper
+  under the film) as one image on that sheet, so the writing and the view it was
+  traced from can be carried together. ⧉ takes the sheet you are on off the board
+  and makes it a board of its own, ready to show and add to.
 - Board tabs sit above the status bar: click to switch, `+` to add, right-click
   (or long-press) a tab to rename, duplicate or close it.
 - Copy a selection with Ctrl/Cmd+C, switch board, paste it there with

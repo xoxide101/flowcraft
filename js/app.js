@@ -362,6 +362,33 @@ function contentBounds() {
   return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
 }
 
+// The box one sheet's own writing covers, so a snapshot can frame just that.
+function layerBounds(layer) {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  const grow = (x, y) => {
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (x > maxX) maxX = x;
+    if (y > maxY) maxY = y;
+  };
+  let found = false;
+  for (const it of board().items) {
+    if (layerOf(it) !== layer) continue;
+    found = true;
+    if (it.type === 'note' || it.type === 'box' || it.type === 'text' || it.type === 'image') {
+      grow(it.x, it.y);
+      grow(it.x + it.w, it.y + it.h);
+    } else if (it.type === 'stroke') {
+      for (const [x, y] of it.points) grow(x, y);
+    }
+  }
+  if (!found || minX === Infinity) return null;
+  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+}
+
 function pointInPolygon(point, polygon) {
   let inside = false;
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
@@ -406,6 +433,8 @@ function applyView() {
   if (detachBtn) {
     detachBtn.disabled = layer === 'base' || !b.items.some((it) => layerOf(it) === layer);
   }
+  const snapBtn = $('#sheet-snapshot');
+  if (snapBtn) snapBtn.disabled = layer === 'base' || !layerBounds(layer);
 }
 
 function render() {
@@ -2315,46 +2344,27 @@ function slug(text) {
   return String(text || 'board').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'board';
 }
 
-async function exportPng() {
-  const b = board();
-  const bounds = contentBounds();
-  if (!bounds) return setStatus('Nothing on this board to export yet.');
-
-  const pad = 70;
-  const dpr = 2;
-  const w = Math.max(320, Math.round(bounds.w + pad * 2));
-  const h = Math.max(240, Math.round(bounds.h + pad * 2));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(w * dpr);
-  canvas.height = Math.round(h * dpr);
-  const ctx = canvas.getContext('2d');
-  ctx.scale(dpr, dpr);
-  ctx.translate(-bounds.x + pad, -bounds.y + pad);
-
-  ctx.fillStyle = SURFACES[b.surface].bg;
-  ctx.fillRect(bounds.x - pad, bounds.y - pad, w, h);
-  drawDots(ctx, bounds, pad, b.surface);
-  if (b.surface === 'cork') drawCork(ctx, bounds, pad, w, h);
-
-  // hidden sheets stay out of the export, just as they are out of sight
-  const exportItems = b.items.filter((it) => sheetShown(layerOf(it)));
-
-  // pictures, loaded first so the PNG can draw them synchronously below
-  const imageSources = new Map();
-  for (const it of exportItems) {
+// Shared by the PNG export and the sheet snapshot: both paint the same items.
+async function loadItemImages(items) {
+  const images = new Map();
+  for (const it of items) {
     if (it.type !== 'image') continue;
     const img = new Image();
     img.src = it.src;
     try {
       await img.decode();
     } catch {
-      /* a broken picture just does not appear in the export */
+      /* a broken picture just does not appear */
     }
-    imageSources.set(it.id, img);
+    images.set(it.id, img);
   }
-  for (const it of exportItems) {
+  return images;
+}
+
+function paintItems(ctx, b, items, images) {
+  for (const it of items) {
     if (it.type !== 'image') continue;
-    const img = imageSources.get(it.id);
+    const img = images.get(it.id);
     if (!img || !img.width) continue;
     ctx.save();
     ctx.shadowColor = 'rgba(20, 14, 4, 0.25)';
@@ -2364,7 +2374,7 @@ async function exportPng() {
     ctx.restore();
   }
 
-  for (const it of exportItems) {
+  for (const it of items) {
     if (it.type !== 'box') continue;
     const stroke = b.surface === 'black' ? 'rgba(235,230,218,0.7)' : b.surface === 'cork' ? 'rgba(58,36,10,0.7)' : 'rgba(58,50,34,0.68)';
     ctx.save();
@@ -2402,7 +2412,7 @@ async function exportPng() {
     }
   }
 
-  for (const it of exportItems) {
+  for (const it of items) {
     if (it.type !== 'note') continue;
     const pal = palette(it.color);
     const rot = (tiltOf(it) * Math.PI) / 180;
@@ -2449,7 +2459,7 @@ async function exportPng() {
   }
 
   // writing sits above the paper, the way marker does on a real board
-  for (const it of exportItems) {
+  for (const it of items) {
     if (it.type !== 'text' || !String(it.text || '').trim()) continue;
     const size = it.size || 26;
     ctx.save();
@@ -2460,7 +2470,7 @@ async function exportPng() {
     ctx.restore();
   }
 
-  for (const it of exportItems) {
+  for (const it of items) {
     if (it.type !== 'stroke' || !it.points.length) continue;
     ctx.beginPath();
     it.points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
@@ -2471,7 +2481,7 @@ async function exportPng() {
     ctx.stroke();
   }
 
-  for (const it of exportItems) {
+  for (const it of items) {
     if (it.type !== 'arrow') continue;
     const ends = arrowEnds(it);
     if (!ends) continue;
@@ -2493,6 +2503,34 @@ async function exportPng() {
     ctx.lineTo(ends.p2.x - head * Math.cos(angle + 0.5), ends.p2.y - head * Math.sin(angle + 0.5));
     ctx.stroke();
   }
+}
+
+async function exportPng() {
+  const b = board();
+  const bounds = contentBounds();
+  if (!bounds) return setStatus('Nothing on this board to export yet.');
+
+  const pad = 70;
+  const dpr = 2;
+  const w = Math.max(320, Math.round(bounds.w + pad * 2));
+  const h = Math.max(240, Math.round(bounds.h + pad * 2));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.translate(-bounds.x + pad, -bounds.y + pad);
+
+  ctx.fillStyle = SURFACES[b.surface].bg;
+  ctx.fillRect(bounds.x - pad, bounds.y - pad, w, h);
+  drawDots(ctx, bounds, pad, b.surface);
+  if (b.surface === 'cork') drawCork(ctx, bounds, pad, w, h);
+
+  // hidden sheets stay out of the export, just as they are out of sight
+  const exportItems = b.items.filter((it) => sheetShown(layerOf(it)));
+
+  const imageSources = await loadItemImages(exportItems);
+  paintItems(ctx, b, exportItems, imageSources);
 
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
   if (!blob) return setStatus('Could not draw the PNG in this browser.');
@@ -2503,6 +2541,57 @@ async function exportPng() {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
   setStatus(`Exported ${w}×${h} PNG.`);
+}
+
+// The sheets are transparent, so a snapshot is a picture of what shows through
+// the active one. It lands as an image on that sheet: two layers only, and the
+// picture travels wherever the sheet goes.
+const SNAPSHOT_BELOW = { tracing: ['base'], film: ['base', 'tracing'] };
+
+async function snapshotUnderlay() {
+  const b = board();
+  const layer = activeLayer();
+  if (layer === 'base') {
+    return setStatus('Pick the tracing paper or the clear film under Sheet first — the snapshot is what shows through it.');
+  }
+  const bounds = layerBounds(layer);
+  if (!bounds) return setStatus(`Nothing on the ${SHEETS[layer]} yet — write or draw on it first.`);
+  const under = b.items.filter((it) => SNAPSHOT_BELOW[layer].includes(layerOf(it)) && sheetShown(layerOf(it)));
+  if (!under.length) return setStatus('There is nothing under this sheet to catch yet.');
+
+  const pad = 26;
+  const w = Math.max(80, Math.round(bounds.w + pad * 2));
+  const h = Math.max(60, Math.round(bounds.h + pad * 2));
+  const dpr = Math.min(2, 1600 / Math.max(w, h));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.translate(-(bounds.x - pad), -(bounds.y - pad));
+  paintItems(ctx, b, under, await loadItemImages(under));
+  let src = canvas.toDataURL('image/png');
+  if (src.length > 3000000) {
+    const flat = document.createElement('canvas');
+    flat.width = canvas.width;
+    flat.height = canvas.height;
+    const fctx = flat.getContext('2d');
+    fctx.fillStyle = '#ffffff';
+    fctx.fillRect(0, 0, flat.width, flat.height);
+    fctx.drawImage(canvas, 0, 0);
+    src = flat.toDataURL('image/jpeg', 0.86);
+  }
+
+  pushUndo();
+  const item = {
+    id: uid(), type: 'image', src,
+    x: Math.round(bounds.x - pad), y: Math.round(bounds.y - pad), w, h,
+  };
+  addItem(item);
+  selection = new Set([item.id]);
+  save();
+  render();
+  setStatus(`Snapshot of what is under the ${SHEETS[layer]} — it sits on the sheet and travels with it.`);
 }
 
 // ------------------------------------------------------------------ boards
@@ -2648,6 +2737,7 @@ for (const btn of document.querySelectorAll('.sheet-eye')) {
   btn.addEventListener('click', () => toggleSheet(btn.dataset.sheet));
 }
 $('#sheet-detach').addEventListener('click', detachSheet);
+$('#sheet-snapshot').addEventListener('click', snapshotUnderlay);
 
 $('#insert-image').addEventListener('click', () => {
   imageInput.value = '';
@@ -2670,6 +2760,7 @@ $('#more').addEventListener('click', () => {
     [
       { label: 'Rename board…', action: renameBoard },
       { label: 'Duplicate board', action: () => duplicateBoard(state.active) },
+      { label: 'Snapshot what is under this sheet', action: snapshotUnderlay },
       { label: 'Take this sheet off as a board', action: detachSheet },
       { label: 'Close board', action: deleteBoard },
     ],
