@@ -23,6 +23,7 @@ export function initProTools(ctx) {
     onRedo,
     getSelectionItems,
     updateSelectionStyle,
+    openColorsPanel,
     toastStatus,
   } = ctx;
 
@@ -81,9 +82,15 @@ export function initProTools(ctx) {
   const colorChip = document.getElementById('fc-color-chip');
   const colorPicker = document.getElementById('fc-color-input');
 
+  const edgeColorsBtn = document.getElementById('fc-edge-colors');
+  if (edgeColorsBtn && openColorsPanel) {
+    edgeColorsBtn.addEventListener('click', () => openColorsPanel());
+  }
+
   function syncColor() {
     const hex = getActiveColor();
     if (colorChip) colorChip.style.background = hex;
+    if (edgeColorsBtn) edgeColorsBtn.style.boxShadow = `inset 0 -3px 0 ${hex}`;
     if (colorPicker && /^#[0-9a-f]{6}$/i.test(hex)) colorPicker.value = hex;
   }
 

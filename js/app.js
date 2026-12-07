@@ -6035,6 +6035,9 @@ proTools = initProTools({
     render();
     save();
   },
+  openColorsPanel: () => {
+    if (studioDock) studioDock.openTab('colors');
+  },
   toastStatus: setStatus,
 });
 
