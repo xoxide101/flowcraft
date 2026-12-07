@@ -356,6 +356,8 @@ export function initVisioStudio(api) {
     pushUndo();
     b.name = tpl.name;
     b.items = tpl.items;
+    b.sheet = 'base';
+    for (const s of (b.sheets || [])) { if (s.kind !== 'board') s.shown = false; }
     setSelection([]);
     save();
     render();
@@ -591,6 +593,8 @@ export function initVisioStudio(api) {
     pushUndo();
     b.name = tpl.name;
     b.items = tpl.items;
+    b.sheet = 'base';
+    for (const s of (b.sheets || [])) { if (s.kind !== 'board') s.shown = false; }
     setSelection([]);
     ui.mmView = 'map';
     save();

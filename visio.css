@@ -1028,6 +1028,13 @@ body.visio-studio .tabbar .sheet-tab[aria-selected="true"] {
   color: var(--vs-blue) !important;
   font-weight: 600 !important;
   border-color: #d2d0ce !important;
+  opacity: 1 !important;
+}
+body.visio-studio .tabbar .sheet-tab.off {
+  opacity: 0.45;
+}
+body.visio-studio .tabbar .sheet-tab.off:hover {
+  opacity: 0.85;
 }
 body.visio-studio[data-surface="black"] .tabbar .sheet-tab,
 body.visio-studio[data-surface="black"] .tabbar .sheet-group button {
