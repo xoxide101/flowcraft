@@ -1919,17 +1919,102 @@ function pasteClipboard() {
 const pointers = new Map();
 let pinch = null;
 
-function pinchStart() {
-  const pts = [...pointers.values()];
-  if (pts.length < 2) return;
+// Drop whatever gesture just started, so a hold or a second finger can take over.
+function abortGesture() {
+  const b = board();
   if (drag) {
-    drag = null;
-    document.body.classList.remove('dragging', 'panning');
+    if (drag.mode === 'pen') {
+      b.items = b.items.filter((i) => i.id !== drag.stroke.id);
+      if (undoStack.length && undoStack[undoStack.length - 1].boardId === b.id) undoStack.pop();
+    } else if (drag.mode === 'box' && !drag.moved) {
+      b.items = b.items.filter((i) => i.id !== drag.box.id);
+    } else if (drag.mode === 'erase' && drag.pushed) {
+      b.items = JSON.parse(drag.snap);
+    }
   }
+  drag = null;
   if (marquee) {
     marqueeEl.hidden = true;
     marquee = null;
   }
+  if (linking) {
+    previewSvg.innerHTML = '';
+    linking = null;
+  }
+  document.body.classList.remove('dragging', 'panning');
+  render();
+}
+
+// Hold still with a finger or pen, then drag: the hand tool, for people with no
+// middle mouse button. Letting go without moving still opens the touch menu.
+let holdPress = null;
+
+function cancelHold() {
+  if (!holdPress) return;
+  clearTimeout(holdPress.timer);
+  holdPress.panning = false;
+  holdPress.moved = true;
+  holdPress = null;
+  document.body.classList.remove('panning');
+}
+
+function holdGesture(e, onMenu) {
+  const start = { x: e.clientX, y: e.clientY };
+  const state = { id: e.pointerId, timer: 0, held: false, panning: false, moved: false, last: start };
+  holdPress = state;
+  const finish = () => {
+    window.removeEventListener('pointermove', move, true);
+    window.removeEventListener('pointerup', up, true);
+    window.removeEventListener('pointercancel', up, true);
+    if (holdPress === state) holdPress = null;
+  };
+  const move = (ev) => {
+    if (ev.pointerId !== state.id) return;
+    if (!state.held) {
+      if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 6) {
+        state.moved = true;
+        clearTimeout(state.timer);
+        finish();
+      }
+      return;
+    }
+    state.panning = true;
+    const b = board();
+    b.view.x += ev.clientX - state.last.x;
+    b.view.y += ev.clientY - state.last.y;
+    state.last = { x: ev.clientX, y: ev.clientY };
+    applyView();
+  };
+  const up = (ev) => {
+    if (ev.pointerId !== state.id) return;
+    clearTimeout(state.timer);
+    document.body.classList.remove('panning');
+    if (state.panning) {
+      save();
+      updateStatus();
+    } else if (state.held && onMenu) {
+      onMenu(ev.clientX, ev.clientY);
+    }
+    finish();
+  };
+  window.addEventListener('pointermove', move, true);
+  window.addEventListener('pointerup', up, true);
+  window.addEventListener('pointercancel', up, true);
+  state.timer = setTimeout(() => {
+    if (holdPress !== state || state.moved) return;
+    state.held = true;
+    state.last = { x: start.x, y: start.y };
+    abortGesture();
+    document.body.classList.add('panning');
+    setStatus('Move to pan the board · lift for the menu.');
+  }, 320);
+}
+
+function pinchStart() {
+  const pts = [...pointers.values()];
+  if (pts.length < 2) return;
+  cancelHold();
+  if (drag || marquee || linking) abortGesture();
   const [a, b] = pts;
   pinch = {
     d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
@@ -2603,7 +2688,7 @@ stage.addEventListener('pointerdown', (e) => {
     pinchStart();
     return;
   }
-  if (e.pointerType === 'touch') longPress(e, (x, y) => openBoardMenuAt(x, y));
+  if (e.pointerType !== 'mouse') holdGesture(e, e.pointerType === 'touch' ? (x, y) => openBoardMenuAt(x, y) : null);
 }, true);
 
 window.addEventListener('pointermove', (e) => {
@@ -2612,14 +2697,20 @@ window.addEventListener('pointermove', (e) => {
   if (pinch) pinchMove();
 }, true);
 
+function endPinch() {
+  if (!pinch) return;
+  pinch = null;
+  save();
+}
+
 window.addEventListener('pointerup', (e) => {
   pointers.delete(e.pointerId);
-  if (pointers.size < 2) pinch = null;
+  if (pointers.size < 2) endPinch();
 }, true);
 
 window.addEventListener('pointercancel', (e) => {
   pointers.delete(e.pointerId);
-  if (pointers.size < 2) pinch = null;
+  if (pointers.size < 2) endPinch();
 }, true);
 
 // The middle button is the hand tool: suppress the browser's autoscroll and
@@ -2733,17 +2824,19 @@ window.addEventListener('pointerdown', (e) => {
   if (!colorPop.hidden && !e.target.closest('#color-pop') && !e.target.closest('#color-btn')) closeColorPop();
 }, true);
 
+// The wheel scales the board; Shift+wheel scrolls it instead. Trackpad pinches
+// arrive as Ctrl+wheel and take the same zoom path.
 stage.addEventListener('wheel', (e) => {
   e.preventDefault();
   const b = board();
-  if (e.ctrlKey || e.metaKey) {
-    zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.002));
+  if (e.shiftKey && !e.ctrlKey && !e.metaKey) {
+    b.view.x -= e.deltaX;
+    b.view.y -= e.deltaY;
+    applyView();
+    save();
     return;
   }
-  b.view.x -= e.deltaX;
-  b.view.y -= e.deltaY;
-  applyView();
-  save();
+  zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0018));
 }, { passive: false });
 
 window.addEventListener('keydown', (e) => {

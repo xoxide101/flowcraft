@@ -75,8 +75,11 @@ Full endpoint table, item shapes, agent recipes and the merge rules:
   marquee or the pen, and right-click it to turn it into a note.
 - Right-click (or long-press on touch) anywhere for the menu: write here, add a
   note, insert an image, or act on whatever is selected.
-- Mouse: wheel scrolls the board, Ctrl/Cmd+wheel zooms, and holding the middle
-  button pans from anywhere on the board (no browser autoscroll).
+- Mouse: the wheel zooms at the pointer, Shift+wheel scrolls the board, and
+  holding the middle button pans from anywhere (no browser autoscroll).
+- Touch and pen: pinch or drag with two fingers to zoom and move; hold still,
+  then drag to pan with one finger or the pen, and a long press on a finger
+  opens the menu.
 - Touch and pen: pointer events throughout, pinch to zoom, two fingers to pan,
   long-press for the menu, larger targets on coarse pointers.
 - With `server.js` running, every board edit is merged into the shared document
