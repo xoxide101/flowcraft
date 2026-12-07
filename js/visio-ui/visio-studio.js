@@ -198,6 +198,7 @@ export function initVisioStudio(api) {
     flipSheetSide,
     commitSheetToBoard,
     carrySheetToHolder,
+    editLinkLabel,
   } = api;
 
   const ui = {
@@ -2808,17 +2809,279 @@ export function initVisioStudio(api) {
     );
   }
 
-  // ------------------------------------------------------- 2b. Visio Dynamic AutoConnect Arrows & Data Graphics Badges
-  const acLayer = el('div', { id: 'vs-autoconnect', 'aria-label': 'AutoConnect quick arrows' });
+  // ------------------------------------------------------- 2b. Visio Dynamic AutoConnect, Connector Handles & Contextual Selection HUD
+  const acLayer = el('div', { id: 'vs-autoconnect', 'aria-label': 'AutoConnect and connector handles' });
   const dgLayer = el('div', { id: 'vs-data-badges', 'aria-hidden': 'true' });
-  stage.append(dgLayer, acLayer);
+  const selHud = el('aside', { id: 'vs-sel-hud', 'aria-label': 'Selected item commands', hidden: true });
+  selHud.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+  stage.append(dgLayer, acLayer, selHud);
+
+  function resolveArrowPoint(it, which) {
+    const id = which === 'from' ? it.from : it.to;
+    const port = which === 'from' ? it.fromPort : it.toPort;
+    const rawPt = which === 'from' ? it.p1 : it.p2;
+    if (id) {
+      const target = itemById(id);
+      if (target && target.x != null && target.y != null) {
+        const w = target.w || 160;
+        const h = target.h || 60;
+        if (port === 'n') return { x: target.x + w / 2, y: target.y };
+        if (port === 's') return { x: target.x + w / 2, y: target.y + h };
+        if (port === 'w') return { x: target.x, y: target.y + h / 2 };
+        if (port === 'e') return { x: target.x + w, y: target.y + h / 2 };
+        return { x: target.x + w / 2, y: target.y + h / 2 };
+      }
+    }
+    if (rawPt && Number.isFinite(rawPt.x) && Number.isFinite(rawPt.y)) return { x: rawPt.x, y: rawPt.y };
+    return null;
+  }
+
+  function findSnapShapeAt(wx, wy, excludeId = null) {
+    const b = board();
+    const pad = 26;
+    for (let i = b.items.length - 1; i >= 0; i--) {
+      const it = b.items[i];
+      if (!it || it.id === excludeId || it.type === 'arrow' || it.type === 'stroke' || it.container) continue;
+      if (it.x == null || it.y == null) continue;
+      const w = it.w || 160;
+      const h = it.h || 60;
+      if (wx >= it.x - pad && wx <= it.x + w + pad && wy >= it.y - pad && wy <= it.y + h + pad) {
+        const ports = [
+          ['n', it.x + w / 2, it.y],
+          ['e', it.x + w, it.y + h / 2],
+          ['s', it.x + w / 2, it.y + h],
+          ['w', it.x, it.y + h / 2],
+        ];
+        let best = ports[0];
+        let bestD = Infinity;
+        for (const p of ports) {
+          const d = Math.hypot(wx - p[1], wy - p[2]);
+          if (d < bestD) { bestD = d; best = p; }
+        }
+        return { id: it.id, port: best[0] };
+      }
+    }
+    return null;
+  }
+
+  function startConnectorHandleDrag(ev, arrow, kind) {
+    ev.stopPropagation();
+    ev.preventDefault();
+    const b = board();
+    const p1Start = resolveArrowPoint(arrow, 'from') || { x: 100, y: 100 };
+    const p2Start = resolveArrowPoint(arrow, 'to') || { x: 260, y: 100 };
+    const sr = stage.getBoundingClientRect();
+    const toW = (cx, cy) => ({
+      x: Math.round((cx - sr.left - b.view.x) / (b.view.scale || 1)),
+      y: Math.round((cy - sr.top - b.view.y) / (b.view.scale || 1)),
+    });
+    const downW = toW(ev.clientX, ev.clientY);
+    pushUndo();
+
+    const onMove = (me) => {
+      const cur = toW(me.clientX, me.clientY);
+      if (kind === 'mid') {
+        const dx = cur.x - downW.x;
+        const dy = cur.y - downW.y;
+        delete arrow.from; delete arrow.fromPort;
+        delete arrow.to; delete arrow.toPort;
+        arrow.p1 = { x: Math.round(p1Start.x + dx), y: Math.round(p1Start.y + dy) };
+        arrow.p2 = { x: Math.round(p2Start.x + dx), y: Math.round(p2Start.y + dy) };
+      } else if (kind === 'from') {
+        const snap = findSnapShapeAt(cur.x, cur.y, arrow.to);
+        if (snap) {
+          arrow.from = snap.id;
+          arrow.fromPort = snap.port;
+          delete arrow.p1;
+        } else {
+          delete arrow.from;
+          delete arrow.fromPort;
+          arrow.p1 = cur;
+        }
+      } else if (kind === 'to') {
+        const snap = findSnapShapeAt(cur.x, cur.y, arrow.from);
+        if (snap) {
+          arrow.to = snap.id;
+          arrow.toPort = snap.port;
+          delete arrow.p2;
+        } else {
+          delete arrow.to;
+          delete arrow.toPort;
+          arrow.p2 = cur;
+        }
+      }
+      render();
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      save();
+      render();
+      setStatus(kind === 'mid' ? 'Moved connector.' : 'Updated connector endpoint.');
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  }
+
+  function syncSelectionHud() {
+    const b = board();
+    if (!b || ui.mmView !== 'map' || !mmViewEl.hidden) {
+      selHud.hidden = true;
+      return;
+    }
+    const sel = [...getSelection()].map(itemById).filter(Boolean);
+    if (sel.length !== 1) {
+      selHud.hidden = true;
+      return;
+    }
+    const it = sel[0];
+    const sc = b.view.scale || 1;
+    const sr = stage.getBoundingClientRect();
+    let anchorX = sr.width - 360;
+    let anchorY = 34;
+
+    if (it.type === 'arrow') {
+      const p1 = resolveArrowPoint(it, 'from');
+      const p2 = resolveArrowPoint(it, 'to');
+      if (p1 && p2) {
+        anchorX = Math.max(p1.x, p2.x) * sc + b.view.x + 16;
+        anchorY = Math.min(p1.y, p2.y) * sc + b.view.y - 12;
+      }
+    } else if (it.x != null && it.y != null) {
+      anchorX = (it.x + (it.w || 160)) * sc + b.view.x + 14;
+      anchorY = it.y * sc + b.view.y - 8;
+    }
+
+    const hudW = 300;
+    const hudH = 92;
+    const left = Math.max(24, Math.min(sr.width - hudW - 64, Math.round(anchorX)));
+    const top = Math.max(28, Math.min(sr.height - hudH - 16, Math.round(anchorY)));
+
+    selHud.style.left = `${left}px`;
+    selHud.style.top = `${top}px`;
+    selHud.innerHTML = '';
+
+    const btns = el('div', { class: 'vs-hud-btns' });
+    const hbtn = (lbl, fn, on = false) => el('button', { type: 'button', class: 'vs-hud-btn' + (on ? ' on' : ''), text: lbl, onclick: fn });
+
+    if (it.type === 'arrow') {
+      const glued = Boolean(it.from || it.to);
+      btns.append(
+        hbtn('Edit Label', () => editLinkLabel?.(it.id)),
+        hbtn('Ortho', () => { pushUndo(); it.line = 'orthogonal'; save(); render(); }, (it.line || 'orthogonal') === 'orthogonal'),
+        hbtn('Straight', () => { pushUndo(); it.line = 'straight'; save(); render(); }, it.line === 'straight'),
+        hbtn('Curved', () => { pushUndo(); it.line = 'curved'; save(); render(); }, it.line === 'curved'),
+        hbtn('Flip', () => {
+          pushUndo();
+          [it.from, it.to] = [it.to, it.from];
+          [it.fromPort, it.toPort] = [it.toPort, it.fromPort];
+          [it.p1, it.p2] = [it.p2, it.p1];
+          save(); render();
+        }),
+        glued ? hbtn('Detach Ends', () => {
+          const p1 = resolveArrowPoint(it, 'from');
+          const p2 = resolveArrowPoint(it, 'to');
+          pushUndo();
+          delete it.from; delete it.fromPort; delete it.to; delete it.toPort;
+          if (p1) it.p1 = p1;
+          if (p2) it.p2 = p2;
+          save(); render();
+        }) : null,
+        hbtn('Delete', () => deleteSelection()),
+      );
+      selHud.append(
+        el('div', { class: 'vs-hud-head' }, el('span', { text: `↗ Connector · ${glued ? 'Attached' : 'Free / Unattached'}` })),
+        btns,
+        el('div', { class: 'vs-hud-tip', text: 'Drag blue end circles to reshape or snap onto shapes; drag center diamond to move.' }),
+      );
+    } else if (it.container || it.shape === 'swimlane' || it.material === 'fileFolder') {
+      const attached = it.holdInside !== false;
+      btns.append(
+        hbtn(attached ? 'Detach Inside' : 'Attach Inside', () => {
+          pushUndo();
+          it.holdInside = !attached;
+          if (it.holdInside) {
+            for (const ch of b.items) {
+              if (ch.id === it.id || ch.type === 'arrow' || ch.type === 'stroke' || ch.x == null) continue;
+              const cx = ch.x + (ch.w || 120) / 2;
+              const cy = ch.y + (ch.h || 50) / 2;
+              if (cx >= it.x && cx <= it.x + it.w && cy >= it.y && cy <= it.y + it.h) ch.boxId = it.id;
+            }
+          } else {
+            for (const ch of b.items) { if (ch.boxId === it.id) delete ch.boxId; }
+          }
+          save(); render(); syncSelectionHud();
+          setStatus(it.holdInside ? `"${it.label || 'Group'}" now carries items inside when moved.` : `"${it.label || 'Group'}" detached — moves freely without moving items below.`);
+        }, attached),
+        hbtn('Explorer', () => openGroupExplorer(it.id)),
+        hbtn('Ungroup', () => ungroupSelected(it.id)),
+        hbtn('Delete', () => deleteSelection()),
+      );
+      selHud.append(
+        el('div', { class: 'vs-hud-head' }, el('span', { text: `📁 ${it.label || 'Group'} · ${attached ? 'Attached' : 'Detached'}` })),
+        btns,
+        el('div', { class: 'vs-hud-tip', text: attached ? 'Attached — moving this frame carries items inside. Click Detach Inside to move frame alone.' : 'Detached — moves freely without grabbing items underneath. Click Attach Inside to lock them in.' }),
+      );
+    } else {
+      btns.append(
+        it.type === 'box' ? hbtn('+ YES/NO', runAddYesNo) : null,
+        hbtn('Group', groupSelectedItems),
+        hbtn('Format', () => openRightPane('format')),
+        hbtn('Duplicate', () => duplicateSelection()),
+        hbtn('Delete', () => deleteSelection()),
+      );
+      selHud.append(
+        el('div', { class: 'vs-hud-head' }, el('span', { text: `${it.material ? '📄' : '🔷'} ${itemLabel(it)}` })),
+        btns,
+        el('div', { class: 'vs-hud-tip', text: 'Double-click to edit text · Click blue arrows to AutoConnect · Right-click for more.' }),
+      );
+    }
+    selHud.hidden = false;
+  }
 
   function syncAutoConnect() {
     acLayer.innerHTML = '';
-    if (!ui.showAutoConnect) return;
     const b = board();
     if (!b) return;
-    const sel = [...getSelection()].map(itemById).filter((i) => i && (i.type === 'box' || i.type === 'note' || i.type === 'image') && !i.container);
+    const rawSel = [...getSelection()].map(itemById).filter(Boolean);
+
+    // 1. If a single Connector (arrow) is selected, render draggable Start, Move & End handles!
+    if (rawSel.length === 1 && rawSel[0].type === 'arrow') {
+      const arrow = rawSel[0];
+      const p1 = resolveArrowPoint(arrow, 'from');
+      const p2 = resolveArrowPoint(arrow, 'to');
+      if (p1 && p2) {
+        const sc = b.view.scale || 1;
+        const sx = (wx) => Math.round(wx * sc + b.view.x);
+        const sy = (wy) => Math.round(wy * sc + b.view.y);
+        const mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+        acLayer.append(
+          el('button', {
+            type: 'button', class: 'vs-conn-handle', title: 'Drag Start point (drop near a shape to glue)',
+            'aria-label': 'Connector start handle',
+            style: `left:${sx(p1.x)}px;top:${sy(p1.y)}px`,
+            onpointerdown: (ev) => startConnectorHandleDrag(ev, arrow, 'from'),
+          }),
+          el('button', {
+            type: 'button', class: 'vs-conn-handle mid', title: 'Drag to move connector · Double-click to edit label',
+            'aria-label': 'Connector move handle',
+            style: `left:${sx(mid.x)}px;top:${sy(mid.y)}px`,
+            onpointerdown: (ev) => startConnectorHandleDrag(ev, arrow, 'mid'),
+            ondblclick: (ev) => { ev.stopPropagation(); editLinkLabel?.(arrow.id); },
+          }),
+          el('button', {
+            type: 'button', class: 'vs-conn-handle', title: 'Drag End point (drop near a shape to glue)',
+            'aria-label': 'Connector end handle',
+            style: `left:${sx(p2.x)}px;top:${sy(p2.y)}px`,
+            onpointerdown: (ev) => startConnectorHandleDrag(ev, arrow, 'to'),
+          }),
+        );
+      }
+      return;
+    }
+
+    if (!ui.showAutoConnect) return;
+    const sel = rawSel.filter((i) => (i.type === 'box' || i.type === 'note' || i.type === 'image') && !i.container);
     if (sel.length !== 1) return;
     const it = sel[0];
     const sc = b.view.scale || 1;
@@ -3284,6 +3547,7 @@ export function initVisioStudio(api) {
       syncRulers();
       syncStatusBar();
       syncAutoConnect();
+      syncSelectionHud();
       syncDataBadges();
       syncLogicSimulator();
       if (ui.rightOpen && ui.rightTab === 'map') renderRightBody();
@@ -3291,6 +3555,7 @@ export function initVisioStudio(api) {
     syncSelection() {
       syncStatusBar();
       syncAutoConnect();
+      syncSelectionHud();
       syncDataBadges();
       if (ui.rightOpen) renderRightBody();
     },
