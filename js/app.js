@@ -10,7 +10,7 @@
 import {
   round1, tiltOf, paperClip, roughRectPoints, pointsPath, arrowSketch,
 } from './vendor/wasm-sketch.js?v=1';
-import { startSync } from './sync.js?v=3';
+import { startSync } from './sync.js?v=4';
 import { sampleBoard } from './samples.js?v=4';
 import { installCommands } from './commands.js?v=18';
 import { parseVisio } from './visio.js?v=2';
@@ -23,7 +23,7 @@ import {
 import { SHAPE_PACKS, ALL_SHAPES, visioFlowPath } from './core/shapes.js?v=2';
 import { alignItems, distributeItems, matchSize } from './core/arrange.js?v=1';
 import { initStudioDock } from './core/studio-dock.js?v=2';
-import { initProTools } from './core/protools.js?v=1';
+import { initProTools } from './core/protools.js?v=2';
 import { initVisioStudio } from './visio-ui/visio-studio.js?v=5';
 
 const NOTE_W = 190;

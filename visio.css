@@ -20,14 +20,15 @@ body.visio-studio header.topbar {
   color: #ffffff !important;
   border-bottom: none !important;
   min-height: 32px !important;
-  height: 32px;
-  padding: 0 8px !important;
+  height: auto !important;
+  padding: 2px 8px !important;
   gap: 8px;
+  flex-wrap: nowrap !important;
 }
 body.visio-studio.vs-touch header.topbar {
   min-height: 42px !important;
-  height: 42px;
-  padding: 0 10px !important;
+  height: auto !important;
+  padding: 4px 10px !important;
 }
 body.visio-studio header.topbar .brand h1 {
   color: #ffffff !important;
@@ -52,6 +53,7 @@ body.visio-studio header.topbar .top-actions {
   margin-left: auto;
   gap: 4px;
   flex-shrink: 0;
+  flex-wrap: nowrap !important;
 }
 body.visio-studio header.topbar .btn,
 body.visio-studio header.topbar select {
@@ -1344,9 +1346,23 @@ body.visio-studio .statusbar #zoom-label:hover {
   color: var(--vs-blue) !important;
 }
 
+@media (max-width: 820px) {
+  /* Keep Office titlebar strictly 1 clean row on narrow screens — redundant buttons live in the Ribbon & More menu */
+  body.visio-studio header.topbar .surface-field,
+  body.visio-studio header.topbar #undo,
+  body.visio-studio header.topbar #redo,
+  body.visio-studio header.topbar #fc-layers-btn,
+  body.visio-studio header.topbar #fc-color-chip,
+  body.visio-studio header.topbar .fc-color-chip-wrap,
+  body.visio-studio header.topbar #export-png,
+  body.visio-studio header.topbar #save-board {
+    display: none !important;
+  }
+}
+
 @media (max-width: 640px) {
   #vs-tellme-wrap {
-    max-width: 140px;
+    max-width: 150px;
     min-width: 72px;
   }
   #vs-zoom-slider,
@@ -1363,5 +1379,11 @@ body.visio-studio .statusbar #zoom-label:hover {
     border-radius: 10px !important;
     border: 1px solid var(--vs-line) !important;
     max-height: 44dvh !important;
+  }
+}
+
+@media (max-width: 480px) {
+  #vs-tellme-wrap {
+    display: none !important;
   }
 }
