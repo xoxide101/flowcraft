@@ -10,25 +10,34 @@
 import {
   round1, tiltOf, paperClip, roughRectPoints, pointsPath, arrowSketch,
 } from './vendor/wasm-sketch.js?v=1';
-import { startSync } from './sync.js?v=4';
-import { sampleBoard } from './samples.js?v=5';
-import { installCommands } from './commands.js?v=18';
+import { startSync } from './sync.js?v=3';
+import { sampleBoard } from './samples.js?v=9';
+import { installCommands } from './commands.js?v=23';
 import { parseVisio } from './visio.js?v=2';
 import { BoardIndex } from './core/index.js?v=1';
 import { DeltaHistory, captureState, applyDelta } from './core/history.js?v=1';
 import { saveToIDB, loadFromIDB } from './core/storage.js?v=1';
 import {
   shapePorts, portPoint, nearestPort, bestPortPair, routeOrthogonal, computeSnapGuides, itemRect,
-} from './core/geometry.js?v=1';
-import { SHAPE_PACKS, ALL_SHAPES, visioFlowPath } from './core/shapes.js?v=4';
+} from './core/geometry.js?v=2';
+import { SHAPE_PACKS, ALL_SHAPES, visioFlowPath, shapeLabelInsets } from './core/shapes.js?v=5';
+import { LIST_STYLES, listLines } from './core/lists.js?v=1';
+import {
+  normalizeRuns, runsText, runsEqual, runsToHtml, displayRuns, cleanRich, trimRuns, wrapRuns, splitRunsLines,
+} from './core/rich.js?v=1';
 import { alignItems, distributeItems, matchSize } from './core/arrange.js?v=1';
-import { initStudioDock } from './core/studio-dock.js?v=2';
+import { initStudioDock } from './core/studio-dock.js?v=3';
 import { initProTools } from './core/protools.js?v=2';
 import { initVisioStudio } from './visio-ui/visio-studio.js?v=23';
 
 const NOTE_W = 190;
 const NOTE_H = 150;
-const GRID = 26; // the pin dots on the surface, and the snap points
+const GRID = 26; // the pin dots painted on the surface
+// Working resolution: positions and sizes snap at 13 units instead of the old
+// 26, so there is twice the room for fine placement without changing how big
+// anything looks or how existing boards are stored. Dots stay at 26 for calm.
+const BASE_RES = 2;
+const SNAP = GRID / BASE_RES;
 const STORE_KEY = 'flowcraft.v1';
 const MAX_UNDO = 80;
 const HAND_FONT = '"Segoe Print", "Bradley Hand", "Comic Sans MS", "Chalkboard SE", cursive';
@@ -132,8 +141,10 @@ function normaliseSheets(raw, overlay) {
         ...(kind === 'board' ? {} : { shown: Boolean(s.shown), side: s.side === 'back' ? 'back' : 'front' }),
       });
     }
-    if (!out.some((s) => s.kind === 'board')) out.unshift(DEFAULT_SHEETS()[0]);
-    if (out.length) return out;
+    if (out.length) {
+      if (!out.some((s) => s.kind === 'board')) out.unshift(DEFAULT_SHEETS()[0]);
+      return out;
+    }
   }
   return DEFAULT_SHEETS().map((s) => (
     s.kind === 'board' ? s : { ...s, shown: Boolean(legacy?.[s.id]?.shown ?? overlay === s.id) }
@@ -250,6 +261,13 @@ const colorBtn = $('#color-btn');
 const colorDot = $('#color-dot');
 const colorName = $('#color-name');
 const imageInput = $('#image-input');
+const shapeImageInput = $('#shape-image-input');
+const shapeFillRow = $('#shape-fill-row');
+const shapeFillThumb = $('#shape-fill-thumb');
+const shapeFillNote = $('#shape-fill-note');
+const shapeFillFit = $('#shape-fill-fit');
+const shapeFillChoose = $('#shape-fill-choose');
+const shapeFillClear = $('#shape-fill-clear');
 const boardInput = $('#board-input');
 const colorsEl = $('#colors');
 const rulePop = $('#rule-pop');
@@ -259,6 +277,9 @@ const editForm = $('#edit-form');
 const editText = $('#edit-text');
 const editWhat = $('#edit-what');
 const rteSize = $('#rte-size');
+const rteList = $('#rte-list');
+const rteListWrap = $('#rte-list-wrap');
+const editRich = $('#edit-rich');
 const rteInks = $('#rte-inks');
 const inlineRte = $('#inline-rte');
 const inlineInks = $('#inline-inks');
@@ -293,6 +314,9 @@ let ruleInk = '#23262d';
 let ruleWidth = 2.6;
 let ruleDraft = null;
 let editTarget = null;
+let dialogFill = null;
+let dialogFillDirty = false;
+let shapeImageOwner = null;
 let inlineEdit = null;
 let clipboard = [];
 
@@ -323,6 +347,14 @@ function escapeHtml(text) {
 function normaliseBoard(raw) {
   const b = raw || {};
   const sheets = normaliseSheets(b.sheets, b.overlay);
+  const items = Array.isArray(b.items)
+    ? b.items
+      .filter((it) => it && it.type && (it.type !== 'image' || typeof it.src === 'string'))
+      .map((it) => (sheets.some((s) => s.id === it.layer) ? it : { ...it, layer: undefined }))
+    : [];
+  // A blank board opens with the paper and film off. Boards with content keep
+  // whatever layer switches their maker chose.
+  if (!items.length) for (const sheet of sheets) if (sheet.kind !== 'board') sheet.shown = false;
   return {
     id: b.id || uid(),
     name: typeof b.name === 'string' && b.name.trim() ? b.name : 'Untitled board',
@@ -335,11 +367,7 @@ function normaliseBoard(raw) {
     },
     sheet: sheets.some((s) => s.id === b.sheet) ? b.sheet : 'base',
     sheets,
-    items: Array.isArray(b.items)
-      ? b.items
-        .filter((it) => it && it.type && (it.type !== 'image' || typeof it.src === 'string'))
-        .map((it) => (sheets.some((s) => s.id === it.layer) ? it : { ...it, layer: undefined }))
-      : [],
+    items,
   };
 }
 
@@ -551,14 +579,23 @@ function arrowStyle(it) {
   return {
     line: ['straight', 'routed', 'orthogonal'].includes(it.line) ? it.line : 'curve',
     ends: ['none', 'one', 'both', 'dot'].includes(it.ends) ? it.ends : 'one',
-    dash: ['solid', 'dashed', 'dotted'].includes(it.dash) ? it.dash : 'solid',
+    // "none" is a real style: the connection exists (it still selects, takes a
+    // label and moves with its items) but nothing is drawn for the line itself.
+    dash: ['solid', 'dashed', 'dotted', 'none'].includes(it.dash) ? it.dash : 'solid',
     width: Math.max(1, Math.min(12, Number(it.width) || 2.4)),
     color: it.color || '#8a5a2b',
+    labelSize: Math.max(6, Math.min(72, Number(it.labelSize) || 11)),
   };
 }
 
 function arrowDashArray(dash) {
   return dash === 'dashed' ? '11 7' : dash === 'dotted' ? '2 6' : '';
+}
+
+// A connector without strokes, heads or dot: only its label (a symbol, a word)
+// shows where the two things meet.
+function arrowHidden(style) {
+  return style.dash === 'none';
 }
 
 function arrowShape(it, ends) {
@@ -619,15 +656,17 @@ function arrowShape(it, ends) {
     const h2 = [to.x - head * Math.cos(angle + 0.5), to.y - head * Math.sin(angle + 0.5)];
     return `M${round1(h1[0])} ${round1(h1[1])} L${round1(to.x)} ${round1(to.y)} L${round1(h2[0])} ${round1(h2[1])}`;
   };
+  const hidden = arrowHidden(style);
   let heads = '';
-  if (style.ends === 'one' || style.ends === 'both') heads = headAt(control, ends.p2);
-  if (style.ends === 'both') heads += ` ${headAt(control, ends.p1)}`;
+  if (!hidden && (style.ends === 'one' || style.ends === 'both')) heads = headAt(control, ends.p2);
+  if (!hidden && style.ends === 'both') heads += ` ${headAt(control, ends.p1)}`;
   return {
     ...style,
+    hidden,
     curve,
     heads,
     mid,
-    dot: style.ends === 'dot'
+    dot: !hidden && style.ends === 'dot'
       ? { x: ends.p2.x, y: ends.p2.y, r: Math.max(2.5, head * 0.32) }
       : null,
     dashArray: arrowDashArray(style.dash),
@@ -672,7 +711,7 @@ function arrowEnds(a) {
   return null;
 }
 
-function contentBounds(only = null) {
+function contentBounds(only = null, includeHidden = false) {
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
@@ -685,7 +724,7 @@ function contentBounds(only = null) {
   };
   for (const it of board().items) {
     if (only && !only.has(it.id)) continue;
-    if (!sheetShown(layerOf(it))) continue;
+    if (!includeHidden && !sheetShown(layerOf(it))) continue;
     if (it.type === 'note' || it.type === 'box' || it.type === 'text' || it.type === 'image' || it.type === 'trace') {
       if (it.type === 'box' && Number(it.angle)) {
         const angle = (Number(it.angle) * Math.PI) / 180;
@@ -777,7 +816,7 @@ function applyView() {
   const b = board();
   if (!b) return;
   document.body.dataset.surface = b.surface;
-  // Use 2D translate + scale (not translate3d) so browsers re-rasterize crisp vectors & text at 200%-800% zoom
+  // Use 2D translate + scale (not translate3d) so browsers re-rasterize crisp vectors & text at high zoom
   world.style.transform = `translate(${b.view.x}px, ${b.view.y}px) scale(${b.view.scale})`;
   worldSheets.style.transform = world.style.transform;
   // Adaptive multi-scale drafting grid: subdivides smoothly as you zoom in & keeps pin dots razor-sharp
@@ -808,8 +847,14 @@ function applyView() {
   if (detachBtn) {
     detachBtn.disabled = layer === 'base' || !b.items.some((it) => layerOf(it) === layer);
   }
+  const sheetItems = b.items.filter((it) => layerOf(it) === layer).length;
+  const commitBtn = $('#sheet-commit');
+  if (commitBtn) commitBtn.disabled = layer === 'base' || !sheetItems;
   const snapBtn = $('#sheet-snapshot');
-  if (snapBtn) snapBtn.disabled = layer === 'base' || !layerBounds(layer);
+  if (snapBtn) {
+    const sources = layer === 'tracing' ? ['base'] : layer === 'film' ? ['base', 'tracing'] : [];
+    snapBtn.disabled = !sources.some((id) => b.items.some((it) => layerOf(it) === id));
+  }
   if (visioStudio) visioStudio.syncView();
 }
 
@@ -932,19 +977,26 @@ function renderSheetTabs(b) {
       btn.setAttribute('role', 'tab');
       btn.dataset.sheet = sheet.id;
       btn.addEventListener('click', () => {
-        const s = sheetOf(board(), sheet.id);
+        const s = sheetOf(board(), btn.dataset.sheet);
         if (!s) return;
         // A tab also brings its sheet into view: choosing a hidden sheet shows it.
         if (s.kind !== 'board' && !s.shown) s.shown = true;
         setSheet(s.id);
       });
-      btn.addEventListener('dblclick', () => renameSheet(sheet.id));
+      btn.addEventListener('dblclick', () => renameSheet(btn.dataset.sheet));
+      btn.addEventListener('contextmenu', (ev) => {
+        ev.preventDefault();
+        openSheetMenu(btn.dataset.sheet, ev.clientX, ev.clientY);
+      });
       sheetTabsEl.appendChild(btn);
     }
   }
+  let tabIndex = 0;
   for (const btn of sheetTabsEl.children) {
-    const sheet = sheetOf(b, btn.dataset.sheet);
+    const sheet = b.sheets[tabIndex];
+    tabIndex += 1;
     if (!sheet) continue;
+    btn.dataset.sheet = sheet.id;
     const displayName = sheet.kind !== 'board' && sheet.side === 'back' ? `${sheet.name} (Back)` : sheet.name;
     if (btn.textContent !== displayName) btn.textContent = displayName;
     const on = sheet.id === b.sheet;
@@ -1056,6 +1108,7 @@ function drawBoxes(b) {
     el.style.filter = it.blur ? `blur(${it.blur}px)` : '';
     el.classList.toggle('selected', selection.has(it.id));
     el.classList.toggle('flow', Boolean(it.shape));
+    el.classList.toggle('has-image', Boolean(it.img && !it.material));
     el.classList.toggle('container', Boolean(it.container));
     el.classList.toggle('ripped', Boolean(it.ripped));
     if (it.material) {
@@ -1068,24 +1121,38 @@ function drawBoxes(b) {
     if (it.shape) el.dataset.shape = it.shape;
     else delete el.dataset.shape;
     const label = el.querySelector('.box-label');
-    label.classList.toggle('long', Boolean(it.shape) && (it.label || '').length > 24);
+    const shown = boxLabelText(it);
+    const rich = cleanRich(it.rich, it.label || '');
+    const richHtml = rich.length ? runsToHtml(displayRuns(it.label || '', rich, it.list), boxBase(it)) : '';
+    label.classList.toggle('long', Boolean(it.shape) && shown.replace(/\n/g, ' ').length > 24);
+    label.classList.toggle('listed', Boolean(it.list));
+    label.dataset.list = it.list || '';
     label.style.color = it.ink || '';
     label.style.fontSize = it.fontSize ? `${it.fontSize}px` : '';
     label.style.fontWeight = it.fontWeight ? String(it.fontWeight) : '';
     label.style.fontStyle = it.fontStyle || '';
     label.style.textDecoration = it.underline ? 'underline' : '';
     label.style.textAlign = it.align || '';
-    if (document.activeElement !== label && label.textContent !== (it.label || '')) {
-      label.textContent = it.label || '';
+    if (document.activeElement !== label) {
+      if (richHtml) {
+        if (label.innerHTML !== richHtml) {
+          label.innerHTML = richHtml;
+          delete label.dataset.fitKey;
+        }
+      } else if (label.textContent !== shown) {
+        label.textContent = shown;
+        delete label.dataset.fitKey;
+      }
     }
-    if (it.shape && !it.fontSize) {
-      const fitKey = `${it.label || ''}|${it.w}|${it.h}`;
-      if (label.dataset.fitKey !== fitKey) {
-        fitFlowLabel(label);
+    if (it.shape || it.list) {
+      const fitKey = `${shown}|${it.w}|${it.h}|${it.shape || ''}|${it.list || ''}|${it.fontSize || ''}|${it.fontWeight || ''}|${it.fontStyle || ''}|${it.underline ? 1 : 0}`;
+      if (document.activeElement !== label && label.dataset.fitKey !== fitKey) {
+        fitBoxLabel(label, it);
         label.dataset.fitKey = fitKey;
       }
     } else if (label.dataset.fitKey) {
       delete label.dataset.fitKey;
+      label.style.padding = '';
     }
   }
   for (const [id, el] of boxEls) {
@@ -1098,7 +1165,9 @@ function drawBoxes(b) {
 
 function traceSource(it) {
   if (!it.of) return null;
-  const b = it.of.board === board().id ? board() : state.boards.find((x) => x.id === it.of.board);
+  // An empty board key means "this board" — useful for the shipped sample,
+  // whose id does not exist until it is loaded.
+  const b = !it.of.board || it.of.board === board().id ? board() : state.boards.find((x) => x.id === it.of.board);
   return b ? b.items.find((x) => x.id === it.of.item) || null : null;
 }
 
@@ -1242,6 +1311,9 @@ function drawTexts(b) {
       textEls.set(it.id, el);
     }
     el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0)`;
+    // A text item remembers the width it was given, so long headings can stay
+    // on one line instead of every piece of writing wrapping at the CSS cap.
+    el.style.maxWidth = it.w ? `${Math.max(160, Math.min(2000, it.w))}px` : '';
     if (it.size) el.style.fontSize = `${it.size}px`;
     el.style.fontWeight = it.fontWeight ? String(it.fontWeight) : '';
     el.style.fontStyle = it.fontStyle || '';
@@ -1399,18 +1471,77 @@ function flowPath(shape, w, h) {
   return visioFlowPath(shape, w, h);
 }
 
-// The inside of a shape is smaller than its box, so shrink the label until the
-// words fit rather than clipping them.
-function fitFlowLabel(label) {
+// The inside of a shape is smaller than its box, so the label gets that inner
+// space as padding (in pixels, from the shape itself) and then takes the largest
+// type size that still fits it. Resizing or a longer label re-runs the fit, so
+// words stay inside at every scale instead of being clipped.
+function fitBoxLabel(label, it) {
   if (!label) return;
-  let size = 14;
-  label.style.fontSize = `${size}px`;
-  let guard = 0;
-  while ((label.scrollHeight > label.clientHeight + 1 || label.scrollWidth > label.clientWidth + 1) && size > 8 && guard < 24) {
-    size -= 0.5;
-    label.style.fontSize = `${size}px`;
-    guard += 1;
+  if (it.shape) {
+    const pad = shapeLabelInsets(it.shape, it.w, it.h);
+    label.style.padding = `${pad.top}px ${pad.right}px ${pad.bottom}px ${pad.left}px`;
+  } else {
+    label.style.padding = '';
   }
+  const fixed = Number(it.fontSize) || 0;
+  const cap = it.shape
+    ? Math.min(56, Math.max(10, Math.min(it.w, it.h) * 0.28))
+    : Math.min(44, Math.max(9, Math.min(it.w, it.h) * 0.24));
+  let hi = fixed ? Math.min(fixed, 72) : cap;
+  const overflows = (size) => {
+    label.style.fontSize = `${size}px`;
+    return label.scrollHeight > label.clientHeight + 1 || label.scrollWidth > label.clientWidth + 1;
+  };
+  if (!overflows(hi)) {
+    label.style.fontSize = `${hi}px`;
+    return;
+  }
+  let lo = 6;
+  for (let guard = 0; guard < 9 && hi - lo > 0.5; guard += 1) {
+    const mid = (lo + hi) / 2;
+    if (overflows(mid)) hi = mid;
+    else lo = mid;
+  }
+  label.style.fontSize = `${Math.max(6, Math.floor(lo * 2) / 2)}px`;
+}
+
+// A picture behind a shape's label. The shape path is the clip, and the fit
+// modes are the usual ones: stretch, fill (cover), whole (contain), tile,
+// or its own size in the middle. Used by the board and the SVG export.
+function shapeImageSvg(it, d) {
+  if (!it.img || !d) return '';
+  const nw = Math.max(1, Number(it.imgW) || it.w || 1);
+  const nh = Math.max(1, Number(it.imgH) || it.h || 1);
+  const fit = ['stretch', 'fill', 'whole', 'tile', 'centre'].includes(it.imgFit) ? it.imgFit : 'fill';
+  const id = `im-${String(it.id).replace(/[^A-Za-z0-9_-]/g, '')}`;
+  const href = svgEscape(it.img);
+  const clip = `<clipPath id="clip-${id}"><path d="${d}"/></clipPath>`;
+  if (fit === 'tile') {
+    const scale = Math.min(1, 140 / Math.max(nw, nh));
+    const tw = Math.max(8, Math.round(nw * scale));
+    const th = Math.max(8, Math.round(nh * scale));
+    return `<defs>${clip}<pattern id="pat-${id}" width="${tw}" height="${th}" patternUnits="userSpaceOnUse">`
+      + `<image href="${href}" width="${tw}" height="${th}" preserveAspectRatio="xMidYMid slice"/>`
+      + `</pattern></defs><g clip-path="url(#clip-${id})"><rect width="${it.w}" height="${it.h}" fill="url(#pat-${id})"/></g>`;
+  }
+  let x = 0;
+  let y = 0;
+  let w = it.w;
+  let h = it.h;
+  let par = 'xMidYMid slice';
+  if (fit === 'stretch') par = 'none';
+  else if (fit === 'whole') par = 'xMidYMid meet';
+  else if (fit === 'centre') {
+    const s = Math.min(1, it.w / nw, it.h / nh);
+    w = nw * s;
+    h = nh * s;
+    x = (it.w - w) / 2;
+    y = (it.h - h) / 2;
+    par = 'xMidYMid meet';
+  }
+  return `<defs>${clip}</defs><g clip-path="url(#clip-${id})">`
+    + `<image href="${href}" x="${round1(x)}" y="${round1(y)}" width="${round1(w)}" height="${round1(h)}" preserveAspectRatio="${par}"/>`
+    + `</g>`;
 }
 
 function boxShapeMarkup(it, stroke) {
@@ -1434,7 +1565,8 @@ function boxShapeMarkup(it, stroke) {
       ? `<path d="${d}" fill="none" stroke="${traceColor}" stroke-width="${traceW}" stroke-linejoin="round"${dash}/>`
       : '';
     return halo
-      + `<path d="${d}" fill="${fill}"${opacity} stroke="${line}" stroke-width="${width}" stroke-linejoin="round"${dash}/>`
+      + shapeImageSvg(it, d)
+      + `<path d="${d}" fill="${it.img ? 'none' : fill}"${opacity} stroke="${line}" stroke-width="${width}" stroke-linejoin="round"${dash}/>`
       + `<path class="sel" d="${pointsPath(roughRectPoints(-7, -7, it.w + 14, it.h + 14, `${it.id}-sel`, 34))}" fill="none" stroke="#0078d4" stroke-width="3" stroke-linejoin="round" opacity="0.85"${selection.has(it.id) ? '' : ' style="display:none"'}/>`;
   }
   const dMain = pointsPath(roughRectPoints(0, 0, it.w, it.h, it.id));
@@ -1442,7 +1574,8 @@ function boxShapeMarkup(it, stroke) {
     ? `<path d="${dMain}" fill="none" stroke="${traceColor}" stroke-width="${traceW}" stroke-linejoin="round"${dash}/>`
     : '';
   return halo
-    + `<path d="${dMain}" fill="${fill}"${opacity} stroke="${line}" stroke-width="${width}" stroke-linejoin="round"${dash}/>`
+    + shapeImageSvg(it, dMain)
+    + `<path d="${dMain}" fill="${it.img ? 'none' : fill}"${opacity} stroke="${line}" stroke-width="${width}" stroke-linejoin="round"${dash}/>`
     + `<path d="${pointsPath(roughRectPoints(1.2, -1.4, it.w, it.h, `${it.id}-b`))}" fill="none" stroke="${line}" stroke-width="1.2" opacity="0.45"/>`
     + `<path class="sel" d="${pointsPath(roughRectPoints(-7, -7, it.w + 14, it.h + 14, `${it.id}-sel`, 34))}" fill="none" stroke="#0078d4" stroke-width="3" stroke-linejoin="round" opacity="0.85"${selection.has(it.id) ? '' : ' style="display:none"'}/>`;
 }
@@ -1465,7 +1598,7 @@ function drawShapes(b) {
       : `translate(${it.x} ${it.y})`);
     g.style.opacity = it.opacity != null ? String(it.opacity) : '';
     g.style.filter = it.blur ? `blur(${it.blur}px)` : '';
-    const sig = `${it.material || ''}|${it.shape || ''}|${it.w}|${it.h}|${it.fill || ''}|${it.color || ''}|${it.stroke || ''}|${it.strokeWidth || ''}|${it.fillOpacity ?? ''}|${it.container ? 1 : 0}|${stroke}`;
+    const sig = `${it.material || ''}|${it.shape || ''}|${it.w}|${it.h}|${it.fill || ''}|${it.color || ''}|${it.stroke || ''}|${it.strokeWidth || ''}|${it.fillOpacity ?? ''}|${it.container ? 1 : 0}|${stroke}|${it.img ? `${it.img.length}:${it.img.slice(-24)}` : 0}:${it.imgFit || ''}:${it.imgW || ''}x${it.imgH || ''}`;
     if (g.dataset.sig !== sig) {
       g.innerHTML = boxShapeMarkup(it, stroke);
       g.dataset.sig = sig;
@@ -1498,10 +1631,27 @@ function redrawBoxShape(it) {
     if (!g.parentNode) sheetWorld(layerOf(it)).shapes.appendChild(g);
 }
 
+function selectedLinks() {
+  return [...selection].map(itemById).filter((it) => it && it.type === 'arrow');
+}
+
+// Links are SVG and have no DOM item of their own, so a click on the line, the
+// label pill or an invisible connection's hit line selects the arrow here.
+function selectLink(id) {
+  const it = itemById(id);
+  if (!it || it.type !== 'arrow') return;
+  selection = new Set([id]);
+  applySelection();
+  updateStatus();
+  setStatus(it.label
+    ? `Link “${it.label}” selected — Links ▾ styles it, double-click for a new label.`
+    : 'Link selected — Links ▾ styles it; double-click it for a label or symbol.');
+}
+
 function editLinkLabel(id) {
   const it = itemById(id);
   if (!it || it.type !== 'arrow') return;
-  const next = window.prompt('Connector label (e.g. Yes, No, HTTPS):', it.label || '');
+  const next = window.prompt('Link label — a word, a size or a symbol (e.g. Yes, 3×, ✦, ⚡, ⛔):', it.label || '');
   if (next === null) return;
   const trimmed = next.trim();
   if (trimmed === (it.label || '')) return;
@@ -1512,6 +1662,28 @@ function editLinkLabel(id) {
   render();
 }
 
+// Symbols are just labels: a check mark on an invisible connection means "yes"
+// without drawing a line for it.
+function setLinkLabel(text) {
+  const links = selectedLinks();
+  if (!links.length) return setStatus('Select a link first.');
+  pushUndo();
+  const value = String(text || '').trim();
+  for (const it of links) {
+    if (value) it.label = value;
+    else delete it.label;
+  }
+  save();
+  render();
+  const n = links.length;
+  setStatus(value
+    ? `Label “${value}” on ${n} link${n === 1 ? '' : 's'}.`
+    : `Cleared the label on ${n} link${n === 1 ? '' : 's'}.`);
+}
+
+// A size that fits the words and the symbol stays legible: the pill grows with
+// the type instead of clipping it, and pills that would land on top of a label
+// already placed this render are nudged clear.
 function updateLinkLabelEl(parts, it, look, placed = null) {
   if (!parts.labelG) return;
   const text = (it.label || '').trim();
@@ -1519,8 +1691,20 @@ function updateLinkLabelEl(parts, it, look, placed = null) {
     parts.labelG.style.display = 'none';
     return;
   }
-  const w = Math.max(28, text.length * 7.2 + 14);
-  const h = 20;
+  const size = Math.max(6, Math.min(72, Number(it.labelSize) || 11));
+  parts.labelG.style.display = '';
+  parts.labelTxt.setAttribute('font-size', String(size));
+  parts.labelTxt.setAttribute('font-weight', size >= 20 ? '700' : '600');
+  if (parts.labelTxt.textContent !== text) parts.labelTxt.textContent = text;
+  let w = Math.max(size * 1.6, text.length * size * 0.62 + size * 0.9);
+  let h = Math.max(20, size + 9);
+  try {
+    const box = parts.labelTxt.getBBox();
+    if (box && box.width > 0) {
+      w = Math.max(size * 1.6, box.width + size * 0.9);
+      h = Math.max(20, box.height + size * 0.55);
+    }
+  } catch { /* not laid out yet — the estimate holds until the next render */ }
   let lx = look.mid.x;
   let ly = look.mid.y;
   if (Array.isArray(placed)) {
@@ -1537,14 +1721,14 @@ function updateLinkLabelEl(parts, it, look, placed = null) {
     }
     placed.push({ x: lx, y: ly, w, h });
   }
-  parts.labelG.style.display = '';
   parts.labelG.setAttribute('transform', `translate(${round1(lx)} ${round1(ly)})`);
   parts.labelBg.setAttribute('x', round1(-w / 2));
   parts.labelBg.setAttribute('y', round1(-h / 2));
   parts.labelBg.setAttribute('width', round1(w));
-  parts.labelBg.setAttribute('height', h);
+  parts.labelBg.setAttribute('height', round1(h));
+  parts.labelBg.setAttribute('rx', round1(Math.min(9, h / 2)));
   parts.labelBg.setAttribute('stroke', look.color);
-  parts.labelTxt.textContent = text;
+  parts.labelBg.setAttribute('stroke-opacity', look.hidden ? '0' : '1');
 }
 
 // Links are two paths per arrow + interactive hit target & optional label pill,
@@ -1579,6 +1763,12 @@ function drawLinks(b) {
       hit.setAttribute('stroke-width', '14');
       hit.style.pointerEvents = 'stroke';
       hit.style.cursor = 'pointer';
+      hit.dataset.link = it.id;
+      hit.addEventListener('pointerdown', (ev) => {
+        if (ev.button !== 0) return;
+        ev.stopPropagation();
+        selectLink(it.id);
+      });
       hit.addEventListener('dblclick', (ev) => {
         ev.stopPropagation();
         editLinkLabel(it.id);
@@ -1588,6 +1778,12 @@ function drawLinks(b) {
       labelG.setAttribute('class', 'link-label-g');
       labelG.style.pointerEvents = 'all';
       labelG.style.cursor = 'pointer';
+      labelG.dataset.link = it.id;
+      labelG.addEventListener('pointerdown', (ev) => {
+        if (ev.button !== 0) return;
+        ev.stopPropagation();
+        selectLink(it.id);
+      });
       const labelBg = document.createElementNS(SVG_NS, 'rect');
       labelBg.setAttribute('rx', '6');
       labelBg.setAttribute('fill', '#ffffff');
@@ -1609,12 +1805,14 @@ function drawLinks(b) {
       linkEls.set(it.id, parts);
     }
     const look = arrowShape(it, ends);
-    parts.curve.setAttribute('stroke', look.color);
+    // A hidden connection is drawn with no stroke at all: the hit path stays so
+    // it still selects, and the label is what shows.
+    parts.curve.setAttribute('stroke', look.hidden ? 'none' : look.color);
     parts.curve.setAttribute('stroke-width', look.width);
     parts.curve.setAttribute('stroke-dasharray', look.dashArray);
     parts.curve.setAttribute('d', look.curve);
     parts.hit.setAttribute('d', look.curve);
-    parts.head.setAttribute('stroke', look.color);
+    parts.head.setAttribute('stroke', look.hidden ? 'none' : look.color);
     parts.head.setAttribute('stroke-width', look.width);
     parts.head.setAttribute('d', look.heads || '');
     if (look.dot) {
@@ -1653,8 +1851,10 @@ function refreshLinkPositions(movedIds = null) {
     parts.curve.setAttribute('d', look.curve);
     parts.curve.setAttribute('stroke-dasharray', look.dashArray);
     parts.curve.setAttribute('stroke-width', look.width);
+    parts.curve.setAttribute('stroke', look.hidden ? 'none' : look.color);
     if (parts.hit) parts.hit.setAttribute('d', look.curve);
     parts.head.setAttribute('d', look.heads || '');
+    parts.head.setAttribute('stroke', look.hidden ? 'none' : look.color);
     if (look.dot) {
       parts.dot.setAttribute('cx', look.dot.x);
       parts.dot.setAttribute('cy', look.dot.y);
@@ -1975,7 +2175,6 @@ function fitView() {
   const usableH = Math.max(160, r.height - topInset);
   const bounds = contentBounds();
   if (!bounds) {
-    // Frame the default Visio page sheet cleanly in the usable canvas area at 100% (or fit if narrow)
     const pageW = 1056;
     const pageH = 816;
     const sc = clamp(Math.min((usableW - 48) / pageW, (usableH - 48) / pageH), 0.35, 1);
@@ -2049,10 +2248,15 @@ function inlineItem() {
 
 function syncInlineRte(item) {
   if (!inlineRte || !item) return;
+  const selected = inlineEdit && selectionInside(inlineEdit.el);
+  const state = selected ? selectionStyle(inlineEdit.el) : null;
   for (const btn of inlineRte.querySelectorAll('[data-inline]')) {
-    const on = btn.dataset.inline === 'bold' ? Number(item.fontWeight) >= 600
-      : btn.dataset.inline === 'italic' ? item.fontStyle === 'italic'
-        : Boolean(item.underline);
+    const kind = btn.dataset.inline;
+    const on = state
+      ? state[kind]
+      : kind === 'bold' ? Number(item.fontWeight) >= 600
+        : kind === 'italic' ? item.fontStyle === 'italic'
+          : Boolean(item.underline);
     btn.setAttribute('aria-pressed', String(on));
   }
   const align = ['left', 'center', 'right'].includes(item.align) ? item.align : 'left';
@@ -2093,6 +2297,21 @@ function hideInlineRte() {
 function applyInlineFormat(kind, value) {
   const item = inlineItem();
   if (!item || !inlineEdit) return;
+  const el = inlineEdit.el;
+  // With words selected, format just those words. With a bare caret, the
+  // buttons keep their old job of styling the whole box.
+  if (['bold', 'italic', 'underline', 'ink'].includes(kind) && formatSelection(el, kind, value)) {
+    pushUndo();
+    const runs = trimRuns(richFromEditor(el, item));
+    const text = runsText(runs);
+    item.label = text;
+    const clean = cleanRich(runs, text);
+    if (clean.length) item.rich = clean;
+    else delete item.rich;
+    save();
+    syncInlineRte(item);
+    return;
+  }
   const patch = {};
   if (kind === 'bold') patch.fontWeight = Number(item.fontWeight) >= 600 ? null : 700;
   else if (kind === 'italic') patch.fontStyle = item.fontStyle === 'italic' ? null : 'italic';
@@ -2101,7 +2320,6 @@ function applyInlineFormat(kind, value) {
   else if (kind === 'ink') patch.ink = value || null;
   pushUndo();
   for (const [key, next] of Object.entries(patch)) setItemField(item, key, next);
-  const el = inlineEdit.el;
   if ('fontWeight' in patch) el.style.fontWeight = patch.fontWeight ? '700' : '';
   if ('fontStyle' in patch) el.style.fontStyle = patch.fontStyle || '';
   if ('underline' in patch) el.style.textDecoration = patch.underline ? 'underline' : '';
@@ -2140,9 +2358,158 @@ function itemWords(item) {
   return item.type === 'box' ? item.label || '' : item.text || '';
 }
 
+// A box label is plain text with one entry per line; list markers are added
+// only when it is shown, so the stored label stays clean for editing and sync.
+function boxLabelText(item) {
+  return listLines(item.label || '', item.list).join('\n');
+}
+
+function boxBase(item) {
+  return {
+    bold: Number(item.fontWeight) >= 600,
+    italic: item.fontStyle === 'italic',
+    underline: Boolean(item.underline),
+    ink: item.ink || '',
+  };
+}
+
+// Read a contenteditable back into runs. Styles are compared with the box's
+// own style, so only the words that were actually changed carry formatting.
+function richFromEditor(root, item) {
+  const base = boxBase(item);
+  const rootColor = getComputedStyle(root).color;
+  const baseColor = base.ink || rootColor;
+  const styled = new WeakMap();
+  const styleOf = (el) => {
+    if (styled.has(el)) return styled.get(el);
+    const cs = getComputedStyle(el);
+    const st = {
+      b: Number(cs.fontWeight) >= 600,
+      i: cs.fontStyle === 'italic',
+      u: `${cs.textDecorationLine || cs.textDecoration || ''}`.includes('underline'),
+      c: cs.color,
+    };
+    styled.set(el, st);
+    return st;
+  };
+  const flat = [];
+  let atLineStart = true;
+  const add = (text, st) => {
+    const value = String(text || '').replace(/\u00a0/g, ' ').replace(/\r\n?/g, '\n');
+    if (!value) return;
+    const prev = flat[flat.length - 1];
+    if (prev && prev.b === st.b && prev.i === st.i && prev.u === st.u && prev.c === st.c) prev.t += value;
+    else flat.push({ t: value, ...st });
+    atLineStart = value.endsWith('\n');
+  };
+  const walk = (node, st) => {
+    if (node.nodeType === 3) {
+      add(node.nodeValue, st);
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    if (node.tagName === 'BR') {
+      add('\n', st);
+      return;
+    }
+    const own = styleOf(node);
+    const block = /^(DIV|P|LI|BLOCKQUOTE|PRE)$/.test(node.tagName);
+    if (block && !atLineStart) add('\n', st);
+    for (const child of node.childNodes) walk(child, own);
+    if (block && !atLineStart) add('\n', own);
+  };
+  walk(root, styleOf(root));
+  const runs = [];
+  for (const run of flat) {
+    const out = { t: run.t };
+    if (run.b !== base.bold) out.b = run.b ? 1 : 0;
+    if (run.i !== base.italic) out.i = run.i ? 1 : 0;
+    if (run.u !== base.underline) out.u = run.u ? 1 : 0;
+    if (run.c !== baseColor && run.c !== rootColor) out.c = run.c;
+    const prev = runs[runs.length - 1];
+    if (prev && prev.b === out.b && prev.i === out.i && prev.u === out.u && prev.c === out.c) prev.t += out.t;
+    else runs.push(out);
+  }
+  return normalizeRuns(runs);
+}
+
+function selectionInside(el) {
+  const sel = window.getSelection();
+  return Boolean(sel && sel.rangeCount && !sel.isCollapsed
+    && el.contains(sel.anchorNode) && el.contains(sel.focusNode));
+}
+
+function selectionStyle(el) {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return { bold: false, italic: false, underline: false };
+  const node = sel.anchorNode;
+  const host = node && node.nodeType === 1 ? node : node && node.parentElement;
+  if (!host || !el.contains(host)) return { bold: false, italic: false, underline: false };
+  const cs = getComputedStyle(host);
+  return {
+    bold: Number(cs.fontWeight) >= 600,
+    italic: cs.fontStyle === 'italic',
+    underline: `${cs.textDecorationLine || cs.textDecoration || ''}`.includes('underline'),
+  };
+}
+
+// Wrap just the selected words in a span. execCommand is unreliable across
+// browsers (and needs focus), so the range is wrapped directly; the spans are
+// read back into runs when editing ends and are never stored as HTML.
+function formatSelection(el, kind, value) {
+  if (!selectionInside(el)) return false;
+  const sel = window.getSelection();
+  const range = sel.getRangeAt(0);
+  const span = document.createElement('span');
+  if (kind === 'bold') {
+    span.style.fontWeight = selectionStyle(el).bold ? '400' : '700';
+  } else if (kind === 'italic') {
+    span.style.fontStyle = selectionStyle(el).italic ? 'normal' : 'italic';
+  } else if (kind === 'underline') {
+    span.style.textDecoration = selectionStyle(el).underline ? 'none' : 'underline';
+  } else if (kind === 'ink') {
+    span.style.color = value || getComputedStyle(el).color;
+  } else {
+    return false;
+  }
+  try {
+    range.surroundContents(span);
+  } catch {
+    const frag = range.extractContents();
+    span.appendChild(frag);
+    range.insertNode(span);
+  }
+  const back = document.createRange();
+  back.selectNodeContents(span);
+  sel.removeAllRanges();
+  sel.addRange(back);
+  return true;
+}
+
 function setItemField(item, key, value) {
   if (value === undefined || value === null || value === '' || value === false) delete item[key];
   else item[key] = value;
+}
+
+function dialogRich() {
+  return editTarget && editTarget.type === 'box' && editDialog.open ? editRich : null;
+}
+
+function selectRichAll(el) {
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+
+function syncDialogRte() {
+  if (!dialogRich()) return;
+  const state = selectionStyle(editRich);
+  for (const kind of ['bold', 'italic', 'underline']) {
+    const btn = $(`#rte-${kind}`);
+    if (btn) btn.setAttribute('aria-pressed', String(state[kind]));
+  }
 }
 
 function selectRteInk(colour) {
@@ -2151,6 +2518,12 @@ function selectRteInk(colour) {
     btn.setAttribute('aria-pressed', String((btn.dataset.ink || '') === colour));
   }
   editDialog.dataset.ink = colour;
+  const rich = dialogRich();
+  if (rich) {
+    // A bare caret means the whole label, as it did before rich text.
+    if (!selectionInside(rich)) selectRichAll(rich);
+    formatSelection(rich, 'ink', colour);
+  }
 }
 
 function buildRteInks(item) {
@@ -2186,14 +2559,104 @@ function syncAlignButtons(align) {
   }
 }
 
+function renderShapeFillRow(item) {
+  const can = item?.type === 'box' && !item.material;
+  shapeFillRow.hidden = !can;
+  if (!can) return;
+  shapeFillThumb.style.backgroundImage = dialogFill?.img ? `url("${dialogFill.img}")` : '';
+  shapeFillNote.textContent = dialogFill?.img
+    ? `Image ${dialogFill.imgW || '?'}×${dialogFill.imgH || '?'} px behind the label.`
+    : 'No image behind this label.';
+  shapeFillFit.value = dialogFill?.fit || 'fill';
+  shapeFillFit.disabled = !dialogFill?.img;
+  shapeFillClear.disabled = !dialogFill?.img;
+}
+
+function readImageFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('read failed'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function useShapeImageFile(file) {
+  if (!file || !String(file.type).startsWith('image/')) return setStatus('That file is not an image.');
+  let meta;
+  try {
+    meta = await normaliseImage(await readImageFile(file));
+  } catch {
+    return setStatus('That image could not be read.');
+  }
+  if (editDialog.open && shapeImageOwner === 'dialog' && editTarget) {
+    dialogFill = { img: meta.src, imgW: meta.w, imgH: meta.h, fit: dialogFill?.fit || 'fill' };
+    dialogFillDirty = true;
+    renderShapeFillRow(editTarget);
+    return;
+  }
+  const it = itemById(shapeImageOwner);
+  if (!it || it.type !== 'box' || it.material) return;
+  pushUndo();
+  it.img = meta.src;
+  it.imgW = meta.w;
+  it.imgH = meta.h;
+  it.imgFit = it.imgFit || 'fill';
+  save();
+  render();
+  setStatus('Image placed behind the shape — right-click to stretch, tile or fit it.');
+}
+
+function chooseShapeImage(owner) {
+  shapeImageOwner = owner;
+  shapeImageInput.value = '';
+  shapeImageInput.click();
+}
+
+function setShapeImageFit(it, fit) {
+  if (!it?.img) return;
+  pushUndo();
+  it.imgFit = fit;
+  save();
+  render();
+  setStatus(`Shape image set to ${fit === 'fill' ? 'fill (crop)' : fit === 'whole' ? 'whole image' : fit === 'centre' ? 'centre at size' : fit}.`);
+}
+
+function clearShapeImage(it) {
+  if (!it?.img) return;
+  pushUndo();
+  delete it.img;
+  delete it.imgW;
+  delete it.imgH;
+  delete it.imgFit;
+  save();
+  render();
+  setStatus('Shape image removed.');
+}
+
 function openEditDialog(item) {
   if (!item || !['note', 'box', 'text'].includes(item.type)) return;
   editTarget = item;
   editWhat.textContent = item.type === 'box'
     ? (item.shape ? `Shape label · ${FLOW_SHAPES[item.shape] || 'shape'}` : 'Box label')
     : item.type === 'note' ? 'Note text — the look applies to the whole note' : 'Writing straight on the board';
-  editText.value = itemWords(item);
-  editText.placeholder = item.type === 'box' ? 'Write the label\u2026' : 'Write it here\u2026';
+  const richMode = item.type === 'box';
+  editText.style.display = richMode ? 'none' : '';
+  editRich.style.display = richMode ? '' : 'none';
+  if (richMode) {
+    const runs = cleanRich(item.rich, item.label || '');
+    editRich.innerHTML = runsToHtml(runs.length ? runs : [{ t: item.label || '' }], boxBase(item));
+    // The editor starts from the box's own style, so selecting words shows and
+    // toggles the styles that are actually on the board.
+    editRich.style.fontWeight = item.fontWeight ? String(item.fontWeight) : '';
+    editRich.style.fontStyle = item.fontStyle || '';
+    editRich.style.textDecoration = item.underline ? 'underline' : '';
+    editRich.style.color = item.ink || '';
+    editRich.dataset.placeholder = 'Write the label\u2026';
+  } else {
+    editText.value = itemWords(item);
+    editText.placeholder = item.type === 'note' ? 'Write it here\u2026' : 'Write it here\u2026';
+  }
 
   $('#rte-bold').setAttribute('aria-pressed', String(Number(item.fontWeight) >= 600));
   $('#rte-italic').setAttribute('aria-pressed', String(item.fontStyle === 'italic'));
@@ -2214,10 +2677,32 @@ function openEditDialog(item) {
     rteSize.appendChild(opt);
   }
   rteSize.value = String(current);
+  rteListWrap.style.display = item.type === 'box' ? '' : 'none';
+  if (!rteList.options.length) {
+    for (const [id, name] of LIST_STYLES) {
+      const opt = document.createElement('option');
+      opt.value = id;
+      opt.textContent = name;
+      rteList.appendChild(opt);
+    }
+  }
+  rteList.value = item.type === 'box' && item.list ? item.list : '';
+  rteList.disabled = item.type !== 'box';
+  editDialog.dataset.ink = item.ink || '';
   buildRteInks(item);
+  dialogFill = item.type === 'box' && !item.material && item.img
+    ? { img: item.img, imgW: item.imgW, imgH: item.imgH, fit: item.imgFit || 'fill' }
+    : null;
+  dialogFillDirty = false;
+  renderShapeFillRow(item);
   editDialog.showModal();
-  editText.focus();
-  editText.setSelectionRange(editText.value.length, editText.value.length);
+  if (richMode) {
+    editRich.focus();
+    placeCaretEnd(editRich);
+  } else {
+    editText.focus();
+    editText.setSelectionRange(editText.value.length, editText.value.length);
+  }
 }
 
 function applyEditDialog() {
@@ -2228,9 +2713,13 @@ function applyEditDialog() {
   const item = wanted ? board().items.find((i) => i.id === wanted.id) : null;
   if (!item) return;
   const type = item.type;
-  const words = type === 'box'
-    ? editText.value.replace(/\s*\n+\s*/g, ' ').trim()
-    : editText.value;
+  let richRuns = [];
+  let words = editText.value;
+  if (type === 'box') {
+    const runs = trimRuns(richFromEditor(editRich, item));
+    words = runsText(runs);
+    richRuns = cleanRich(runs, words);
+  }
   const bold = $('#rte-bold').getAttribute('aria-pressed') === 'true';
   const italic = $('#rte-italic').getAttribute('aria-pressed') === 'true';
   const underline = $('#rte-underline').getAttribute('aria-pressed') === 'true';
@@ -2240,11 +2729,13 @@ function applyEditDialog() {
   const size = Math.round(Number(rteSize.value) || base);
 
   pushUndo();
-  setItemField(item, 'fontWeight', bold ? 700 : null);
-  setItemField(item, 'fontStyle', italic ? 'italic' : null);
-  setItemField(item, 'underline', underline ? true : null);
+  if (type !== 'box') {
+    setItemField(item, 'fontWeight', bold ? 700 : null);
+    setItemField(item, 'fontStyle', italic ? 'italic' : null);
+    setItemField(item, 'underline', underline ? true : null);
+    setItemField(item, 'ink', ink || null);
+  }
   setItemField(item, 'align', align === 'left' ? null : align);
-  setItemField(item, 'ink', ink || null);
   if (type === 'text') {
     item.size = size;
     item.text = words;
@@ -2253,7 +2744,23 @@ function applyEditDialog() {
     setItemField(item, 'fontSize', size === 17 ? null : size);
   } else {
     item.label = words;
+    if (richRuns.length) item.rich = richRuns;
+    else delete item.rich;
+    setItemField(item, 'list', type === 'box' ? (rteList.value || null) : null);
     setItemField(item, 'fontSize', size === base ? null : size);
+    if (!item.material && dialogFillDirty) {
+      if (dialogFill?.img) {
+        item.img = dialogFill.img;
+        item.imgW = dialogFill.imgW;
+        item.imgH = dialogFill.imgH;
+        item.imgFit = dialogFill.fit || 'fill';
+      } else {
+        delete item.img;
+        delete item.imgW;
+        delete item.imgH;
+        delete item.imgFit;
+      }
+    }
   }
   if (type === 'text' && !words.trim()) {
     board().items = board().items.filter((i) => i.id !== item.id);
@@ -2268,6 +2775,10 @@ function beginLabelEdit(el, item) {
   const label = el.querySelector('.box-label');
   const before = item.label || '';
   const snap = snapshot();
+  // Edit the raw words (and their runs), not the list markers.
+  const rich = cleanRich(item.rich, before);
+  const beforeRich = rich;
+  label.innerHTML = runsToHtml(rich.length ? rich : [{ t: before }], boxBase(item));
   label.contentEditable = 'true';
   label.focus();
   placeCaretEnd(label);
@@ -2277,9 +2788,13 @@ function beginLabelEdit(el, item) {
     label.contentEditable = 'false';
     // The board can go away while a label is being edited; don't render it back.
     if (!board().items.some((x) => x.id === item.id)) return;
-    const text = label.textContent.trim();
+    const runs = trimRuns(richFromEditor(label, item));
+    const text = runsText(runs);
     item.label = text;
-    if (text !== before) pushUndo(snap);
+    const clean = cleanRich(runs, text);
+    if (clean.length) item.rich = clean;
+    else delete item.rich;
+    if (text !== before || !runsEqual(clean, beforeRich)) pushUndo(snap);
     save();
     render();
   };
@@ -2287,9 +2802,13 @@ function beginLabelEdit(el, item) {
   label.addEventListener('keydown', (ev) => {
     ev.stopPropagation();
     if (inlineFormatKeys(ev)) return;
-    if (ev.key === 'Enter' || ev.key === 'Escape') {
+    if (ev.key === 'Enter') {
       ev.preventDefault();
-      if (ev.key === 'Escape') label.textContent = before;
+      if (ev.shiftKey) document.execCommand('insertText', false, '\n');
+      else label.blur();
+    } else if (ev.key === 'Escape') {
+      ev.preventDefault();
+      label.textContent = before;
       label.blur();
     }
   });
@@ -2410,11 +2929,11 @@ function moveDrag(e) {
   const first = drag.origin.values().next().value;
   if (first && !e.altKey) {
     if (!snappedX) {
-      const snapX = Math.round((first.x + dx) / GRID) * GRID;
+      const snapX = Math.round((first.x + dx) / SNAP) * SNAP;
       if (Math.abs(snapX - (first.x + dx)) < threshold) dx = snapX - first.x;
     }
     if (!snappedY) {
-      const snapY = Math.round((first.y + dy) / GRID) * GRID;
+      const snapY = Math.round((first.y + dy) / SNAP) * SNAP;
       if (Math.abs(snapY - (first.y + dy)) < threshold) dy = snapY - first.y;
     }
   }
@@ -2690,6 +3209,120 @@ function commitSheetToBoard(fromLayer, move = false) {
   render();
 }
 
+// Turn a set of marks into one transparent picture object. This is the "merge"
+// step: a sheet or a selection can keep its look but stop being loose items.
+// With layer "base" the picture is permanent on the board; keeping the sheet's
+// id leaves it as an overlay that can still be switched on and off.
+async function flattenItems(ids, options = {}) {
+  const b = board();
+  const wanted = [...new Set(ids || [])].filter((id) => itemById(id));
+  if (!wanted.length) {
+    setStatus('Nothing to merge here yet.');
+    return null;
+  }
+  const layer = options.layer && sheetOf(b, options.layer) ? options.layer : 'base';
+  let png;
+  try {
+    png = await itemsPng(wanted, { pad: 26 });
+  } catch {
+    setStatus('Could not merge these items into a picture.');
+    return null;
+  }
+  pushUndo();
+  if (options.remove !== false) {
+    const drop = new Set(wanted);
+    b.items = b.items.filter((it) => !drop.has(it.id));
+    for (const id of drop) forgetItem(id);
+  }
+  const image = {
+    id: uid(),
+    type: 'image',
+    src: png.dataUrl,
+    x: png.x,
+    y: png.y,
+    w: png.width,
+    h: png.height,
+    origin: { board: b.id, at: new Date().toISOString(), by: authorName() },
+  };
+  if (layer !== 'base') {
+    image.layer = layer;
+    if (sheetOf(b, layer)?.side === 'back') image.side = 'back';
+  }
+  b.items.push(image);
+  boardIndex.onAdd(b, image);
+  selection = new Set([image.id]);
+  save();
+  render();
+  const where = layer === 'base' ? 'the board' : sheetName(layer);
+  setStatus(`Merged ${png.count} item${png.count === 1 ? '' : 's'} into one picture on ${where}.`);
+  return image;
+}
+
+// The paper becomes real marks on the board; the sheet itself is hidden after.
+function makeSheetPermanent(layer = activeLayer()) {
+  const b = board();
+  if (!layer || layer === 'base') {
+    return setStatus('Pick the Tracing paper or Clear film tab first — that sheet is what becomes permanent.');
+  }
+  const sheet = sheetOf(b, layer);
+  const count = b.items.filter((it) => layerOf(it) === layer).length;
+  if (!sheet || !count) return setStatus(`Nothing on ${sheetName(layer)} to make permanent yet.`);
+  commitSheetToBoard(layer, true);
+  sheet.shown = false;
+  b.sheet = 'base';
+  selection.clear();
+  save();
+  render();
+  setStatus(`Made ${count} item${count === 1 ? '' : 's'} from ${sheet.name} permanent on the board — the sheet is hidden.`);
+}
+
+// One picture of the whole sheet. On the board it is permanent; on the sheet it
+// is an overlay that the sheet toggle still hides and shows.
+async function flattenSheet(layer = activeLayer(), options = {}) {
+  const b = board();
+  if (!layer || layer === 'base') {
+    return setStatus('Pick the Tracing paper or Clear film tab first — that sheet is what gets merged.');
+  }
+  const sheet = sheetOf(b, layer);
+  const items = b.items.filter((it) => layerOf(it) === layer);
+  if (!sheet || !items.length) return setStatus(`Nothing on ${sheetName(layer)} to merge yet.`);
+  const toBoard = Boolean(options.toBoard);
+  const merged = await flattenItems(items.map((it) => it.id), { layer: toBoard ? 'base' : layer });
+  if (!merged) return;
+  sheet.shown = !toBoard;
+  b.sheet = toBoard ? 'base' : layer;
+  save();
+  render();
+  setStatus(toBoard
+    ? `Merged ${sheet.name} into one permanent picture on the board — the sheet is hidden.`
+    : `Merged ${sheet.name} into one picture overlay — switch the sheet off to hide it.`);
+}
+
+function mergeAllSheets() {
+  const b = board();
+  const moving = b.items.filter((it) => layerOf(it) !== 'base');
+  if (!moving.length) return setStatus('The sheets are empty — there is nothing to merge into the board.');
+  pushUndo();
+  for (const it of moving) {
+    delete it.layer;
+    delete it.side;
+    forgetItem(it.id);
+  }
+  for (const sheet of b.sheets) if (sheet.kind !== 'board') sheet.shown = false;
+  b.sheet = 'base';
+  selection.clear();
+  save();
+  render();
+  setStatus(`Merged ${moving.length} item${moving.length === 1 ? '' : 's'} from every sheet onto the board.`);
+}
+
+async function flattenSelection() {
+  if (!selection.size) return setStatus('Select the section you want to merge first.');
+  const count = selection.size;
+  const merged = await flattenItems([...selection], { layer: 'base' });
+  if (merged) setStatus(`Merged ${count} selected item${count === 1 ? '' : 's'} into one picture on the board.`);
+}
+
 function carrySheetToHolder(layer) {
   const b = board();
   const sheetItems = b.items.filter((it) => layerOf(it) === layer);
@@ -2780,15 +3413,17 @@ function boxDrag(e) {
 }
 
 function snapRect(box) {
-  const threshold = 8;
+  // Keep the pull local to each finer step; a wide threshold would make every
+  // position snap once the step is halved.
+  const threshold = SNAP / 3;
   const snap = (v) => {
-    const s = Math.round(v / GRID) * GRID;
+    const s = Math.round(v / SNAP) * SNAP;
     return Math.abs(s - v) < threshold ? s : v;
   };
   box.x = snap(box.x);
   box.y = snap(box.y);
-  box.w = Math.max(GRID * 2, snap(box.w));
-  box.h = Math.max(GRID * 2, snap(box.h));
+  box.w = Math.max(SNAP * 4, snap(box.w));
+  box.h = Math.max(SNAP * 4, snap(box.h));
 }
 
 function startMarquee(e) {
@@ -3119,7 +3754,7 @@ function assignBoxes(ids) {
 }
 
 function onDown(e) {
-  if (e.target.closest('dialog, #fc-stencil-dock, #fc-edge-sliders, #fc-layers-pop, #fc-adjust-pop, #vs-right-pane')) return;
+  if (e.target.closest('dialog, #fc-stencil-dock, #fc-edge-sliders, #fc-layers-pop, #fc-adjust-pop')) return;
   if (e.target.isContentEditable) return;
   if (e.button === 2) return; // right-click opens the menu
   if (pointers.size >= 2) return; // a pinch owns the gesture
@@ -3382,6 +4017,36 @@ function addBoardFromJson(raw) {
   return doc;
 }
 
+function openSheetMenu(id, clientX, clientY) {
+  const b = board();
+  const sheet = sheetOf(b, id);
+  if (!sheet) return;
+  if (sheet.kind === 'board') {
+    openMenu(clientX, clientY, [[
+      { label: 'Merge all layers into the board', action: mergeAllSheets },
+      { label: 'Export complete PNG (all layers)', action: exportComplete },
+      { label: 'Rename board…', action: renameBoard },
+    ]], sheet.name);
+    return;
+  }
+  openMenu(clientX, clientY, [
+    [
+      { label: sheet.shown ? 'Hide this sheet' : 'Show this sheet', action: () => toggleSheet(id) },
+      { label: 'Make this sheet permanent', hint: 'To board', action: () => makeSheetPermanent(id) },
+    ],
+    [
+      { label: 'Merge this sheet into one picture', hint: 'Overlay', action: () => flattenSheet(id) },
+      { label: 'Merge this sheet onto the board', hint: 'Permanent', action: () => flattenSheet(id, { toBoard: true }) },
+      { label: 'Catch what is under this sheet', hint: 'Trace', action: () => { setSheet(id); snapshotUnderlay(); } },
+      { label: 'Export this sheet as PNG', action: () => exportSheetPng(id) },
+    ],
+    [
+      { label: 'Rename sheet…', action: () => renameSheet(id) },
+      { label: 'Take this sheet off as a board', action: () => { setSheet(id); detachSheet(); } },
+    ],
+  ], sheet.name);
+}
+
 function openTabMenu(index, clientX, clientY) {
   const target = state.boards[index];
   if (!target) return;
@@ -3425,13 +4090,16 @@ function duplicateBoard(index) {
 function loadSample() {
   const fresh = sampleBoard();
   const boardDoc = normaliseBoard({ ...fresh, id: uid(), name: fresh.name || 'Sample' });
+  // A sample is a fresh start: the paper and film are there, but switched off.
+  for (const sheet of boardDoc.sheets) if (sheet.kind !== 'board') sheet.shown = false;
+  boardDoc.sheet = 'base';
   state.boards.push(boardDoc);
   state.active = state.boards.length - 1;
   selection.clear();
   save();
   render();
   fitView();
-  setStatus('Sample loaded — build on it, save it as JSON, or clear it.');
+  setStatus('Sample loaded — tracing paper and clear film are off; switch them on under the board when you need them.');
 }
 
 function clearBoard() {
@@ -3453,7 +4121,7 @@ function saveBoardFile() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `flowcraft-${slug(b.name)}.json`;
+  a.download = `wbcraft-${slug(b.name)}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
   setStatus(`Saved “${b.name}” as JSON.`);
@@ -4257,6 +4925,20 @@ function menuGroupsAt(p, itemEl) {
     quickItems.push({ ico: '🗑', short: 'Del', label: 'Delete', danger: true, action: deleteSelection });
     groups.push({ kind: 'quick', items: quickItems });
 
+    // A selected connection gets its own actions, whether it draws a line or is
+    // only a symbol between the two things it joins.
+    const linkSel = sel.filter((it) => it.type === 'arrow');
+    if (linkSel.length) {
+      groups.push([
+        { label: 'Edit link label or symbol…', hint: 'Dbl-click', action: () => editLinkLabel(linkSel[0].id) },
+        { label: 'Clear link label', action: () => setLinkLabel('') },
+      ], [
+        { label: 'No line — symbol only', action: () => styleLinks({ dash: 'none' }) },
+        { label: 'Solid line', action: () => styleLinks({ dash: 'solid' }) },
+        { label: 'Large label (24px)', action: () => styleLinks({ labelSize: 24 }) },
+      ]);
+    }
+
     const hasBoxOrNote = sel.some((it) => it.type === 'box' || it.type === 'note');
     if (hasBoxOrNote) {
       const setFillAll = (val, name) => {
@@ -4337,6 +5019,11 @@ function menuGroupsAt(p, itemEl) {
     groups.push([
       { label: 'Edit label', hint: 'Double-click', action: () => beginLabelEdit(boxEls.get(target.id), target) },
       { label: 'Edit in dialog…', hint: 'Formatting', action: () => openEditDialog(target) },
+      ...(target.material ? [] : [{
+        label: target.img ? 'Change shape image…' : 'Fill shape with image…',
+        hint: 'Image',
+        action: () => { closeMenu(); chooseShapeImage(target.id); },
+      }]),
       {
         label: target.container ? '☑ Hold what’s inside' : '☐ Hold what’s inside',
         hint: 'Group',
@@ -4350,6 +5037,21 @@ function menuGroupsAt(p, itemEl) {
       },
       { label: 'Colour…', hint: colourHint(), action: openColourForSelection },
     ]);
+    if (target.img && !target.material) {
+      groups.push([
+        ['fill', 'Image: fill (crop)'],
+        ['stretch', 'Image: stretch'],
+        ['whole', 'Image: whole image'],
+        ['tile', 'Image: tile'],
+        ['centre', 'Image: centre at size'],
+      ].map(([fit, label]) => ({
+        label,
+        hint: target.imgFit === fit ? '✓' : '',
+        action: () => { closeMenu(); setShapeImageFit(target, fit); },
+      })).concat([
+        { label: 'Remove shape image', danger: true, action: () => { closeMenu(); clearShapeImage(target); } },
+      ]));
+    }
   } else {
     groups.push([
       { label: 'Write here', hint: 'W', action: () => createTextAt(p, true) },
@@ -4387,6 +5089,7 @@ function menuGroupsAt(p, itemEl) {
   if (clipboard.length) actions.push({ label: 'Paste here', hint: '⌘V', action: pasteClipboard });
   if (sel.length) actions.push({ label: sel.length > 1 ? `Duplicate ${sel.length} items` : 'Duplicate', hint: '⌘D', action: duplicate });
   if (sel.length) actions.push({ label: 'Copy as items (JSON)', action: shareSelection });
+  if (sel.length) actions.push({ label: sel.length > 1 ? `Merge ${sel.length} items into one picture` : 'Merge into one picture', hint: 'Section', action: flattenSelection });
   if (sel.length) actions.push({ label: 'Export selection as PNG', action: exportSelection });
   if (sel.length) {
     const layers = new Set(sel.map((it) => it.layer || 'base'));
@@ -4499,8 +5202,8 @@ function drawDots(ctx, bounds, pad, surface) {
   let count = 0;
   const startX = Math.ceil((bounds.x - pad) / GRID) * GRID;
   const startY = Math.ceil((bounds.y - pad) / GRID) * GRID;
-  for (let x = startX; x < bounds.x + bounds.w + pad && count < 4000; x += GRID) {
-    for (let y = startY; y < bounds.y + bounds.h + pad && count < 4000; y += GRID) {
+  for (let x = startX; x < bounds.x + bounds.w + pad && count < 12000; x += GRID) {
+    for (let y = startY; y < bounds.y + bounds.h + pad && count < 12000; y += GRID) {
       ctx.beginPath();
       ctx.arc(x, y, 1.1, 0, Math.PI * 2);
       ctx.fill();
@@ -4535,9 +5238,10 @@ function slug(text) {
 async function loadItemImages(items) {
   const images = new Map();
   for (const it of items) {
-    if (it.type !== 'image') continue;
+    const src = it.type === 'image' ? it.src : it.type === 'box' ? it.img : null;
+    if (!src) continue;
     const img = new Image();
-    img.src = it.src;
+    img.src = src;
     try {
       await img.decode();
     } catch {
@@ -4546,6 +5250,34 @@ async function loadItemImages(items) {
     images.set(it.id, img);
   }
   return images;
+}
+
+function paintImageFit(ctx, img, it) {
+  const w = it.w;
+  const h = it.h;
+  const iw = img.width || 1;
+  const ih = img.height || 1;
+  const fit = ['stretch', 'fill', 'whole', 'tile', 'centre'].includes(it.imgFit) ? it.imgFit : 'fill';
+  if (fit === 'stretch') {
+    ctx.drawImage(img, 0, 0, w, h);
+  } else if (fit === 'fill' || fit === 'whole') {
+    const scale = fit === 'fill' ? Math.max(w / iw, h / ih) : Math.min(w / iw, h / ih);
+    const dw = iw * scale;
+    const dh = ih * scale;
+    ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  } else if (fit === 'centre') {
+    const scale = Math.min(1, w / iw, h / ih);
+    const dw = iw * scale;
+    const dh = ih * scale;
+    ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  } else {
+    const scale = Math.min(1, 140 / Math.max(iw, ih));
+    ctx.save();
+    ctx.scale(scale, scale);
+    ctx.fillStyle = ctx.createPattern(img, 'repeat');
+    ctx.fillRect(0, 0, w / scale, h / scale);
+    ctx.restore();
+  }
 }
 
 function paintItems(ctx, b, items, images) {
@@ -4568,33 +5300,77 @@ function paintItems(ctx, b, items, images) {
     ctx.lineWidth = 2.4;
     ctx.strokeStyle = stroke;
     ctx.lineJoin = 'round';
-    const outline = roughRectPoints(it.x, it.y, it.w, it.h, it.id);
-    ctx.beginPath();
-    outline.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-    ctx.closePath();
-    ctx.fillStyle = 'rgba(255,255,255,0.06)';
-    ctx.fill();
-    ctx.stroke();
-    const second = roughRectPoints(it.x + 1.2, it.y - 1.4, it.w, it.h, `${it.id}-b`);
-    ctx.globalAlpha = 0.4;
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    second.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-    ctx.closePath();
-    ctx.stroke();
+    const picture = images.get(it.id);
+    if (it.shape) {
+      ctx.translate(it.x, it.y);
+      const path = new Path2D(flowPath(it.shape, it.w, it.h));
+      if (picture && picture.width) {
+        ctx.save();
+        ctx.clip(path);
+        paintImageFit(ctx, picture, it);
+        ctx.restore();
+      }
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.fill(path);
+      ctx.stroke(path);
+    } else {
+      if (picture && picture.width) {
+        ctx.save();
+        ctx.translate(it.x, it.y);
+        ctx.beginPath();
+        ctx.rect(0, 0, it.w, it.h);
+        ctx.clip();
+        paintImageFit(ctx, picture, it);
+        ctx.restore();
+      }
+      const outline = roughRectPoints(it.x, it.y, it.w, it.h, it.id);
+      ctx.beginPath();
+      outline.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.fill();
+      ctx.stroke();
+      const second = roughRectPoints(it.x + 1.2, it.y - 1.4, it.w, it.h, `${it.id}-b`);
+      ctx.globalAlpha = 0.4;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      second.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      ctx.closePath();
+      ctx.stroke();
+    }
     ctx.restore();
 
     if (it.label) {
       ctx.save();
       ctx.translate(it.x + 30, it.y - 8);
       ctx.rotate((-1.4 * Math.PI) / 180);
-      ctx.font = `13px ${HAND_FONT}`;
-      const textW = ctx.measureText(it.label).width;
+      const runs = displayRuns(it.label, it.rich, it.list);
+      const labelLines = splitRunsLines(runs.length ? runs : [{ t: it.label }]);
+      const fontFor = (run) => `${run.i === 1 ? 'italic ' : ''}${run.b === 1 ? '700 ' : ''}13px ${HAND_FONT}`;
+      const widths = labelLines.map((line) => {
+        let total = 0;
+        for (const run of line) {
+          ctx.font = fontFor(run);
+          total += ctx.measureText(run.t).width;
+        }
+        return total;
+      });
+      const textW = Math.max(0, ...widths);
+      const lineH = 17;
       ctx.fillStyle = 'rgba(255, 232, 150, 0.94)';
-      ctx.fillRect(-7, -12, textW + 14, 22);
-      ctx.fillStyle = '#3a2c05';
+      ctx.fillRect(-7, -12, textW + 14, (labelLines.length - 1) * lineH + 22);
       ctx.textBaseline = 'middle';
-      ctx.fillText(it.label, 0, 0);
+      labelLines.forEach((line, i) => {
+        let x = 0;
+        for (const run of line) {
+          ctx.font = fontFor(run);
+          ctx.fillStyle = run.c || '#3a2c05';
+          ctx.fillText(run.t, x, i * lineH);
+          const width = ctx.measureText(run.t).width;
+          if (run.u === 1) ctx.fillRect(x, i * lineH + 5, width, 1.2);
+          x += width;
+        }
+      });
       ctx.restore();
     }
   }
@@ -4774,16 +5550,19 @@ function paintItems(ctx, b, items, images) {
 
 // One picture of the board, as a data URL, for the Export button and for
 // window.CraftBoard.run('export').
-async function boardPng(ids = null) {
+async function boardPng(ids = null, options = {}) {
   const b = board();
   const only = Array.isArray(ids) && ids.length ? new Set(ids) : null;
-  const bounds = contentBounds(only);
+  const includeHidden = Boolean(options.includeHidden);
+  const bounds = contentBounds(only, includeHidden);
   if (!bounds) throw new Error(only ? 'nothing selected to export' : 'nothing on this board to export yet');
 
   const pad = 70;
-  const dpr = 2;
   const w = Math.max(320, Math.round(bounds.w + pad * 2));
   const h = Math.max(240, Math.round(bounds.h + pad * 2));
+  // Exports are crisper than the old fixed 2×. Four times is the target, but
+  // very large boards drop back so the canvas stays inside a safe pixel budget.
+  const dpr = Math.max(1, Math.min(4, Math.sqrt(48e6 / Math.max(1, w * h))));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(w * dpr);
   canvas.height = Math.round(h * dpr);
@@ -4796,13 +5575,57 @@ async function boardPng(ids = null) {
   drawDots(ctx, bounds, pad, b.surface);
   if (b.surface === 'cork') drawCork(ctx, bounds, pad, w, h);
 
-  // hidden sheets stay out of the export, just as they are out of sight
-  const exportItems = b.items.filter((it) => sheetShown(layerOf(it)) && (!only || only.has(it.id)));
+  // A merged export keeps hidden sheets out, just as they are out of sight.
+  // A complete export passes includeHidden so every layer is in the picture.
+  const exportItems = b.items.filter((it) => (includeHidden || sheetShown(layerOf(it))) && (!only || only.has(it.id)));
 
   const imageSources = await loadItemImages(exportItems);
   paintItems(ctx, b, exportItems, imageSources);
 
-  return { dataUrl: canvas.toDataURL('image/png'), width: w, height: h, name: `${slug(b.name)}${only ? '-selection' : ''}.png` };
+  const suffix = only ? '-selection' : includeHidden ? '-complete' : '';
+  return { dataUrl: canvas.toDataURL('image/png'), width: w, height: h, name: `${slug(b.name)}${suffix}.png` };
+}
+
+// A transparent picture of just some items, with no board surface behind it.
+// Flattening a sheet or a selection uses this: the old marks become one image
+// object, so they can be moved, hidden or committed as a unit.
+async function itemsPng(ids, options = {}) {
+  const b = board();
+  const only = new Set((ids || []).filter((id) => itemById(id)));
+  if (!only.size) throw new Error('nothing selected to merge');
+  const bounds = contentBounds(only, true);
+  if (!bounds) throw new Error('nothing selected to merge');
+  const pad = Math.max(0, Number(options.pad ?? 26));
+  const w = Math.max(32, Math.round(bounds.w + pad * 2));
+  const h = Math.max(32, Math.round(bounds.h + pad * 2));
+  const dpr = Math.min(2, 1600 / Math.max(w, h));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(w * dpr));
+  canvas.height = Math.max(1, Math.round(h * dpr));
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.translate(-(bounds.x - pad), -(bounds.y - pad));
+  const items = b.items.filter((it) => only.has(it.id));
+  paintItems(ctx, b, items, await loadItemImages(items));
+  let dataUrl = canvas.toDataURL('image/png');
+  // Sync keeps image sources below 4 MB; a very detailed sheet can pass that
+  // even at 1600 px, so shrink the pixels rather than truncate the PNG.
+  if (dataUrl.length > 3500000) {
+    const ratio = Math.sqrt(3500000 / dataUrl.length);
+    const small = document.createElement('canvas');
+    small.width = Math.max(1, Math.round(canvas.width * ratio));
+    small.height = Math.max(1, Math.round(canvas.height * ratio));
+    small.getContext('2d').drawImage(canvas, 0, 0, small.width, small.height);
+    dataUrl = small.toDataURL('image/png');
+  }
+  return {
+    dataUrl,
+    width: w,
+    height: h,
+    x: Math.round(bounds.x - pad),
+    y: Math.round(bounds.y - pad),
+    count: items.length,
+  };
 }
 
 function svgEscape(value) {
@@ -4826,12 +5649,82 @@ function svgLines(text, max) {
   return lines;
 }
 
+// Paper lines, grids and punch holes for the material sheets, shared by the
+// SVG export. The board draws these in CSS; this keeps the export in step.
+function materialPaperSvg(it, holeColour) {
+  const bits = [];
+  const line = (x1, y1, x2, y2, stroke, width, opacity) => bits.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-width="${width}" opacity="${opacity}"/>`);
+  const hole = (cx, cy, r) => bits.push(`<circle cx="${cx}" cy="${cy}" r="${r}" fill="${holeColour}" stroke="rgba(40,34,22,0.3)" stroke-width="1.2"/>`);
+  if (it.material === 'indexCard') {
+    line(0, 28, it.w, 28, '#d9534f', 1.5, 0.65);
+    for (let y = 52; y < it.h - 8; y += 24) line(0, y, it.w, y, '#6ea5e1', 1, 0.4);
+  } else if (it.material === 'punched3') {
+    line(62, 0, 62, it.h, '#d9534f', 1.4, 0.45);
+    for (let y = 24; y < it.h; y += 25) line(0, y, it.w, y, '#6ea5e1', 1, 0.35);
+    for (const p of [0.22, 0.5, 0.78]) hole(24, it.h * p, 6.5);
+  } else if (it.material === 'punched2') {
+    for (let y = 26; y < it.h; y += 25) line(0, y, it.w, y, '#6ea5e1', 1, 0.35);
+    hole(it.w * 0.34, 20, 6.5);
+    hole(it.w * 0.66, 20, 6.5);
+  } else if (it.material === 'legalPad') {
+    line(54, 0, 54, it.h, '#d9534f', 1.4, 0.5);
+    for (let y = 26; y < it.h; y += 26) line(0, y, it.w, y, '#6ea5e1', 1, 0.4);
+    bits.push(`<rect x="0" y="0" width="${it.w}" height="13" fill="#cbb27a"/>`);
+  } else if (it.material === 'graph') {
+    for (let x = 20; x < it.w; x += 20) line(x, 0, x, it.h, '#6ea5e1', x % 100 === 0 ? 1.2 : 0.7, x % 100 === 0 ? 0.5 : 0.3);
+    for (let y = 20; y < it.h; y += 20) line(0, y, it.w, y, '#6ea5e1', y % 100 === 0 ? 1.2 : 0.7, y % 100 === 0 ? 0.5 : 0.3);
+  } else if (it.material === 'binder') {
+    // Dark spine, ruled page and the three rings that hold it.
+    bits.push(`<rect x="0" y="0" width="30" height="${round1(it.h)}" fill="#1e2a42"/>`);
+    for (let y = 24; y < it.h - 4; y += 24) line(36, y, it.w, y, '#6ea5e1', 1, 0.3);
+    for (const p of [0.11, 0.5, 0.89]) {
+      const cy = round1(it.h * p);
+      bits.push(`<circle cx="25" cy="${cy}" r="8" fill="none" stroke="#cfd4dc" stroke-width="3.2"/>`);
+      bits.push(`<circle cx="25" cy="${cy}" r="7.6" fill="none" stroke="#6f7686" stroke-width="0.8"/>`);
+    }
+  } else if (it.material === 'spiralNotebook') {
+    bits.push(`<rect x="0" y="0" width="34" height="${round1(it.h)}" fill="rgba(120,126,138,0.16)"/>`);
+    for (let y = 14; y < it.h - 6; y += 24) {
+      bits.push(`<circle cx="17" cy="${y}" r="4.6" fill="none" stroke="#8b9099" stroke-width="1.8"/>`);
+      line(9, y - 4, 27, y + 4, '#6d737e', 1.4, 0.75);
+    }
+    for (let y = 24; y < it.h - 4; y += 24) line(38, y, it.w, y, '#6ea5e1', 1, 0.3);
+  } else if (it.material === 'tablet') {
+    bits.push(`<rect x="0" y="0" width="${round1(it.w)}" height="${round1(it.h)}" rx="16" fill="#16181d"/>`);
+    bits.push(`<rect x="9" y="11" width="${round1(it.w - 18)}" height="${round1(it.h - 22)}" rx="9" fill="#fbfbfd" stroke="rgba(0,0,0,0.16)" stroke-width="1"/>`);
+    bits.push(`<circle cx="${round1(it.w / 2)}" cy="5" r="2.1" fill="#4d545f"/>`);
+  } else if (it.material === 'paperStack') {
+    // Sheet edges peeking out under the top page.
+    for (const off of [3.5, 7]) {
+      line(it.w - off, 0, it.w - off, it.h - off, '#d9d5ca', 1, 0.9);
+      line(0, it.h - off, it.w - off, it.h - off, '#d9d5ca', 1, 0.9);
+    }
+  } else if (it.material === 'notepadStack') {
+    bits.push(`<rect x="0" y="0" width="${round1(it.w)}" height="12" fill="#e7e3d9"/>`);
+    line(0, 12, it.w, 12, 'rgba(60,56,48,0.24)', 1, 1);
+    for (const off of [4]) {
+      line(it.w - off, 12, it.w - off, it.h - off, '#e2ded4', 1, 0.9);
+      line(0, it.h - off, it.w - off, it.h - off, '#e2ded4', 1, 0.9);
+    }
+  } else if (it.material === 'binderStack') {
+    const bands = [['#2a3a58', '#1e2b44'], ['#39566f', '#2b4257'], ['#4a3b5e', '#352a45']];
+    let i = 0;
+    for (let y = 0; y < it.h; y += 34, i += 1) {
+      const [top, body] = bands[i % bands.length];
+      bits.push(`<rect x="0" y="${y}" width="${round1(it.w)}" height="${round1(Math.min(34, it.h - y))}" fill="${body}"/>`);
+      line(0, y, it.w, y, top, 4, 1);
+    }
+  }
+  return bits.join('');
+}
+
 // A vector version of the board, using the same flowPath geometry the board
 // draws. It is deliberately simple: the point is a portable hand-off to
 // Illustrator, Inkscape or a slide, not a full SVG SceneGraph.
-function boardSvg(only = null) {
+function boardSvg(only = null, options = {}) {
   const b = board();
-  const bounds = contentBounds(only);
+  const includeHidden = Boolean(options.includeHidden);
+  const bounds = contentBounds(only, includeHidden);
   if (!bounds) return null;
   const pad = 48;
   const x = bounds.x - pad;
@@ -4843,7 +5736,7 @@ function boardSvg(only = null) {
     `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(w)}" height="${Math.round(h)}" viewBox="${Math.round(x)} ${Math.round(y)} ${Math.round(w)} ${Math.round(h)}">`,
     `<rect x="${Math.round(x)}" y="${Math.round(y)}" width="${Math.round(w)}" height="${Math.round(h)}" fill="${surface.bg}"/>`,
   ];
-  const items = b.items.filter((it) => sheetShown(layerOf(it)) && (!only || only.has(it.id)));
+  const items = b.items.filter((it) => (includeHidden || sheetShown(layerOf(it))) && (!only || only.has(it.id)));
 
   for (const it of items) {
     if (it.type === 'box') {
@@ -4855,12 +5748,32 @@ function boardSvg(only = null) {
           ? 'rgba(215,238,255,0.26)'
           : it.material === 'indexCard'
             ? '#fffdf8'
-            : (isTransparent ? 'none' : (it.fill || (it.color ? palette(it.color).bg : 'none')));
+            : it.material === 'legalPad'
+              ? '#fffbe0'
+              : it.material === 'graph'
+                ? '#fffdf8'
+                : it.material === 'punched2' || it.material === 'punched3'
+                  ? '#fffdf8'
+                  : it.material === 'binder' || it.material === 'spiralNotebook' || it.material === 'paperStack'
+                    ? '#fffdf8'
+                    : it.material === 'notepadStack'
+                      ? '#ffffff'
+                      : it.material === 'tablet'
+                        ? '#16181d'
+                        : it.material === 'binderStack'
+                          ? '#22304c'
+                          : (isTransparent ? 'none' : (it.fill || (it.color ? palette(it.color).bg : 'none')));
       const stroke = it.material === 'film'
         ? '#0078d4'
         : it.material === 'tracing'
           ? '#8a7648'
-          : (it.stroke || boxStroke(b.surface));
+          : it.material === 'tablet'
+            ? '#0a0b0e'
+            : it.material === 'binderStack'
+              ? '#141a24'
+              : ['binder', 'spiralNotebook', 'paperStack', 'notepadStack'].includes(it.material)
+                ? '#5c564a'
+                : (it.stroke || boxStroke(b.surface));
       const width = Number(it.strokeWidth) || (it.material ? 1.5 : 2.4);
       const opacity = (!isTransparent && it.fillOpacity != null) ? ` fill-opacity="${it.fillOpacity}"` : '';
       const gOp = it.opacity != null && it.opacity < 1 ? ` opacity="${it.opacity}"` : '';
@@ -4870,28 +5783,52 @@ function boardSvg(only = null) {
       if (it.shape && FLOW_SHAPES[it.shape]) {
         const d = flowPath(it.shape, it.w, it.h);
         if (hasColor) out.push(`<path d="${d}" fill="none" stroke="${traceColor}" stroke-width="${round1(width + 1.8)}" stroke-linejoin="round"${it.container ? ' stroke-dasharray="7 5"' : ''}/>`);
-        out.push(`<path d="${d}" fill="${fill}"${opacity} stroke="${stroke}" stroke-width="${width}" stroke-linejoin="round"${it.container ? ' stroke-dasharray="7 5"' : ''}/>`);
+        out.push(shapeImageSvg(it, d));
+        out.push(`<path d="${d}" fill="${it.img ? 'none' : fill}"${opacity} stroke="${stroke}" stroke-width="${width}" stroke-linejoin="round"${it.container ? ' stroke-dasharray="7 5"' : ''}/>`);
       } else {
         const dash = (it.container || (it.material === 'tracing' && !it.ripped)) ? ' stroke-dasharray="7 5"' : '';
         if (hasColor) out.push(`<rect x="0" y="0" width="${it.w}" height="${it.h}" rx="4" fill="none" stroke="${traceColor}" stroke-width="${round1(width + 1.8)}"${dash}/>`);
-        out.push(`<rect x="0" y="0" width="${it.w}" height="${it.h}" rx="4" fill="${fill}"${opacity} stroke="${stroke}" stroke-width="${width}"${dash}/>`);
-        if (it.material === 'indexCard') {
-          out.push(`<line x1="0" y1="28" x2="${it.w}" y2="28" stroke="#d9534f" stroke-width="1.5" opacity="0.65"/>`);
-          for (let ly = 52; ly < it.h - 8; ly += 24) {
-            out.push(`<line x1="0" y1="${ly}" x2="${it.w}" y2="${ly}" stroke="#6ea5e1" stroke-width="1" opacity="0.4"/>`);
-          }
-        }
+        out.push(shapeImageSvg(it, `M 0 0 H ${it.w} V ${it.h} H 0 Z`));
+        out.push(`<rect x="0" y="0" width="${it.w}" height="${it.h}" rx="4" fill="${it.img ? 'none' : fill}"${opacity} stroke="${stroke}" stroke-width="${width}"${dash}/>`);
+        if (it.material) out.push(materialPaperSvg(it, surface.bg));
       }
       if (it.label) {
-        const size = Math.max(9, Number(it.fontSize) || 15);
-        const lines = svgLines(it.label, Math.max(6, Math.floor(it.w / (size * 0.55))));
+        const pad = it.shape
+          ? shapeLabelInsets(it.shape, it.w, it.h)
+          : { top: 14, right: 16, bottom: 14, left: 16 };
+        const innerW = Math.max(12, it.w - pad.left - pad.right);
+        const innerH = Math.max(12, it.h - pad.top - pad.bottom);
+        const rich = cleanRich(it.rich, it.label || '');
+        const fixed = Number(it.fontSize) || 0;
+        const cap = it.shape
+          ? Math.min(56, Math.max(10, Math.min(it.w, it.h) * 0.28))
+          : Math.min(44, Math.max(9, Math.min(it.w, it.h) * 0.24));
+        let size = fixed ? Math.min(fixed, 72) : cap;
+        const columns = () => Math.max(4, Math.floor(innerW / (size * 0.55)));
+        const layout = () => (rich.length
+          ? wrapRuns(displayRuns(it.label, rich, it.list), columns())
+          : svgLines(boxLabelText(it), columns()).map((line) => [{ t: line }]));
+        let lines = layout();
+        while (size > 6 && lines.length * size * 1.25 > innerH) {
+          size = Math.max(6, Math.round((size - 0.5) * 2) / 2);
+          lines = layout();
+        }
         const lh = size * 1.25;
-        const startY = it.container ? 12 + size : it.h / 2 - ((lines.length - 1) * lh) / 2;
+        const startY = it.container ? 12 + size : pad.top + innerH / 2 - ((lines.length - 1) * lh) / 2;
         const align = it.align === 'left' ? 'start' : it.align === 'right' ? 'end' : 'middle';
-        const tx = it.align === 'left' ? 12 : it.align === 'right' ? it.w - 12 : it.w / 2;
-        out.push(`<text x="${tx}" y="${startY}" text-anchor="${align}" dominant-baseline="middle" font-family="Segoe Print, Bradley Hand, Comic Sans MS, cursive" font-size="${size}" font-weight="${it.fontWeight || 400}" font-style="${it.fontStyle || 'normal'}"${it.underline ? ' text-decoration="underline"' : ''} fill="${it.ink || '#3a2c05'}">`);
-        lines.forEach((line, i) => out.push(`<tspan x="${tx}" y="${startY + i * lh}">${svgEscape(line)}</tspan>`));
-        out.push('</text>');
+        const tx = it.container ? 12 : it.align === 'left' ? pad.left : it.align === 'right' ? it.w - pad.right : pad.left + innerW / 2;
+        const baseWeight = it.fontWeight || 400;
+        const baseFill = it.ink || '#3a2c05';
+        lines.forEach((line, i) => {
+          const y = startY + i * lh;
+          const spans = line.map((run) => {
+            const weight = run.b === 1 ? 700 : run.b === 0 ? 400 : baseWeight;
+            const slant = run.i === 1 ? 'italic' : run.i === 0 ? 'normal' : (it.fontStyle || 'normal');
+            const deco = run.u === 1 ? 'underline' : run.u === 0 ? 'none' : (it.underline ? 'underline' : 'none');
+            return `<tspan font-weight="${weight}" font-style="${slant}" text-decoration="${deco}" fill="${run.c || baseFill}">${svgEscape(run.t)}</tspan>`;
+          }).join('');
+          out.push(`<text x="${tx}" y="${y}" text-anchor="${align}" dominant-baseline="middle" font-family="Segoe Print, Bradley Hand, Comic Sans MS, cursive" font-size="${size}">${spans}</text>`);
+        });
       }
       out.push('</g>');
       continue;
@@ -4932,12 +5869,18 @@ function boardSvg(only = null) {
       const ends = arrowEnds(it);
       if (!ends) continue;
       const look = arrowShape(it, ends);
-      out.push(`<path d="${look.curve}" fill="none" stroke="${look.color}" stroke-width="${look.width}" stroke-linecap="round" stroke-linejoin="round"${look.dashArray ? ` stroke-dasharray="${look.dashArray}"` : ''}/>`);
-      if (look.heads) out.push(`<path d="${look.heads}" fill="none" stroke="${look.color}" stroke-width="${look.width}" stroke-linecap="round" stroke-linejoin="round"/>`);
-      if (look.dot) out.push(`<circle cx="${look.dot.x}" cy="${look.dot.y}" r="${look.dot.r}" fill="${look.color}"/>`);
+      if (!look.hidden) {
+        out.push(`<path d="${look.curve}" fill="none" stroke="${look.color}" stroke-width="${look.width}" stroke-linecap="round" stroke-linejoin="round"${look.dashArray ? ` stroke-dasharray="${look.dashArray}"` : ''}/>`);
+        if (look.heads) out.push(`<path d="${look.heads}" fill="none" stroke="${look.color}" stroke-width="${look.width}" stroke-linecap="round" stroke-linejoin="round"/>`);
+        if (look.dot) out.push(`<circle cx="${look.dot.x}" cy="${look.dot.y}" r="${look.dot.r}" fill="${look.color}"/>`);
+      }
       if (it.label && look.mid) {
-        const lw = Math.max(28, it.label.length * 7.2 + 14);
-        out.push(`<g transform="translate(${round1(look.mid.x)} ${round1(look.mid.y)})"><rect x="${round1(-lw / 2)}" y="-10" width="${round1(lw)}" height="20" rx="6" fill="#ffffff" stroke="${look.color}" stroke-width="1.2"/><text text-anchor="middle" dominant-baseline="central" font-family="Segoe UI, system-ui, sans-serif" font-size="11" font-weight="600" fill="#201f1e">${svgEscape(it.label)}</text></g>`);
+        const size = Math.max(6, Math.min(72, Number(it.labelSize) || 11));
+        const lw = Math.max(size * 1.6, it.label.length * size * 0.62 + size * 0.9);
+        const lh = Math.max(20, size + 9);
+        const lr = round1(Math.min(9, lh / 2));
+        const border = look.hidden ? '' : ` stroke="${look.color}" stroke-width="1.2"`;
+        out.push(`<g transform="translate(${round1(look.mid.x)} ${round1(look.mid.y)})"><rect x="${round1(-lw / 2)}" y="${round1(-lh / 2)}" width="${round1(lw)}" height="${round1(lh)}" rx="${lr}" fill="#ffffff"${border}/><text text-anchor="middle" dominant-baseline="central" font-family="Segoe UI, system-ui, sans-serif" font-size="${size}" font-weight="600" fill="#201f1e">${svgEscape(it.label)}</text></g>`);
       }
     }
   }
@@ -4952,7 +5895,7 @@ function exportSvg() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `flowcraft-${drawing.name}`;
+  a.download = `wbcraft-${drawing.name}`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
   setStatus(`Exported ${drawing.width}×${drawing.height} SVG.`);
@@ -4967,7 +5910,7 @@ async function exportPng() {
   }
   const a = document.createElement('a');
   a.href = png.dataUrl;
-  a.download = `flowcraft-${png.name}`;
+  a.download = `wbcraft-${png.name}`;
   a.click();
   setStatus(`Exported ${png.width}×${png.height} PNG.`);
 }
@@ -4981,12 +5924,48 @@ async function exportSelection() {
   }
   const a = document.createElement('a');
   a.href = png.dataUrl;
-  a.download = `flowcraft-${png.name}`;
+  a.download = `wbcraft-${png.name}`;
   a.click();
   setStatus(`Exported ${png.width}×${png.height} PNG of the selection.`);
 }
 
-// The sheets are transparent, so a snapshot is a picture of what shows through
+// Complete leaves nothing out, including sheets that are switched off. Merged
+// is the normal picture of what is visible; section export is above.
+async function exportComplete() {
+  let png;
+  try {
+    png = await boardPng(null, { includeHidden: true });
+  } catch {
+    return setStatus('Nothing on this board to export yet.');
+  }
+  const a = document.createElement('a');
+  a.href = png.dataUrl;
+  a.download = `wbcraft-${png.name}`;
+  a.click();
+  setStatus(`Exported the complete board — all layers, ${png.width}×${png.height} PNG.`);
+}
+
+async function exportSheetPng(layer = activeLayer()) {
+  const b = board();
+  if (!layer || layer === 'base') {
+    return setStatus('Pick the Tracing paper or Clear film tab first — that sheet is what gets exported.');
+  }
+  const items = b.items.filter((it) => layerOf(it) === layer);
+  if (!items.length) return setStatus(`Nothing on ${sheetName(layer)} to export yet.`);
+  let png;
+  try {
+    png = await itemsPng(items.map((it) => it.id), { pad: 26 });
+  } catch {
+    return setStatus(`Could not export ${sheetName(layer)}.`);
+  }
+  const a = document.createElement('a');
+  a.href = png.dataUrl;
+  a.download = `wbcraft-${slug(b.name)}-${slug(sheetName(layer))}.png`;
+  a.click();
+  setStatus(`Exported ${sheetName(layer)} alone — transparent, ${png.width}×${png.height} PNG.`);
+}
+
+// The sheets are transparent, so a snapshot is a picture of what lies under
 // the active one. It lands as an image on that sheet: two layers only, and the
 // picture travels wherever the sheet goes.
 const SNAPSHOT_BELOW = { tracing: ['base'], film: ['base', 'tracing'] };
@@ -4997,10 +5976,12 @@ async function snapshotUnderlay() {
   if (layer === 'base') {
     return setStatus('Pick the Tracing or Film tab first — the snapshot is what shows through it.');
   }
-  const bounds = layerBounds(layer);
-  if (!bounds) return setStatus(`Nothing on the ${sheetName(layer)} yet — write or draw on it first.`);
   const under = b.items.filter((it) => SNAPSHOT_BELOW[layer].includes(layerOf(it)) && sheetShown(layerOf(it)));
   if (!under.length) return setStatus('There is nothing under this sheet to catch yet.');
+  // Frame the picture on what is underneath, so the sheet can be empty when it
+  // catches the board — that is what makes it useful for tracing.
+  const bounds = contentBounds(new Set(under.map((it) => it.id)), true) || layerBounds(layer);
+  if (!bounds) return setStatus('There is nothing under this sheet to catch yet.');
 
   const pad = 26;
   const w = Math.max(80, Math.round(bounds.w + pad * 2));
@@ -5034,7 +6015,7 @@ async function snapshotUnderlay() {
   selection = new Set([item.id]);
   save();
   render();
-  setStatus(`Snapshot of what is under the ${sheetName(layer)} — it sits on the sheet and travels with it.`);
+  setStatus(`Caught what is under the ${sheetName(layer)} as one picture on the sheet — make the sheet permanent when you are done.`);
 }
 
 // ------------------------------------------------------------------ boards
@@ -5215,9 +6196,46 @@ function styleLinks(patch) {
   setStatus(`Styled ${arrows.length} link${arrows.length === 1 ? '' : 's'}.`);
 }
 
+// Where a shape lands when it is added without a drop point. A new shape sits
+// beside the current selection (so flowcharts and mind maps grow outward),
+// and otherwise cascades from the middle instead of covering whatever is
+// already there.
+function shapeDropSpot(w, h) {
+  const rect = stage.getBoundingClientRect();
+  const centre = toWorld({ clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 });
+  const anchor = [...selection]
+    .map(itemById)
+    .find((it) => it && (it.type === 'box' || it.type === 'note') && it.w != null && layerOf(it) === activeLayer());
+  let x = centre.x - w / 2;
+  let y = centre.y - h / 2;
+  if (anchor) {
+    x = anchor.x + anchor.w + 32;
+    y = anchor.y + (anchor.h - h) / 2;
+    const viewRight = toWorld({ clientX: rect.right - 12, clientY: rect.top + 12 }).x;
+    if (x + w > viewRight) {
+      // No room on the right: continue below the anchor instead.
+      x = anchor.x + (anchor.w - w) / 2;
+      y = anchor.y + anchor.h + 40;
+    }
+  }
+  const others = board().items.filter((it) => it && it !== anchor && it.w != null && it.h != null
+    && (it.type === 'box' || it.type === 'note' || it.type === 'image') && layerOf(it) === activeLayer());
+  for (let guard = 0; guard < 30; guard += 1) {
+    const clash = others.some((it) => x < it.x + it.w + 8 && x + w + 8 > it.x && y < it.y + it.h + 8 && y + h + 8 > it.y);
+    if (!clash) break;
+    x += 28;
+    y += 28;
+  }
+  return { x, y };
+}
+
 function addFlow(shape, at = null) {
   if (!FLOW_SHAPES[shape]) throw new Error('no such shape');
-  const point = at || toWorld({ clientX: window.innerWidth / 2, clientY: window.innerHeight / 2 });
+  // A thought bubble needs room for its cloud and the bubbles below it.
+  const roomy = shape === 'thoughtBubble' || shape === 'thoughtBubbleRight';
+  const w = roomy ? 230 : 180;
+  const h = roomy ? 160 : 90;
+  const spot = at ? { x: at.x - w / 2, y: at.y - h / 2 } : shapeDropSpot(w, h);
   pushUndo();
   const item = {
     id: uid(),
@@ -5225,10 +6243,10 @@ function addFlow(shape, at = null) {
     shape,
     label: FLOW_SHAPES[shape],
     color: noteColor,
-    x: Math.round(point.x - 90),
-    y: Math.round(point.y - 45),
-    w: 180,
-    h: 90,
+    x: Math.round(spot.x),
+    y: Math.round(spot.y),
+    w,
+    h,
   };
   addItem(item);
   selection = new Set([item.id]);
@@ -5538,8 +6556,13 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
+// Symbols people actually put on a connector. They are ordinary labels, so
+// they sit at the middle point and survive export like any other text.
+const LINK_SYMBOLS = ['✓', '✗', '?', '!', '⚡', '★', '⚙', '🔒', '✉', '☎', '⏱', '⇄', '∞', '→'];
+
 $('#line-btn').addEventListener('click', (e) => {
   const r = e.currentTarget.getBoundingClientRect();
+  const first = selectedLinks()[0];
   openMenu(r.left, r.bottom + 6, [
     ['Arrow end', 'Both ends', 'No ends', 'Dot'].map((label) => ({
       label,
@@ -5548,12 +6571,31 @@ $('#line-btn').addEventListener('click', (e) => {
     [['Curved', 'curve'], ['Straight', 'straight']].map(([label, line]) => ({
       label, action: () => styleLinks({ line }),
     })),
-    [['Solid', 'solid'], ['Dashed', 'dashed'], ['Dotted', 'dotted']].map(([label, dash]) => ({
+    [['Solid', 'solid'], ['Dashed', 'dashed'], ['Dotted', 'dotted'], ['No line — symbol only', 'none']].map(([label, dash]) => ({
       label, action: () => styleLinks({ dash }),
     })),
     [['Thin', 1.4], ['Regular', 2.4], ['Bold', 4.5]].map(([label, width]) => ({
       label, action: () => styleLinks({ width }),
     })),
+    {
+      kind: 'quick',
+      items: [
+        { ico: '🏷', short: 'Label', label: 'Add or edit this link’s label', action: () => (first ? editLinkLabel(first.id) : setStatus('Select a link first.')) },
+        { ico: '⌫', short: 'Clear', label: 'Clear the label', action: () => setLinkLabel('') },
+      ],
+    },
+    {
+      kind: 'quick',
+      items: [['S', 11], ['M', 16], ['L', 24], ['XL', 36]].map(([short, labelSize]) => ({
+        short, label: `Label size ${labelSize}px`, action: () => styleLinks({ labelSize }),
+      })),
+    },
+    {
+      kind: 'quick',
+      items: LINK_SYMBOLS.map((sym) => ({
+        short: sym, label: `Label the link ${sym}`, action: () => setLinkLabel(sym),
+      })),
+    },
   ], 'Links');
 });
 
@@ -5664,6 +6706,7 @@ for (const btn of document.querySelectorAll('.sheet-eye')) {
 }
 $('#sheet-detach').addEventListener('click', detachSheet);
 $('#sheet-snapshot').addEventListener('click', snapshotUnderlay);
+$('#sheet-commit').addEventListener('click', () => makeSheetPermanent());
 
 $('#insert-image').addEventListener('click', () => {
   imageInput.value = '';
@@ -5682,8 +6725,38 @@ imageInput.addEventListener('change', () => {
   imageInput.value = '';
 });
 
+shapeImageInput.addEventListener('change', () => {
+  const file = shapeImageInput.files?.[0];
+  if (file) useShapeImageFile(file);
+  shapeImageInput.value = '';
+});
+shapeFillChoose.addEventListener('click', () => chooseShapeImage('dialog'));
+shapeFillFit.addEventListener('change', () => {
+  if (!dialogFill?.img) return;
+  dialogFill.fit = shapeFillFit.value;
+  dialogFillDirty = true;
+});
+shapeFillClear.addEventListener('click', () => {
+  dialogFill = null;
+  dialogFillDirty = true;
+  if (editTarget) renderShapeFillRow(editTarget);
+});
+
 $('#more').addEventListener('click', () => {
   const r = $('#more').getBoundingClientRect();
+  const layer = activeLayer();
+  const layerMenu = layer === 'base'
+    ? [
+      { label: 'Merge all layers into the board', action: mergeAllSheets },
+    ]
+    : [
+      { label: 'Make this sheet permanent', hint: 'To board', action: () => makeSheetPermanent(layer) },
+      { label: 'Merge this sheet into one picture', hint: 'Overlay', action: () => flattenSheet(layer) },
+      { label: 'Merge this sheet onto the board', hint: 'Permanent', action: () => flattenSheet(layer, { toBoard: true }) },
+      { label: 'Catch what is under this sheet', hint: 'Trace', action: snapshotUnderlay },
+      { label: 'Export this sheet as PNG', action: () => exportSheetPng(layer) },
+      { label: 'Merge all layers into the board', action: mergeAllSheets },
+    ];
   openMenu(r.right - 230, r.bottom + 6, [
     [
       { label: 'Brain dump…', action: () => { dumpText.value = ''; dumpDialog.showModal(); dumpText.focus(); } },
@@ -5691,39 +6764,57 @@ $('#more').addEventListener('click', () => {
       { label: 'Link an image…', action: linkImage },
     ],
     [
+      { label: 'Export merged PNG (visible)', action: exportPng },
+      { label: 'Export complete PNG (all layers)', action: exportComplete },
+      { label: 'Export board as SVG…', action: exportSvg },
+    ],
+    layerMenu,
+    [
       { label: 'Load sample board', action: loadSample },
       { label: 'Save board as JSON…', action: saveBoardFile },
-      { label: 'Export board as SVG…', action: exportSvg },
       { label: 'Open board or Visio file…', action: () => { boardInput.value = ''; boardInput.click(); } },
       { label: 'Clear this board', action: clearBoard },
     ],
     [
       { label: 'Rename board…', action: renameBoard },
       { label: 'Duplicate board', action: () => duplicateBoard(state.active) },
-      { label: 'Snapshot what is under this sheet', action: snapshotUnderlay },
       { label: 'Take this sheet off as a board', action: detachSheet },
       { label: 'Close board', action: deleteBoard },
     ],
     [{ label: 'Help and shortcuts', hint: '?', action: () => helpDialog.showModal() }],
   ], 'More');
 });
+const dialogBar = editForm ? editForm.querySelector('.rte-bar') : null;
+if (dialogBar) {
+  dialogBar.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button')) e.preventDefault();
+  });
+}
 for (const id of ['#rte-bold', '#rte-italic', '#rte-underline']) {
   $(id).addEventListener('click', () => {
     const btn = $(id);
+    if (dialogRich()) {
+      if (!selectionInside(editRich)) selectRichAll(editRich);
+      formatSelection(editRich, id.slice(5));
+      syncDialogRte();
+      return;
+    }
     btn.setAttribute('aria-pressed', String(btn.getAttribute('aria-pressed') !== 'true'));
   });
 }
 for (const btn of document.querySelectorAll('[data-align]')) {
   btn.addEventListener('click', () => syncAlignButtons(btn.dataset.align));
 }
-editText.addEventListener('keydown', (e) => {
+function editDialogFormatKeys(e) {
   if (!(e.metaKey || e.ctrlKey)) return;
   const key = e.key.toLowerCase();
   const target = key === 'b' ? '#rte-bold' : key === 'i' ? '#rte-italic' : key === 'u' ? '#rte-underline' : null;
   if (!target) return;
   e.preventDefault();
   $(target).click();
-});
+}
+editText.addEventListener('keydown', editDialogFormatKeys);
+editRich.addEventListener('keydown', editDialogFormatKeys);
 if (editForm) {
   editForm.addEventListener('submit', (e) => {
     if (e.submitter && e.submitter.value === 'save') {
@@ -5736,6 +6827,14 @@ if (editForm) {
   });
 }
 editDialog.addEventListener('close', () => { editTarget = null; });
+
+document.addEventListener('selectionchange', () => {
+  if (inlineEdit && inlineRte && !inlineRte.hidden) syncInlineRte(inlineItem());
+  if (editDialog.open && dialogRich()) {
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount && editRich.contains(sel.anchorNode)) syncDialogRte();
+  }
+});
 
 $('#dump-form').addEventListener('submit', (e) => {
   if (e.submitter && e.submitter.value !== 'add') return;
@@ -5774,47 +6873,69 @@ window.addEventListener('pointercancel', (e) => {
   if (pointers.size < 2) endPinch();
 }, true);
 
-// The middle button is the hand tool. Panning runs on plain mouse events so a
-// browser that starts its own autoscroll (or stops sending pointer events for
-// the middle button) cannot take the gesture away, and so a press that lands on
-// a note, a label or contenteditable text still pans.
+// The middle button is the hand tool. The gesture runs on pointer events with
+// capture, not mouse events: Windows browsers answer a middle press inside a
+// scrollable page with their own autoscroll pan, and once that press is
+// cancelled the plain mousemove stream can stop arriving altogether —
+// pointermove keeps coming either way, and capture keeps the drag when the
+// cursor leaves the board. Blocking the press's default keeps the autoscroll
+// arrows, middle-click paste and the compat mouse events away.
 let middlePan = null;
 
+function middlePanZone(target) {
+  const el = target instanceof Element ? target : null;
+  if (!el) return null;
+  // Floating panels over the board keep the button for themselves.
+  if (el.closest('dialog, #menu, #fc-stencil-dock, #fc-edge-sliders, #fc-layers-pop, #fc-adjust-pop')) return null;
+  return el.closest('#stage');
+}
+
 function moveMiddlePan(e) {
-  if (!middlePan) return;
+  if (!middlePan || e.pointerId !== middlePan.pointerId) return;
   const b = board();
   if (!b) return;
   b.view.x = middlePan.viewX + (e.clientX - middlePan.startX);
   b.view.y = middlePan.viewY + (e.clientY - middlePan.startY);
+  middlePan.moved = true;
   applyView();
   e.preventDefault();
 }
 
 function endMiddlePan(e) {
   if (!middlePan) return;
+  if (e && e.pointerId !== undefined && e.pointerId !== middlePan.pointerId) return;
+  const { pointerId, moved } = middlePan;
   middlePan = null;
   document.body.classList.remove('panning');
-  save();
-  if (e) e.preventDefault();
+  try {
+    if (stage.hasPointerCapture(pointerId)) stage.releasePointerCapture(pointerId);
+  } catch { /* the capture is already gone */ }
+  if (moved) save();
+  if (e && e.cancelable) e.preventDefault();
 }
 
-document.addEventListener('mousedown', (e) => {
+// Capture on the stage, so a press that lands on a note, a label or editable
+// text still pans, and the item never starts a drag of its own.
+stage.addEventListener('pointerdown', (e) => {
   if (e.button !== 1 || middlePan || drag) return;
-  const target = e.target instanceof Element ? e.target : null;
-  if (!target || !target.closest('#stage') || target.closest('dialog, #menu')) return;
+  if (!middlePanZone(e.target)) return;
   const b = board();
   if (!b) return;
-  middlePan = { startX: e.clientX, startY: e.clientY, viewX: b.view.x, viewY: b.view.y };
-  document.body.classList.add('panning');
   e.preventDefault();
+  middlePan = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, viewX: b.view.x, viewY: b.view.y, moved: false };
+  document.body.classList.add('panning');
+  try { stage.setPointerCapture(e.pointerId); } catch { /* no capture available */ }
 }, true);
-window.addEventListener('mousemove', moveMiddlePan, true);
-window.addEventListener('mouseup', endMiddlePan, true);
+window.addEventListener('pointermove', moveMiddlePan, true);
+window.addEventListener('pointerup', endMiddlePan, true);
+window.addEventListener('pointercancel', endMiddlePan, true);
 window.addEventListener('blur', () => endMiddlePan(null));
 
-stage.addEventListener('mousedown', (e) => {
+// Belt and braces for engines that still dispatch a compatibility mousedown (or
+// an auxclick) after the middle press: none of them may run a default action.
+document.addEventListener('mousedown', (e) => {
   if (e.button === 1) e.preventDefault();
-});
+}, true);
 stage.addEventListener('auxclick', (e) => {
   if (e.button === 1) e.preventDefault();
 });
@@ -5832,11 +6953,15 @@ stage.addEventListener('contextmenu', (e) => {
     finishRule();
     return;
   }
-  if (e.target.closest('dialog, #fc-stencil-dock, #vs-right-pane')) return;
+  if (e.target.closest('dialog, #fc-stencil-dock')) return;
   const itemEl = e.target.closest('.note, .box, .loose');
-  const ink = !itemEl ? strokeAtPoint(toWorld(e)) : null;
+  const linkEl = e.target.closest('[data-link]');
+  const ink = !itemEl && !linkEl ? strokeAtPoint(toWorld(e)) : null;
   if (itemEl && !selection.has(itemEl.dataset.id)) {
     selection = new Set([itemEl.dataset.id]);
+    applySelection();
+  } else if (linkEl) {
+    if (!selection.has(linkEl.dataset.link)) selection = new Set([linkEl.dataset.link]);
     applySelection();
   } else if (ink) {
     if (!selection.has(ink.id)) selection = new Set([ink.id]);
@@ -5898,7 +7023,7 @@ notesLayer.addEventListener('keydown', (e) => {
 });
 
 stage.addEventListener('dblclick', (e) => {
-  if (e.target.closest('#fc-stencil-dock, #vs-right-pane')) return;
+  if (e.target.closest('#fc-stencil-dock')) return;
   if (tool === 'rule') {
     if (ruleDraft) finishRule();
     return;
@@ -6149,6 +7274,54 @@ function addMaterial(kind, colorId) {
       x: Math.round(c.x - 130), y: Math.round(c.y - 82), w: 260, h: 164,
       label: 'Index card',
     };
+  } else if (['punched3', 'punched2', 'legalPad'].includes(kind)) {
+    it = {
+      id: uid(), type: 'box', material: kind,
+      x: Math.round(c.x - 150), y: Math.round(c.y - 190), w: 300, h: 380,
+      label: kind === 'punched3' ? '3-hole paper' : kind === 'punched2' ? '2-hole paper' : 'Legal pad',
+    };
+  } else if (kind === 'graph') {
+    it = {
+      id: uid(), type: 'box', material: 'graph',
+      x: Math.round(c.x - 150), y: Math.round(c.y - 150), w: 300, h: 300,
+      label: 'Graph paper',
+    };
+  } else if (kind === 'binder') {
+    it = {
+      id: uid(), type: 'box', material: 'binder',
+      x: Math.round(c.x - 160), y: Math.round(c.y - 200), w: 320, h: 400,
+      label: 'Ring binder',
+    };
+  } else if (kind === 'spiralNotebook') {
+    it = {
+      id: uid(), type: 'box', material: 'spiralNotebook',
+      x: Math.round(c.x - 160), y: Math.round(c.y - 210), w: 320, h: 420,
+      label: 'Spiral notebook',
+    };
+  } else if (kind === 'tablet') {
+    it = {
+      id: uid(), type: 'box', material: 'tablet',
+      x: Math.round(c.x - 170), y: Math.round(c.y - 120), w: 340, h: 240,
+      label: '11″ tablet',
+    };
+  } else if (kind === 'paperStack') {
+    it = {
+      id: uid(), type: 'box', material: 'paperStack',
+      x: Math.round(c.x - 150), y: Math.round(c.y - 190), w: 300, h: 380,
+      label: 'Paper stack',
+    };
+  } else if (kind === 'notepadStack') {
+    it = {
+      id: uid(), type: 'box', material: 'notepadStack',
+      x: Math.round(c.x - 140), y: Math.round(c.y - 170), w: 280, h: 340,
+      label: 'Notepad stack',
+    };
+  } else if (kind === 'binderStack') {
+    it = {
+      id: uid(), type: 'box', material: 'binderStack',
+      x: Math.round(c.x - 150), y: Math.round(c.y - 180), w: 300, h: 360,
+      label: 'Binder stack',
+    };
   } else {
     it = {
       id: uid(), type: 'box', container: true,
@@ -6397,6 +7570,12 @@ proTools = initProTools({
   },
   addNewSheet: () => addSheet(),
   commitSheetToBoard,
+  makeSheetPermanent,
+  flattenSheet,
+  flattenSelection,
+  flattenItems,
+  mergeAllSheets,
+  itemsPng,
   carrySheetToHolder,
   onUndo: undo,
   onRedo: redo,
@@ -6516,8 +7695,13 @@ installCommands({
   studioDock,
   copySelectionToSheet,
   moveSelectionToSheet,
-  flipSheetSide,
   commitSheetToBoard,
+  makeSheetPermanent,
+  flattenSheet,
+  flattenSelection,
+  flattenItems,
+  mergeAllSheets,
+  itemsPng,
   carrySheetToHolder,
   select: selectIds,
   setLayer: setItemLayer,

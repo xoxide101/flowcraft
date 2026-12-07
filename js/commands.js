@@ -10,17 +10,22 @@
 //   window.CraftBoard.run('stack', { id: note.id, mode: 'back' })
 //   document.addEventListener('wbcraft:change', (e) => …)
 
+import { cleanRich } from './core/rich.js?v=1';
+
 const clone = (o) => (o == null ? o : JSON.parse(JSON.stringify(o)));
 
 const FIELDS = {
   note: ['x', 'y', 'w', 'h', 'text', 'color', 'rot', 'boxId', 'ink', 'fontSize', 'fontWeight', 'fontStyle', 'underline', 'align'],
   text: ['x', 'y', 'text', 'size', 'w', 'h', 'ink', 'fontWeight', 'fontStyle', 'underline', 'align'],
-  box: ['x', 'y', 'w', 'h', 'label', 'shape', 'color', 'angle', 'fill', 'stroke', 'strokeWidth', 'fillOpacity', 'ink', 'fontSize', 'fontWeight', 'fontStyle', 'underline', 'align', 'container'],
+  box: ['x', 'y', 'w', 'h', 'label', 'shape', 'list', 'rich', 'color', 'angle', 'fill', 'stroke', 'strokeWidth', 'fillOpacity', 'ink', 'fontSize', 'fontWeight', 'fontStyle', 'underline', 'align', 'container', 'material', 'img', 'imgFit', 'imgW', 'imgH'],
   stroke: ['points', 'color', 'width', 'opacity', 'kind', 'line'],
   image: ['x', 'y', 'w', 'h', 'src'],
-  arrow: ['from', 'to', 'x1', 'y1', 'x2', 'y2', 'line', 'ends', 'dash', 'width', 'points'],
+  arrow: ['from', 'to', 'x1', 'y1', 'x2', 'y2', 'line', 'ends', 'dash', 'width', 'points', 'label', 'labelSize', 'color'],
   trace: ['x', 'y', 'w', 'h', 'of'],
 };
+
+const LIST_IDS = new Set(['bullet', 'decimal', 'lower-alpha', 'upper-alpha', 'lower-roman', 'upper-roman', 'padded']);
+const SHAPE_ID = /^[a-z][A-Za-z0-9]{0,23}$/;
 
 const PALETTE = new Set([
   'yellow', 'pink', 'blue', 'green', 'orange', 'white',
@@ -96,10 +101,12 @@ export function installCommands(host) {
       it.w = Math.max(20, round(it.w, 320));
       it.h = Math.max(20, round(it.h, 240));
       it.label = text(it.label, 'group');
-      if (['process', 'decision', 'terminator', 'data', 'document', 'database', 'hexagon', 'circle', 'cloud', 'manualInput', 'delay', 'display', 'internalStorage', 'offPage', 'subprocess'].includes(it.shape)) {
-        it.shape = it.shape;
-      } else {
-        delete it.shape;
+      if (typeof it.shape !== 'string' || !SHAPE_ID.test(it.shape)) delete it.shape;
+      if (!LIST_IDS.has(it.list)) delete it.list;
+      if (it.rich !== undefined) {
+        const rich = cleanRich(it.rich, it.label);
+        if (rich.length) it.rich = rich;
+        else delete it.rich;
       }
       if (it.color) it.color = text(it.color);
     } else if (type === 'stroke') {
@@ -131,8 +138,17 @@ export function installCommands(host) {
   function styleArrow(it) {
     it.line = ['straight', 'curve', 'routed', 'orthogonal'].includes(it.line) ? it.line : 'curve';
     it.ends = ['none', 'one', 'both', 'dot'].includes(it.ends) ? it.ends : 'one';
-    it.dash = ['solid', 'dashed', 'dotted'].includes(it.dash) ? it.dash : 'solid';
+    it.dash = ['solid', 'dashed', 'dotted', 'none'].includes(it.dash) ? it.dash : 'solid';
     it.width = isNum(it.width) ? Math.max(1, Math.min(12, Number(it.width))) : 2.4;
+    if (it.label !== undefined) {
+      const label = text(it.label);
+      if (label) it.label = label;
+      else delete it.label;
+    }
+    if (it.labelSize !== undefined) {
+      it.labelSize = isNum(it.labelSize) ? Math.max(6, Math.min(72, Number(it.labelSize))) : 11;
+    }
+    if (it.color !== undefined) it.color = text(it.color) || '#8a5a2b';
     return it;
   }
 
@@ -181,6 +197,16 @@ export function installCommands(host) {
       host.pushUndo();
       if (args.layer !== undefined) host.setLayer(it, args.layer);
       Object.assign(it, pick(args, FIELDS[it.type]));
+      if (it.type === 'box') {
+        if (it.shape !== undefined && (typeof it.shape !== 'string' || !SHAPE_ID.test(it.shape))) delete it.shape;
+        if (it.list !== undefined && !LIST_IDS.has(it.list)) delete it.list;
+        if (args.label !== undefined && args.rich === undefined) delete it.rich;
+        if (it.rich !== undefined) {
+          const rich = cleanRich(it.rich, it.label);
+          if (rich.length) it.rich = rich;
+          else delete it.rich;
+        }
+      }
       if (it.type === 'arrow') styleArrow(it);
       changed('update');
       return { item: { ...it } };
@@ -267,6 +293,59 @@ export function installCommands(host) {
       return { sheet: sheet.id, name: sheet.name, sheets: host.board().sheets };
     },
 
+    // The three ways out of a sheet: move its marks to the board, merge them
+    // into one picture on the board, or merge them into a toggleable overlay.
+    'sheet.commit'(args = {}) {
+      const b = host.board();
+      const wanted = text(args.sheet, b.sheet || 'base');
+      const sheet = b.sheets.find((s) => s.id === wanted)
+        || b.sheets.find((s) => s.name.toLowerCase() === wanted.trim().toLowerCase());
+      if (!sheet || sheet.kind === 'board') throw new Error('pick a tracing or film sheet');
+      const before = b.items.filter((it) => (it.layer || 'base') === sheet.id).length;
+      host.makeSheetPermanent(sheet.id);
+      changed('sheet.commit');
+      return { sheet: host.board().sheet, moved: before, sheets: host.board().sheets };
+    },
+
+    async 'sheet.flatten'(args = {}) {
+      const b = host.board();
+      const wanted = text(args.sheet, b.sheet || 'base');
+      const sheet = b.sheets.find((s) => s.id === wanted)
+        || b.sheets.find((s) => s.name.toLowerCase() === wanted.trim().toLowerCase());
+      if (!sheet || sheet.kind === 'board') throw new Error('pick a tracing or film sheet');
+      const before = b.items.filter((it) => (it.layer || 'base') === sheet.id).length;
+      await host.flattenSheet(sheet.id, { toBoard: Boolean(args.toBoard) });
+      changed('sheet.flatten');
+      return { sheet: host.board().sheet, merged: before, toBoard: Boolean(args.toBoard) };
+    },
+
+    async 'sheet.export'(args = {}) {
+      const b = host.board();
+      const wanted = text(args.sheet, b.sheet || 'base');
+      const sheet = b.sheets.find((s) => s.id === wanted)
+        || b.sheets.find((s) => s.name.toLowerCase() === wanted.trim().toLowerCase());
+      if (!sheet || sheet.kind === 'board') throw new Error('pick a tracing or film sheet');
+      const items = b.items.filter((it) => (it.layer || 'base') === sheet.id);
+      if (!items.length) throw new Error('nothing on that sheet to export');
+      const png = await host.itemsPng(items.map((it) => it.id), { pad: 26 });
+      return { format: 'png', sheet: sheet.id, width: png.width, height: png.height, dataUrl: png.dataUrl };
+    },
+
+    'merge.layers'() {
+      const before = host.board().items.filter((it) => (it.layer || 'base') !== 'base').length;
+      host.mergeAllSheets();
+      changed('merge.layers');
+      return { merged: before, sheets: host.board().sheets };
+    },
+
+    async 'merge.selection'() {
+      if (!host.selection().size) throw new Error('nothing selected to merge');
+      const before = host.selection().size;
+      await host.flattenSelection();
+      changed('merge.selection');
+      return { merged: before, selection: [...host.selection()] };
+    },
+
     // ------------------------------------------------------------ the boards
     'board.add'(args = {}) {
       const name = text(args.name, 'Untitled board');
@@ -339,14 +418,14 @@ export function installCommands(host) {
       if (format === 'svg') return commands.svg(args);
       if (format !== 'png') throw new Error('format must be png, svg or json');
       const ids = Array.isArray(args.ids) ? args.ids : [args.id].filter(Boolean);
-      const png = await host.boardPng(ids);
+      const png = await host.boardPng(ids, { includeHidden: Boolean(args.includeHidden) });
       return { format: 'png', width: png.width, height: png.height, name: png.name, dataUrl: png.dataUrl };
     },
 
     // The same SVG the More menu saves, without the download side effect.
     svg(args = {}) {
       const ids = Array.isArray(args.ids) ? args.ids : [args.id].filter(Boolean);
-      const drawing = host.boardSvg(ids.length ? new Set(ids) : null);
+      const drawing = host.boardSvg(ids.length ? new Set(ids) : null, { includeHidden: Boolean(args.includeHidden) });
       if (!drawing) throw new Error('nothing on this board to export yet');
       return { format: 'svg', width: drawing.width, height: drawing.height, name: drawing.name, svg: drawing.svg };
     },
@@ -560,7 +639,7 @@ export function installCommands(host) {
   };
 
   const board = {
-    version: '0.13.0-flowcraft',
+    version: '0.7.1',
     commands: Object.keys(commands).sort(),
     run(name, args = {}) {
       const fn = commands[name];

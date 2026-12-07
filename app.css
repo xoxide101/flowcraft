@@ -519,6 +519,40 @@ body.dragging .box { will-change: transform; }
 
 body[data-surface="black"] .box .box-label { background: rgba(255, 226, 130, 0.9); }
 
+/* A label with a list reads as text inside the box, one entry per line,
+   rather than as a strip of tape. */
+.box .box-label.listed {
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  transform: none;
+  display: grid;
+  align-content: center;
+  justify-items: stretch;
+  max-width: none;
+  max-height: none;
+  padding: 14px 18px;
+  background: none;
+  box-shadow: none;
+  clip-path: none;
+  white-space: pre-wrap;
+  text-align: left;
+  line-height: 1.4;
+  font-size: 13.5px;
+  color: #3a2c05;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+body[data-surface="black"] .box .box-label.listed { color: #f2e6c8; }
+.box.flow .box-label.listed {
+  align-content: center;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow: hidden;
+  color: #2e2a22;
+}
+
 /* A flowchart shape: the outline is in the shapes layer, so the label sits
    inside the shape instead of on tape above it. */
 .box.flow .box-label {
@@ -527,9 +561,10 @@ body[data-surface="black"] .box .box-label { background: rgba(255, 226, 130, 0.9
   right: 0;
   bottom: 0;
   transform: none;
-  display: flex;
+  display: grid;
   align-items: center;
-  justify-content: center;
+  justify-items: stretch;
+  /* Inline padding is set from the shape's own interior in app.js. */
   padding: 12%;
   max-width: none;
   max-height: none;
@@ -545,15 +580,6 @@ body[data-surface="black"] .box .box-label { background: rgba(255, 226, 130, 0.9
   font-size: 14px;
   color: #2e2a22;
 }
-.box.flow .box-label.long { font-size: 12px; }
-/* The slanted and round outlines leave less room inside. */
-.box.flow[data-shape="decision"] .box-label { padding: 26% 20%; }
-.box.flow[data-shape="hexagon"] .box-label { padding: 10% 17%; }
-.box.flow[data-shape="data"] .box-label { padding: 12% 20%; }
-.box.flow[data-shape="document"] .box-label { padding: 12% 12% 20%; }
-.box.flow[data-shape="database"] .box-label { padding: 20% 12% 14%; }
-.box.flow[data-shape="circle"] .box-label { padding: 20%; }
-.box.flow[data-shape="cloud"] .box-label { padding: 18% 16%; }
 .box.flow .box-label[contenteditable="true"] {
   overflow: auto;
   align-items: center;
@@ -563,6 +589,41 @@ body[data-surface="black"] .box .box-label { background: rgba(255, 226, 130, 0.9
   cursor: text;
 }
 body[data-surface="black"] .box.flow .box-label { background: none; }
+
+/* Words over a picture get a paper-coloured glow so they stay readable. */
+.box.has-image .box-label {
+  text-shadow: 0 1px 1px rgba(255, 253, 246, 1), 0 0 4px rgba(255, 253, 246, 1), 0 0 11px rgba(255, 253, 246, 0.95);
+}
+
+.shape-fill {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  margin-top: 10px;
+  border: 1px dashed rgba(32, 31, 30, 0.32);
+  border-radius: 8px;
+  background: rgba(255, 253, 246, 0.6);
+  flex-wrap: wrap;
+}
+.shape-fill[hidden] { display: none; }
+.shape-fill-thumb {
+  width: 46px;
+  height: 34px;
+  border-radius: 4px;
+  border: 1px solid rgba(32, 31, 30, 0.28);
+  background: repeating-linear-gradient(45deg, #efe9db 0 4px, #f7f4ed 4px 8px);
+  background-size: cover;
+  background-position: center;
+  flex: none;
+}
+.shape-fill-copy { flex: 1 1 140px; display: flex; flex-direction: column; gap: 1px; }
+.shape-fill-copy strong { font-size: 12.5px; }
+.shape-fill-copy small { font-size: 11px; opacity: 0.72; }
+.shape-fill .rte-size { margin: 0; }
+body[data-surface="black"] .box.has-image .box-label {
+  text-shadow: 0 1px 1px rgba(20, 20, 20, 1), 0 0 4px rgba(20, 20, 20, 1), 0 0 11px rgba(20, 20, 20, 0.95);
+}
 
 .box .box-label[contenteditable="true"] {
   text-overflow: clip;
@@ -1081,6 +1142,8 @@ dialog menu {
 .sheet-group #sheet-detach:disabled { opacity: 0.35; cursor: default; }
 .sheet-group #sheet-snapshot { padding: 4px 7px; font-size: 11px; letter-spacing: 0.02em; }
 .sheet-group #sheet-snapshot:disabled { opacity: 0.35; cursor: default; }
+.sheet-group #sheet-commit { padding: 4px 7px; font-size: 11px; letter-spacing: 0.02em; }
+.sheet-group #sheet-commit:disabled { opacity: 0.35; cursor: default; }
 
 /* ---------------------------------------------------------------- pen menu */
 
@@ -1295,6 +1358,27 @@ body[data-tool="rule"] #stage { cursor: crosshair; }
   resize: vertical;
 }
 #edit-text:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+#edit-rich {
+  width: 100%;
+  min-height: 180px;
+  max-height: 52dvh;
+  overflow: auto;
+  padding: 12px 14px;
+  font: 400 17px/1.42 var(--hand);
+  color: #23262d;
+  background: #fffdf6;
+  border: 1px solid #3a3f48;
+  border-radius: 9px;
+  outline: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#edit-rich:empty::before {
+  content: attr(data-placeholder);
+  color: #8b8577;
+}
+#edit-rich:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .inline-rte {
   position: fixed;
@@ -2063,6 +2147,262 @@ body[data-surface="black"] .fc-stencil-dock {
 .box[data-material="tracing"] .box-label,
 .box[data-material="film"] .box-label {
   color: #201f1e;
+}
+
+/* Document paper: punched sheets, legal pad and graph paper. The punched
+   holes sit in the paper margin so the label and any links stay clear. */
+.box[data-material="punched2"],
+.box[data-material="punched3"],
+.box[data-material="legalPad"],
+.box[data-material="graph"] {
+  border: 1px solid rgba(60, 56, 48, 0.28);
+  border-radius: 3px;
+  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.15);
+  color: #201f1e;
+}
+.box[data-material="punched3"] {
+  background:
+    linear-gradient(90deg, transparent 0 62px, rgba(217, 83, 79, 0.42) 62px 63.5px, transparent 63.5px),
+    repeating-linear-gradient(180deg, #fffdf8 0 24px, rgba(110, 165, 225, 0.28) 24px 25px);
+}
+.box[data-material="punched3"]::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 48px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 24px 22%, #f7f4ed 0 6px, rgba(40, 34, 22, 0.28) 6.5px 7.5px, transparent 8px),
+    radial-gradient(circle at 24px 50%, #f7f4ed 0 6px, rgba(40, 34, 22, 0.28) 6.5px 7.5px, transparent 8px),
+    radial-gradient(circle at 24px 78%, #f7f4ed 0 6px, rgba(40, 34, 22, 0.28) 6.5px 7.5px, transparent 8px);
+}
+.box[data-material="punched2"] {
+  background:
+    linear-gradient(180deg, rgba(60, 56, 48, 0.1) 0 26px, transparent 26px),
+    repeating-linear-gradient(180deg, #fffdf8 0 24px, rgba(110, 165, 225, 0.28) 24px 25px);
+}
+.box[data-material="punched2"]::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 44px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 34% 20px, #f7f4ed 0 6.5px, rgba(40, 34, 22, 0.3) 7px 8px, transparent 8.5px),
+    radial-gradient(circle at 66% 20px, #f7f4ed 0 6.5px, rgba(40, 34, 22, 0.3) 7px 8px, transparent 8.5px);
+}
+.box[data-material="legalPad"] {
+  background:
+    linear-gradient(90deg, transparent 0 54px, rgba(217, 83, 79, 0.5) 54px 55.5px, transparent 55.5px),
+    repeating-linear-gradient(180deg, #fffbe0 0 25px, rgba(90, 130, 180, 0.32) 25px 26px);
+  border-top: 13px solid #cbb27a;
+}
+.box[data-material="graph"] {
+  background:
+    repeating-linear-gradient(0deg, rgba(90, 130, 180, 0.32) 0 1px, transparent 1px 20px),
+    repeating-linear-gradient(90deg, rgba(90, 130, 180, 0.32) 0 1px, transparent 1px 20px),
+    repeating-linear-gradient(0deg, rgba(90, 130, 180, 0.5) 0 1px, transparent 1px 100px),
+    repeating-linear-gradient(90deg, rgba(90, 130, 180, 0.5) 0 1px, transparent 1px 100px),
+    #fffdf8;
+}
+.box[data-material="punched2"] .box-label { top: 32px; }
+.box[data-material="punched3"] .box-label { left: 64px; max-width: calc(100% - 74px); }
+.box[data-material="legalPad"] .box-label { top: 8px; }
+.box[data-material="punched2"] .box-label.listed { padding-top: 46px; }
+.box[data-material="punched3"] .box-label.listed { padding-left: 74px; }
+.box[data-material="legalPad"] .box-label.listed { padding-top: 22px; }
+
+body[data-surface="black"] .box[data-material="punched2"]::before,
+body[data-surface="black"] .box[data-material="punched3"]::before,
+body[data-surface="cork"] .box[data-material="punched2"]::before,
+body[data-surface="cork"] .box[data-material="punched3"]::before {
+  filter: brightness(0.55);
+}
+.fc-mat-swatch.mat-punched2 {
+  background:
+    radial-gradient(circle at 34% 34%, #f7f4ed 0 4px, rgba(40, 34, 22, 0.3) 4.5px 5.5px, transparent 6px),
+    radial-gradient(circle at 66% 34%, #f7f4ed 0 4px, rgba(40, 34, 22, 0.3) 4.5px 5.5px, transparent 6px),
+    repeating-linear-gradient(180deg, #fffdf8 0 5px, #cfe2f7 5px 6px);
+}
+.fc-mat-swatch.mat-punched3 {
+  background:
+    radial-gradient(circle at 8px 30%, #f7f4ed 0 3.5px, rgba(40, 34, 22, 0.3) 4px 5px, transparent 5.5px),
+    radial-gradient(circle at 8px 60%, #f7f4ed 0 3.5px, rgba(40, 34, 22, 0.3) 4px 5px, transparent 5.5px),
+    repeating-linear-gradient(180deg, #fffdf8 0 5px, #cfe2f7 5px 6px);
+}
+.fc-mat-swatch.mat-legal {
+  background:
+    linear-gradient(90deg, transparent 0 10px, rgba(217, 83, 79, 0.55) 10px 11px, transparent 11px),
+    repeating-linear-gradient(180deg, #fffbe0 0 5px, #d9e4f2 5px 6px);
+  border-top: 4px solid #cbb27a;
+}
+.fc-mat-swatch.mat-graph {
+  background:
+    repeating-linear-gradient(0deg, rgba(85, 125, 175, 0.55) 0 1px, transparent 1px 6px),
+    repeating-linear-gradient(90deg, rgba(85, 125, 175, 0.55) 0 1px, transparent 1px 6px),
+    #fffdf8;
+}
+
+/* Notebooks and props: a ring binder, a spiral pad, an 11" tablet, and stacks
+   of paper, notepads and binders. They are still boxes underneath, so a label,
+   notes and links sit on them exactly as they do on the paper sheets. */
+.box[data-material="binder"] {
+  background:
+    linear-gradient(90deg, #1e2a42 0 30px, rgba(30, 42, 66, 0.22) 30px 34px, transparent 34px),
+    repeating-linear-gradient(180deg, #fffdf8 0 23px, rgba(110, 165, 225, 0.3) 23px 24px);
+  border: 1px solid rgba(60, 56, 48, 0.3);
+  border-radius: 4px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  color: #201f1e;
+}
+.box[data-material="binder"]::before {
+  content: '';
+  position: absolute;
+  left: 12px;
+  top: 0;
+  bottom: 0;
+  width: 26px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 13px 11%, transparent 0 6px, #d7dbe2 6px 9.6px, #6f7686 9.6px 11.2px, transparent 11.6px),
+    radial-gradient(circle at 13px 50%, transparent 0 6px, #d7dbe2 6px 9.6px, #6f7686 9.6px 11.2px, transparent 11.6px),
+    radial-gradient(circle at 13px 89%, transparent 0 6px, #d7dbe2 6px 9.6px, #6f7686 9.6px 11.2px, transparent 11.6px);
+}
+.box[data-material="binder"] .box-label { left: 46px; top: 8px; }
+
+.box[data-material="spiralNotebook"] {
+  background:
+    linear-gradient(90deg, rgba(120, 126, 138, 0.16) 0 34px, rgba(60, 56, 48, 0.12) 34px 35px, transparent 35px),
+    repeating-linear-gradient(180deg, #fffdf8 0 23px, rgba(110, 165, 225, 0.3) 23px 24px);
+  border: 1px solid rgba(60, 56, 48, 0.28);
+  border-radius: 4px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+  color: #201f1e;
+}
+.box[data-material="spiralNotebook"]::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  bottom: 4px;
+  width: 26px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 15px 9px, transparent 0 4px, #b7bcc5 4px 5.8px, #5b616d 5.8px 6.8px, transparent 7.2px),
+    linear-gradient(118deg, transparent 0 44%, #7d848f 44% 53%, transparent 53%);
+  background-size: 26px 24px, 26px 24px;
+  background-repeat: repeat-y, repeat-y;
+}
+.box[data-material="spiralNotebook"] .box-label { left: 46px; top: 8px; }
+
+.box[data-material="tablet"] {
+  background:
+    radial-gradient(circle at 50% 5px, #4d545f 0 2px, transparent 2.6px),
+    linear-gradient(160deg, #23252b, #121317 55%, #1d1f25);
+  border: 1px solid #0a0b0e;
+  border-radius: 18px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 10px 24px rgba(0, 0, 0, 0.28);
+  color: #201f1e;
+}
+.box[data-material="tablet"]::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  right: 9px;
+  bottom: 11px;
+  left: 9px;
+  pointer-events: none;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #ffffff, #f4f6fa);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14);
+}
+.box[data-material="tablet"] .box-label { left: 24px; top: 26px; }
+
+.box[data-material="paperStack"] {
+  background: #fffdf8;
+  border: 1px solid rgba(60, 56, 48, 0.25);
+  border-radius: 2px;
+  box-shadow:
+    3px 3px 0 -1px #fbfaf5, 3px 3px 0 0 rgba(60, 56, 48, 0.2),
+    7px 7px 0 -1px #fbfaf5, 7px 7px 0 0 rgba(60, 56, 48, 0.16),
+    0 10px 22px rgba(0, 0, 0, 0.16);
+  color: #201f1e;
+}
+.box[data-material="paperStack"] .box-label { left: 20px; top: 10px; }
+
+.box[data-material="notepadStack"] {
+  background: linear-gradient(180deg, #e7e3d9 0 12px, #ffffff 12px);
+  border: 1px solid rgba(60, 56, 48, 0.22);
+  border-radius: 3px;
+  box-shadow:
+    4px 4px 0 -1px #f7f6f2, 4px 4px 0 0 rgba(60, 56, 48, 0.16),
+    0 10px 20px rgba(0, 0, 0, 0.16);
+  color: #201f1e;
+}
+.box[data-material="notepadStack"]::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 12px;
+  height: 1px;
+  pointer-events: none;
+  background: rgba(60, 56, 48, 0.2);
+}
+.box[data-material="notepadStack"] .box-label { left: 18px; top: 22px; }
+
+.box[data-material="binderStack"] {
+  background:
+    repeating-linear-gradient(180deg,
+      #2a3a58 0 4px, #1e2b44 4px 34px,
+      #39566f 34px 38px, #2b4257 38px 68px,
+      #4a3b5e 68px 72px, #352a45 72px 102px);
+  border: 1px solid rgba(16, 20, 28, 0.6);
+  border-radius: 3px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
+  color: #f4f6fa;
+}
+.box[data-material="binderStack"] .box-label { left: 20px; top: 8px; }
+
+.box[data-material="binder"] .box-label,
+.box[data-material="spiralNotebook"] .box-label,
+.box[data-material="tablet"] .box-label,
+.box[data-material="paperStack"] .box-label,
+.box[data-material="notepadStack"] .box-label,
+.box[data-material="binderStack"] .box-label { color: #201f1e; }
+
+.fc-mat-swatch.mat-binder {
+  background:
+    radial-gradient(circle at 7px 30%, #d7dbe2 0 2px, transparent 2.4px),
+    radial-gradient(circle at 7px 70%, #d7dbe2 0 2px, transparent 2.4px),
+    linear-gradient(90deg, #1e2a42 0 11px, transparent 11px),
+    repeating-linear-gradient(180deg, #fffdf8 0 5px, #cfe2f7 5px 6px);
+}
+.fc-mat-swatch.mat-spiral {
+  background:
+    repeating-linear-gradient(180deg, transparent 0 4px, #8b9099 4px 6px, transparent 6px 8px),
+    linear-gradient(90deg, rgba(120, 126, 138, 0.2) 0 11px, transparent 11px),
+    repeating-linear-gradient(180deg, #fffdf8 0 5px, #cfe2f7 5px 6px);
+}
+.fc-mat-swatch.mat-tablet {
+  background: linear-gradient(180deg, #f4f6fa, #ffffff);
+  border: 5px solid #16181d;
+  border-radius: 7px;
+}
+.fc-mat-swatch.mat-paper {
+  background: #fffdf8;
+  box-shadow: 2px 2px 0 #f1efe8, 4px 4px 0 #e4e1d8;
+}
+.fc-mat-swatch.mat-notepad {
+  background: linear-gradient(180deg, #e7e3d9 0 5px, #ffffff 5px);
+  box-shadow: 2px 2px 0 #f4f3ef;
+}
+.fc-mat-swatch.mat-binders {
+  background: repeating-linear-gradient(180deg, #2a3a58 0 3px, #1e2b44 3px 9px, #39566f 9px 12px, #2b4257 12px 18px, #4a3b5e 18px 21px, #352a45 21px 26px);
 }
 
 /* Responsive Floating Dock: Tablet, Flip-Phone Portrait & Short Landscape */

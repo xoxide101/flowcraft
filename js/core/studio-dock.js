@@ -212,6 +212,16 @@ export function initStudioDock(ctx) {
       { kind: 'tracing', name: 'Tracing Paper', sub: 'Rippable / Trimmable', cls: 'mat-tracing' },
       { kind: 'film', name: 'Clear Film', sub: 'Acetate Overlay', cls: 'mat-film' },
       { kind: 'indexCard', name: 'Index Card', sub: 'Ruled 3×5 Card', cls: 'mat-index' },
+      { kind: 'punched3', name: '3-Hole Paper', sub: 'US Letter · Ruled', cls: 'mat-punched3' },
+      { kind: 'punched2', name: '2-Hole Paper', sub: 'A4 · Top Punch', cls: 'mat-punched2' },
+      { kind: 'legalPad', name: 'Legal Pad', sub: 'Yellow · Ruled', cls: 'mat-legal' },
+      { kind: 'graph', name: 'Graph Paper', sub: '1 cm Squares', cls: 'mat-graph' },
+      { kind: 'binder', name: 'Ring Binder', sub: 'Book binder · Lined', cls: 'mat-binder' },
+      { kind: 'spiralNotebook', name: 'Spiral Notebook', sub: 'Wire bound · Lined', cls: 'mat-spiral' },
+      { kind: 'tablet', name: 'Tablet 11″', sub: 'iPad / Galaxy Tab', cls: 'mat-tablet' },
+      { kind: 'paperStack', name: 'Paper Stack', sub: 'Plain sheets', cls: 'mat-paper' },
+      { kind: 'notepadStack', name: 'Notepad Stack', sub: 'White pads', cls: 'mat-notepad' },
+      { kind: 'binderStack', name: 'Binder Stack', sub: 'Binders on a shelf', cls: 'mat-binders' },
       { kind: 'frame', name: 'Group Frame', sub: 'Container Box', cls: 'mat-frame' },
       { kind: 'text', name: 'Board Text', sub: 'Write Anywhere (W)', cls: 'mat-text' },
     ];
@@ -364,6 +374,7 @@ export function initStudioDock(ctx) {
       ['Solid', { dash: 'solid' }],
       ['Dashed', { dash: 'dashed' }],
       ['Dotted', { dash: 'dotted' }],
+      ['No line', { dash: 'none' }],
     ].forEach(([lbl, patch]) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -373,6 +384,45 @@ export function initStudioDock(ctx) {
       styleRow.appendChild(b);
     });
     secConn.appendChild(styleRow);
+
+    // A connector can be nothing but its symbol. These write the label at the
+    // middle point; the label sizes below make it big enough to read across the
+    // board, and "No line" hides the line so only the symbol joins the two.
+    const labelTitle = document.createElement('div');
+    labelTitle.className = 'fc-sec-title';
+    labelTitle.textContent = 'Link label & symbols';
+    secConn.appendChild(labelTitle);
+
+    const labelRow = document.createElement('div');
+    labelRow.className = 'fc-pill-row';
+    [['A S', 11], ['A M', 16], ['A L', 24], ['A XL', 36]].forEach(([lbl, labelSize]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'fc-mini-pill';
+      b.textContent = lbl;
+      b.title = `Label size ${labelSize}px`;
+      b.addEventListener('click', () => styleLinks({ labelSize }));
+      labelRow.appendChild(b);
+    });
+    secConn.appendChild(labelRow);
+
+    const symRow = document.createElement('div');
+    symRow.className = 'fc-pill-row';
+    ['✓', '✗', '?', '!', '⚡', '★', '⚙', '🔒', '✉', '☎', '⏱', '⇄', '∞', '→'].forEach((sym) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'fc-mini-pill';
+      b.textContent = sym;
+      b.title = `Label the selected link ${sym}`;
+      b.addEventListener('click', () => styleLinks({ label: sym }));
+      symRow.appendChild(b);
+    });
+    secConn.appendChild(symRow);
+
+    const symHint = document.createElement('p');
+    symHint.className = 'fc-dock-tip';
+    symHint.textContent = 'Select a connector, then pick a symbol and a size. “No line” leaves only the symbol at the middle, so two things can be joined without a visible line. Double-click a connector to type any label.';
+    secConn.appendChild(symHint);
 
     // Section 2: Drawn Lines (point-to-point)
     const secRule = document.createElement('div');
@@ -533,6 +583,16 @@ export function initStudioDock(ctx) {
       else if (lead.material === 'tracing') preview = '<span class="fc-mat-swatch mat-tracing"></span>';
       else if (lead.material === 'film') preview = '<span class="fc-mat-swatch mat-film"></span>';
       else if (lead.material === 'indexCard') preview = '<span class="fc-mat-swatch mat-index"></span>';
+      else if (lead.material === 'punched3') preview = '<span class="fc-mat-swatch mat-punched3"></span>';
+      else if (lead.material === 'punched2') preview = '<span class="fc-mat-swatch mat-punched2"></span>';
+      else if (lead.material === 'legalPad') preview = '<span class="fc-mat-swatch mat-legal"></span>';
+      else if (lead.material === 'graph') preview = '<span class="fc-mat-swatch mat-graph"></span>';
+      else if (lead.material === 'binder') preview = '<span class="fc-mat-swatch mat-binder"></span>';
+      else if (lead.material === 'spiralNotebook') preview = '<span class="fc-mat-swatch mat-spiral"></span>';
+      else if (lead.material === 'tablet') preview = '<span class="fc-mat-swatch mat-tablet"></span>';
+      else if (lead.material === 'paperStack') preview = '<span class="fc-mat-swatch mat-paper"></span>';
+      else if (lead.material === 'notepadStack') preview = '<span class="fc-mat-swatch mat-notepad"></span>';
+      else if (lead.material === 'binderStack') preview = '<span class="fc-mat-swatch mat-binders"></span>';
       else if (lead.shape) preview = stencilPreview(lead.shape, 46, 28);
       else if (lead.type === 'note') {
         const pal = PALETTE.find((p) => p.id === lead.color) || PALETTE[0];
