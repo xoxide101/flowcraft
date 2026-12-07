@@ -20,8 +20,8 @@ carries its own geometry; nothing is positioned by its neighbours.
 1. **The id is the only handle.** Ids are unique within a board and are never
    reused. Everything that refers to an item does it by id, never by position or
    index. A copy gets a new id.
-2. **One item, one place.** An item is on exactly one sheet (`layer`: `base`,
-   `tracing`, `film`) and, once inside a group, in exactly one box (`boxId`).
+2. **One item, one place.** An item is on exactly one sheet (an id: `base`,
+   `tracing` and `film` keep their names) and, once inside a group, in exactly one box (`boxId`).
    An item's sheet travels with it wherever it is copied.
 3. **References stay inside their world.** `note.boxId`, `arrow.from` and
    `arrow.to` name items that are present in the same board or the same packet.

@@ -1,6 +1,6 @@
 # Plan
 
-The short version of [VISION.md](../VISION.md), ordered, with what is already
+The short version of [VISION.md](VISION.md), ordered, with what is already
 true. Sizes are rough: **S** a sitting, **M** an evening, **L** a few sittings.
 
 ## Where we are
@@ -15,7 +15,7 @@ true. Sizes are rough: **S** a sitting, **M** an evening, **L** a few sittings.
 | Board as JSON, sample board, CLI | done |
 | Export a PNG or the board JSON | done (`export`) |
 | Item packets for sharing between boards/apps | done (`share` / `import`) |
-| Provenance: `origin` and `moment` on items | done — `origin: { board, at, by }`, kept through sync; no UI yet |
+| Provenance | done — `origin: { board, at, by }` (`at` is the moment), kept through sync; no UI yet |
 | Sheets as their own objects | done — ids, names, kinds, per-sheet world and tint; `+` adds a sheet |
 | Traces that remember what they came from | not started |
 | Tearing a piece off as its own board | ⧉ detaches a sheet, undoable; tearing a selection is not built |
@@ -45,8 +45,8 @@ Today a board has exactly three sheets and a `sheet` name. Make it a list:
 
 ### 2. Provenance (**S–M**)
 
-- Every item gets `origin: { board, item?, at }` and `by` (a display name kept in
-  `localStorage`, default "you"; there is no login).
+- Every item carries `origin: { board, at, by }` — `at` is the moment, `by` a
+  display name kept in `localStorage` (default "you"); there is no login.
 - New items are stamped on create; `import` keeps the sender's `origin` and adds
   `via: { packet, at }`; `duplicate` and paste point at the item they came from.
 - The right-click menu shows "from Workshop, 2 Dec" and an option to jump there
@@ -90,6 +90,37 @@ Today a board has exactly three sheets and a `sheet` name. Make it a list:
   boxes → groups, arrows → edges. Ids map both ways; anything unknown is kept in
   the node's `wbcraft` key.
 - Worth doing after 1 so groups map to sheets sensibly.
+
+## Additions to the plan
+
+- **Real traces (step 3).** Snap keeps pixels and loses editability. Add a
+  `trace` item — `{ type: 'trace', of: { board, item }, layer }` — that draws the
+  source item live on the sheet and can be moved, resized and combined. Keep Snap
+  as the "freeze it as a picture" option.
+- **`updatedAt` on every item.** Cheap now, painful later: a trace can say "the
+  original changed", merges can pick the newest edit per field, film gets replay
+  data.
+- **Two kinds of tear (step 4).** *Tear off*: selection → new board. *Tear
+  sheet*: a piece of a sheet → its own sheet, which can lie over other boards.
+- **Media path (step 5).** The container runs the app folder read-only with
+  boards in `/data`, so `data/media/` must be derived from the folder holding
+  `WBCRAFT_DATA`, not from the app folder, or uploads fail in the container.
+- **One shared model file.** Normalise, ids, merge and item checks belong in
+  `js/model.js`, loaded by both `app.js` and `server.js`, so the rules cannot
+  drift — and it is the seam a Rust core would slot into.
+- **A small test script.** `node test/commands.mjs`: run `CraftBoard` commands
+  against the sample board through the API on :8093 and check the results.
+- **Command palette soon.** An S job now that the command layer exists: a `?`
+  palette over `CraftBoard` commands gives keyboard users a front door.
+- **`CHANGELOG.md` and one version.** `CraftBoard.version`, the README and the
+  zip name say the same number.
+
+## Running it
+
+- Live boards: **:8093** on `.8` and `.41`, each with its own boards.
+- `/craft/wbcraft/` is LOCAL (no server behind that prefix).
+- Restart the `wbcraft-server` container after a `server.js` change.
+- The boards file lives outside the web folder — keep it that way.
 
 ## Follow-ups worth keeping in mind (not built)
 

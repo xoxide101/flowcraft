@@ -13,7 +13,7 @@
 const FIELDS = {
   note: ['x', 'y', 'w', 'h', 'text', 'color', 'rot', 'boxId'],
   text: ['x', 'y', 'text', 'size', 'w', 'h'],
-  box: ['x', 'y', 'w', 'h', 'label'],
+  box: ['x', 'y', 'w', 'h', 'label', 'shape', 'color'],
   stroke: ['points', 'color', 'width', 'opacity', 'kind'],
   image: ['x', 'y', 'w', 'h', 'src'],
   arrow: ['from', 'to', 'x1', 'y1', 'x2', 'y2'],
@@ -84,6 +84,12 @@ export function installCommands(host) {
       it.w = Math.max(20, round(it.w, 320));
       it.h = Math.max(20, round(it.h, 240));
       it.label = text(it.label, 'group');
+      if (['process', 'decision', 'terminator', 'data', 'document', 'database', 'hexagon', 'circle', 'cloud'].includes(it.shape)) {
+        it.shape = it.shape;
+      } else {
+        delete it.shape;
+      }
+      if (it.color) it.color = text(it.color);
     } else if (type === 'stroke') {
       it.points = it.points
         .filter((p) => Array.isArray(p) && p.length >= 2)
@@ -396,7 +402,7 @@ export function installCommands(host) {
   };
 
   const board = {
-    version: 1,
+    version: '0.9.0',
     commands: Object.keys(commands).sort(),
     run(name, args = {}) {
       const fn = commands[name];

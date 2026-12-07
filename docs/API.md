@@ -121,6 +121,10 @@ to every connected browser over `/api/events`.
 
 { "type": "box",   "label": "group", "x": 80, "y": 60, "w": 320, "h": 240 }
 
+{ "type": "box",   "shape": "decision", "label": "Is it clear?", "x": 80, "y": 60,
+  "w": 200, "h": 110 }   // shape: process decision terminator data document
+                          // database hexagon circle cloud
+
 { "type": "stroke", "points": [[0,0],[40,12],[80,0]], "color": "#23262d",
   "width": 3, "opacity": 0.9, "kind": "pen" }   // pen marker finetip highlighter
 

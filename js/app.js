@@ -12,7 +12,7 @@ import {
 } from './vendor/sketch.js';
 import { startSync } from './sync.js?v=3';
 import { sampleBoard } from './samples.js?v=3';
-import { installCommands } from './commands.js?v=8';
+import { installCommands } from './commands.js?v=10';
 
 const NOTE_W = 190;
 const NOTE_H = 150;
@@ -784,6 +784,7 @@ function drawBoxes(b) {
     el.style.height = `${it.h}px`;
     el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0)`;
     el.classList.toggle('selected', selection.has(it.id));
+    el.classList.toggle('flow', Boolean(it.shape));
     const label = el.querySelector('.box-label');
     if (document.activeElement !== label && label.textContent !== (it.label || '')) {
       label.textContent = it.label || '';
@@ -925,7 +926,54 @@ function drawInk(b) {
 // Box outlines are drawn by hand into their own layer: two passes of a wobbly
 // line, so a box reads as a marker loop rather than a border.
 // One <g> per box, drawn at its own origin, so moving the box is a transform.
+const FLOW_SHAPES = {
+  process: 'Process',
+  decision: 'Decision',
+  terminator: 'Start / end',
+  data: 'Data',
+  document: 'Document',
+  database: 'Store',
+  hexagon: 'Prepare',
+  circle: 'Circle',
+  cloud: 'Cloud',
+};
+
+// Flowchart outlines, in the box's own coordinates, drawn with the same marker
+// stroke as a hand-drawn box so a diagram sits on the board.
+function flowPath(shape, w, h) {
+  const r = Math.min(h / 2, 36);
+  switch (shape) {
+    case 'process':
+      return `M ${r} 0 H ${w - r} Q ${w} 0 ${w} ${r} V ${h - r} Q ${w} ${h} ${w - r} ${h} H ${r} Q 0 ${h} 0 ${h - r} V ${r} Q 0 0 ${r} 0 Z`;
+    case 'decision':
+      return `M ${w / 2} 0 L ${w} ${h / 2} L ${w / 2} ${h} L 0 ${h / 2} Z`;
+    case 'terminator':
+      return `M ${w / 2} 0 H ${w - h / 2} A ${h / 2} ${h / 2} 0 0 1 ${w - h / 2} ${h} H ${w / 2} A ${h / 2} ${h / 2} 0 0 1 ${w / 2} 0 Z`;
+    case 'data':
+      return `M ${w * 0.18} 0 H ${w} L ${w * 0.82} ${h} H 0 Z`;
+    case 'document':
+      return `M 0 0 H ${w} V ${h * 0.78} C ${w * 0.7} ${h * 1.02} ${w * 0.46} ${h * 0.6} ${w * 0.22} ${h * 0.86} S ${w * 0.06} ${h * 0.95} 0 ${h * 0.8} Z`;
+    case 'database':
+      return `M 0 ${h * 0.14} A ${w / 2} ${h * 0.14} 0 0 1 ${w} ${h * 0.14} V ${h * 0.86} A ${w / 2} ${h * 0.14} 0 0 1 0 ${h * 0.86} Z`
+        + ` M 0 ${h * 0.14} A ${w / 2} ${h * 0.14} 0 0 0 ${w} ${h * 0.14}`;
+    case 'hexagon':
+      return `M ${w * 0.24} 0 H ${w * 0.76} L ${w} ${h / 2} L ${w * 0.76} ${h} H ${w * 0.24} L 0 ${h / 2} Z`;
+    case 'circle':
+      return `M 0 ${h / 2} A ${w / 2} ${h / 2} 0 1 1 ${w} ${h / 2} A ${w / 2} ${h / 2} 0 1 1 0 ${h / 2} Z`;
+    case 'cloud':
+      return `M ${w * 0.24} ${h * 0.86} C ${w * 0.02} ${h * 0.8} ${w * 0.02} ${h * 0.48} ${w * 0.2} ${h * 0.44} C ${w * 0.18} ${h * 0.18} ${w * 0.44} ${h * 0.02} ${w * 0.58} ${h * 0.16} C ${w * 0.7} ${h * 0.02} ${w * 0.94} ${h * 0.12} ${w * 0.92} ${h * 0.34} C ${w * 1.06} ${h * 0.5} ${w * 0.98} ${h * 0.82} ${w * 0.78} ${h * 0.86} Z`;
+    default:
+      return '';
+  }
+}
+
 function boxShapeMarkup(it, stroke) {
+  if (it.shape && FLOW_SHAPES[it.shape]) {
+    const d = flowPath(it.shape, it.w, it.h);
+    const fill = it.color ? palette(it.color).bg : 'rgba(255,255,255,0.62)';
+    return `<path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="2.2" stroke-linejoin="round"/>`
+      + `<path class="sel" d="${pointsPath(roughRectPoints(-7, -7, it.w + 14, it.h + 14, `${it.id}-sel`, 34))}" fill="none" stroke="#2f6bd8" stroke-width="3" stroke-linejoin="round" opacity="0.8"${selection.has(it.id) ? '' : ' style="display:none"'}/>`;
+  }
   return `<path d="${pointsPath(roughRectPoints(0, 0, it.w, it.h, it.id))}" fill="rgba(255,255,255,0.05)" stroke="${stroke}" stroke-width="2.4" stroke-linejoin="round"/>`
     + `<path d="${pointsPath(roughRectPoints(1.2, -1.4, it.w, it.h, `${it.id}-b`))}" fill="none" stroke="${stroke}" stroke-width="1.2" opacity="0.45"/>`
     + `<path class="sel" d="${pointsPath(roughRectPoints(-7, -7, it.w + 14, it.h + 14, `${it.id}-sel`, 34))}" fill="none" stroke="#2f6bd8" stroke-width="3" stroke-linejoin="round" opacity="0.8"${selection.has(it.id) ? '' : ' style="display:none"'}/>`;
@@ -3275,6 +3323,36 @@ $('#zoom-out').addEventListener('click', () => {
 $('#fit').addEventListener('click', fitView);
 $('#export-png').addEventListener('click', exportPng);
 
+function addFlow(shape) {
+  if (!FLOW_SHAPES[shape]) throw new Error('no such shape');
+  const at = toWorld({ clientX: window.innerWidth / 2, clientY: window.innerHeight / 2 });
+  pushUndo();
+  const item = {
+    id: uid(),
+    type: 'box',
+    shape,
+    label: FLOW_SHAPES[shape],
+    x: Math.round(at.x - 90),
+    y: Math.round(at.y - 45),
+    w: 180,
+    h: 90,
+  };
+  addItem(item);
+  selection = new Set([item.id]);
+  save();
+  render();
+  setStatus(`${FLOW_SHAPES[shape]} added — double-click it to write inside.`);
+  return item;
+}
+
+$('#flow-btn').addEventListener('click', (e) => {
+  const r = e.currentTarget.getBoundingClientRect();
+  openMenu(r.left, r.bottom + 6, [Object.entries(FLOW_SHAPES).map(([shape, label]) => ({
+    label,
+    action: () => addFlow(shape),
+  }))], 'Shapes');
+});
+
 $('#new-board').addEventListener('click', newBoard);
 surfaceSelect.addEventListener('change', () => setSurface(surfaceSelect.value));
 
@@ -3628,6 +3706,7 @@ installCommands({
   restackItems,
   boardPng,
   addSheet,
+  addFlow,
   select: selectIds,
   setLayer: setItemLayer,
   addBoard: addBoardFromJson,

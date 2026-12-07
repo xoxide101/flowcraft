@@ -125,6 +125,10 @@ function normItem(raw, layerOverride) {
       it.w = clampNum(raw.w, 20, 20000, 320);
       it.h = clampNum(raw.h, 20, 20000, 240);
       it.label = str(raw.label, 'group');
+      if (['process', 'decision', 'terminator', 'data', 'document', 'database', 'hexagon', 'circle', 'cloud'].includes(raw.shape)) {
+        it.shape = raw.shape;
+      }
+      if (typeof raw.color === 'string' && raw.color) it.color = raw.color.slice(0, 40);
       break;
     case 'image':
       if (typeof raw.src !== 'string' || !raw.src) throw httpError(400, 'image.src is required');

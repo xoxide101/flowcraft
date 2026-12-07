@@ -453,6 +453,25 @@ body.dragging .box { will-change: transform; }
 
 body[data-surface="black"] .box .box-label { background: rgba(255, 226, 130, 0.9); }
 
+/* A flowchart shape: the outline is in the shapes layer, so the label sits
+   inside the shape instead of on tape above it. */
+.box.flow .box-label {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-0.4deg);
+  padding: 6px 10px;
+  max-width: 78%;
+  background: none;
+  box-shadow: none;
+  clip-path: none;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.25;
+  font-size: 14px;
+  color: #2e2a22;
+}
+body[data-surface="black"] .box.flow .box-label { background: none; }
+
 .box .box-label[contenteditable="true"] {
   text-overflow: clip;
   box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.25);

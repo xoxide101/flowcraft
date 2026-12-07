@@ -6,9 +6,10 @@ step, no dependencies, no server — open it and start writing.
 
 ## Download
 
-The current build is [build/wbcraft-0.8.1.zip](build/wbcraft-0.8.1.zip) (78 KB,
-SHA-256 `4b56bacfd99b4daeecc053f50ba56bffd73c6764315a5a91dc0838094667321b`).
-Earlier builds sit beside it ([0.8.0](build/wbcraft-0.8.0.zip),
+The current build is [build/wbcraft-0.9.0.zip](build/wbcraft-0.9.0.zip) (81 KB,
+SHA-256 `f2c790ab6c7d2e775e4f5bf2d32fda95aff7c8c9b88845e173b01c239c6e318d`).
+Earlier builds sit beside it ([0.8.1](build/wbcraft-0.8.1.zip),
+[0.8.0](build/wbcraft-0.8.0.zip),
 [0.7.0](build/wbcraft-0.7.0.zip),
 [0.6.0](build/wbcraft-0.6.0.zip),
 [0.5.0](build/wbcraft-0.5.0.zip),
@@ -100,6 +101,10 @@ Full endpoint table, item shapes, agent recipes and the merge rules:
   H pan, G combine, Shift+G uncombine, T tidy, F fit, Delete remove,
   Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z (or Ctrl+Y) redo, Ctrl/Cmd+C copy,
   Ctrl/Cmd+V paste. Undo and redo also have buttons in the top bar.
+- **Shapes** in the toolbar opens a small Visio-style set — Process, Decision,
+  Start / end, Data, Document, Store, Prepare, Circle, Cloud — dropped at the
+  centre of the view. They are boxes with an outline, so they move, resize,
+  restack, take a label (double-click) and link with arrows like anything else.
 - A box groups notes. **Combine** (G) puts the selected notes in one box;
   **Uncombine** (Shift+G) takes the notes back out as free items and removes the
   box. Both are one undo step.
