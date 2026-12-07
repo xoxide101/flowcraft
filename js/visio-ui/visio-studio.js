@@ -63,6 +63,12 @@ const ICO = {
   rotate: '<path d="M15.5 8.5A6 6 0 1 0 16 12"/><path d="M15.5 4.5v4h-4"/>',
   comment: '<path d="M3.5 4.5h13v8.5h-7l-3.5 3v-3h-2.5z"/>',
   commit: '<path d="M5 10.5l3.5 3.5L15.5 6.5"/><path d="M4 16h12"/>',
+  image: '<rect x="3" y="4" width="14" height="12" rx="1.5"/><circle cx="7.5" cy="8" r="1.4"/><path d="M3.5 14l3.5-3.5 2.5 2.5 3-3 4 4"/>',
+  linkUrl: '<path d="M8.5 11.5l3-3"/><path d="M7 13l-1.5 1.5a2.5 2.5 0 0 1-3.5-3.5L3.5 9.5"/><path d="M13 7l1.5-1.5a2.5 2.5 0 0 1 3.5 3.5L16.5 10.5"/>',
+  copyImg: '<rect x="5" y="5" width="10" height="11" rx="1.5"/><path d="M7.5 5V3.5h5V5"/>',
+  chain: '<circle cx="4.5" cy="10" r="2"/><circle cx="15.5" cy="10" r="2"/><path d="M6.5 10h7M11.5 7.5L14 10l-2.5 2.5"/>',
+  curved: '<path d="M4 15C4 6 16 14 16 5"/><path d="M13.5 5H16v2.5"/>',
+  badge: '<rect x="3" y="6.5" width="14" height="7" rx="3.5"/><circle cx="6.5" cy="10" r="1.2" fill="currentColor"/><path d="M9.5 10h4.5"/>',
 };
 
 function svgIco(name) {
@@ -125,6 +131,10 @@ export function initVisioStudio(api) {
     studioDock,
     exportSvg,
     exportPng,
+    exportSelection,
+    boardPng,
+    openImageFile,
+    linkImage,
     openBoardFile,
     saveBoardJson,
     newBoard,
@@ -152,6 +162,8 @@ export function initVisioStudio(api) {
     rightOpen: false,
     rightTab: 'format',
     touchMode: false,
+    showAutoConnect: true,
+    showDataBadges: true,
   };
 
   document.body.classList.add('visio-studio');
@@ -365,22 +377,74 @@ export function initVisioStudio(api) {
   }
 
   function autoConnectNext(dir = 'e', shape = 'process') {
-    const sel = [...getSelection()].map(itemById).filter((it) => it && it.type === 'box');
+    const sel = [...getSelection()].map(itemById).filter((it) => it && (it.type === 'box' || it.type === 'note' || it.type === 'image'));
     const src = sel[0];
     if (!src) {
       addFlow(shape);
       return;
     }
+    const b = board();
+    const scx = src.x + (src.w || 160) / 2;
+    const scy = src.y + (src.h || 68) / 2;
+    const opp = { n: 's', s: 'n', e: 'w', w: 'e' }[dir] || 'w';
+
+    // Check if an existing unlinked shape already lies in that direction (Visio smart connect!)
+    let bestTarget = null;
+    let bestDist = 420;
+    for (const cand of b.items) {
+      if (cand.id === src.id || (cand.type !== 'box' && cand.type !== 'note' && cand.type !== 'image')) continue;
+      if (cand.container) continue;
+      const ccx = cand.x + (cand.w || 160) / 2;
+      const ccy = cand.y + (cand.h || 68) / 2;
+      const dx = ccx - scx;
+      const dy = ccy - scy;
+      const aligned =
+        (dir === 'e' && dx > 40 && Math.abs(dy) < Math.max(90, dx * 0.7)) ||
+        (dir === 'w' && dx < -40 && Math.abs(dy) < Math.max(90, -dx * 0.7)) ||
+        (dir === 's' && dy > 40 && Math.abs(dx) < Math.max(90, dy * 0.7)) ||
+        (dir === 'n' && dy < -40 && Math.abs(dx) < Math.max(90, -dy * 0.7));
+      if (!aligned) continue;
+      const dist = Math.hypot(dx, dy);
+      const alreadyLinked = b.items.some((a) => a.type === 'arrow' && ((a.from === src.id && a.to === cand.id) || (a.from === cand.id && a.to === src.id)));
+      if (!alreadyLinked && dist < bestDist) {
+        bestDist = dist;
+        bestTarget = cand;
+      }
+    }
+
     pushUndo();
+    if (bestTarget) {
+      addItem({
+        id: uid(),
+        type: 'arrow',
+        from: src.id,
+        fromPort: dir,
+        to: bestTarget.id,
+        toPort: opp,
+        line: 'orthogonal',
+        color: src.stroke || '#2f5597',
+      });
+      setSelection([bestTarget.id]);
+      save();
+      render();
+      setStatus(`Connected to ${bestTarget.label || bestTarget.text || 'shape'}.`);
+      return;
+    }
+
     const w = shape === 'decision' ? 140 : (src.w || 160);
     const h = shape === 'decision' ? 92 : (src.h || 68);
     const gap = 80;
-    const x = dir === 'e' ? src.x + src.w + gap : src.x + Math.round((src.w - w) / 2);
-    const y = dir === 's' ? src.y + src.h + gap : src.y + Math.round((src.h - h) / 2);
+    let x = src.x + Math.round(((src.w || 160) - w) / 2);
+    let y = src.y + Math.round(((src.h || 68) - h) / 2);
+    if (dir === 'e') x = src.x + (src.w || 160) + gap;
+    else if (dir === 'w') x = src.x - w - gap;
+    else if (dir === 's') y = src.y + (src.h || 68) + gap;
+    else if (dir === 'n') y = src.y - h - gap;
+
     const next = {
       id: uid(),
       type: 'box',
-      shape,
+      shape: src.type === 'box' && shape === 'process' ? (src.shape || 'process') : shape,
       x,
       y,
       w,
@@ -396,7 +460,7 @@ export function initVisioStudio(api) {
       from: src.id,
       fromPort: dir,
       to: next.id,
-      toPort: dir === 'e' ? 'w' : 'n',
+      toPort: opp,
       line: 'orthogonal',
       color: src.stroke || '#2f5597',
     };
@@ -406,6 +470,80 @@ export function initVisioStudio(api) {
     save();
     render();
     setStatus(`AutoConnected ${next.label}.`);
+  }
+
+  function linkSelectedChain() {
+    const items = [...getSelection()].map(itemById).filter((it) => it && (it.type === 'box' || it.type === 'note' || it.type === 'image'));
+    if (items.length < 2) return setStatus('Select 2 or more shapes, notes, or images to link them in sequence.');
+    const spanX = Math.max(...items.map((i) => i.x)) - Math.min(...items.map((i) => i.x));
+    const spanY = Math.max(...items.map((i) => i.y)) - Math.min(...items.map((i) => i.y));
+    const horizontal = spanX >= spanY;
+    items.sort((a, b) => (horizontal ? (a.x - b.x || a.y - b.y) : (a.y - b.y || a.x - b.x)));
+    const b = board();
+    pushUndo();
+    let created = 0;
+    for (let i = 0; i < items.length - 1; i++) {
+      const a = items[i];
+      const c = items[i + 1];
+      const exists = b.items.some((x) => x.type === 'arrow' && ((x.from === a.id && x.to === c.id) || (x.from === c.id && x.to === a.id)));
+      if (exists) continue;
+      const dx = (c.x + (c.w || 120) / 2) - (a.x + (a.w || 120) / 2);
+      const dy = (c.y + (c.h || 60) / 2) - (a.y + (a.h || 60) / 2);
+      const fromPort = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 'e' : 'w') : (dy >= 0 ? 's' : 'n');
+      const toPort = { e: 'w', w: 'e', s: 'n', n: 's' }[fromPort];
+      addItem({
+        id: uid(),
+        type: 'arrow',
+        from: a.id,
+        fromPort,
+        to: c.id,
+        toPort,
+        line: 'orthogonal',
+        color: a.stroke || '#2f5597',
+      });
+      created += 1;
+    }
+    save();
+    render();
+    setStatus(created ? `Linked ${created} connector${created === 1 ? '' : 's'} across ${items.length} objects.` : 'Selected objects are already linked.');
+  }
+
+  function setConnectorRouting(mode) {
+    const b = board();
+    const selArrows = [...getSelection()].map(itemById).filter((i) => i && i.type === 'arrow');
+    const targets = selArrows.length ? selArrows : b.items.filter((i) => i.type === 'arrow');
+    if (!targets.length) return setStatus('No connectors on this page to restyle.');
+    pushUndo();
+    for (const a of targets) {
+      a.line = mode;
+    }
+    save();
+    render();
+    setStatus(`Set ${targets.length} connector${targets.length === 1 ? '' : 's'} to ${mode} routing.`);
+  }
+
+  async function copyDiagramPng() {
+    if (!boardPng) return setStatus('PNG export not available.');
+    try {
+      const png = await boardPng();
+      const res = await fetch(png.dataUrl);
+      const blob = await res.blob();
+      if (navigator.clipboard && window.ClipboardItem) {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        setStatus(`Copied ${png.width}×${png.height} diagram PNG to clipboard.`);
+      } else {
+        exportPng?.();
+        setStatus('Clipboard image API unavailable — downloaded PNG instead.');
+      }
+    } catch {
+      setStatus('Could not copy diagram PNG (board may be empty or clipboard blocked).');
+    }
+  }
+
+  function printDiagram() {
+    fitView();
+    setStatus('Preparing clean full-page Visio print…');
+    setTimeout(() => window.print(), 120);
   }
 
   function runAutoLayout(dir) {
@@ -509,12 +647,19 @@ export function initVisioStudio(api) {
         grp('Open & Save',
           rbtn('open', 'Open .vsdx', () => openBoardFile(), { tip: 'Open a Visio (.vsdx) or FlowCraft JSON file' }),
           rbtn('save', 'Save .vsdx', downloadVsdx, { primary: true, tip: 'Export real Microsoft Visio (.vsdx) drawing' }),
-          rbtn('page', 'Save JSON', () => saveBoardJson()),
+          stack(
+            sbtn('page', 'Save JSON', () => saveBoardJson()),
+            sbtn('image', 'Import Image', () => openImageFile?.(), { tip: 'Import PNG, JPG, SVG, or WebP picture' }),
+          ),
         ),
         grp('Export & Print',
           rbtn('svg', 'Export SVG', () => exportSvg()),
           rbtn('png', 'Export PNG', () => exportPng()),
-          rbtn('print', 'Print', () => window.print()),
+          stack(
+            sbtn('copyImg', 'Copy PNG', copyDiagramPng, { tip: 'Copy crisp diagram PNG to clipboard' }),
+            sbtn('png', 'Selection PNG', () => exportSelection?.(), { tip: 'Export only selected shapes as PNG' }),
+          ),
+          rbtn('print', 'Print / PDF', printDiagram, { tip: 'Clean full-page print or Save as PDF (Ctrl+P)' }),
         ),
       );
     } else if (ui.tab === 'home') {
@@ -541,6 +686,7 @@ export function initVisioStudio(api) {
         grp('Tools',
           rbtn('pointer', 'Pointer', () => setTool('select'), { tip: 'Pointer Tool (V)' }),
           rbtn('connector', 'Connector', () => setTool('link'), { tip: 'Visio Orthogonal Connector (L)' }),
+          rbtn('chain', 'Link Chain', linkSelectedChain, { tip: 'Connect 2+ selected shapes, notes, or images in sequence' }),
           rbtn('text', 'Text', () => setTool('write'), { tip: 'Text Tool (W)' }),
           stack(
             sbtn('line', 'Line', () => setTool('rule')),
@@ -600,6 +746,10 @@ export function initVisioStudio(api) {
           rbtn('shapes', 'Shapes', () => studioDock?.openTab('shapes')),
           rbtn('star', 'My Holder', () => studioDock?.openTab('holder')),
         ),
+        grp('Pictures & Media',
+          rbtn('image', 'Picture', () => openImageFile?.(), { tip: 'Insert image file (PNG, JPG, SVG, WebP)' }),
+          rbtn('linkUrl', 'Image URL', () => linkImage?.(), { tip: 'Insert image from web URL' }),
+        ),
         grp('Papers & Overlays',
           rbtn('page', 'Tracing', () => addMaterial('tracing')),
           rbtn('layers', 'Clear Film', () => addMaterial('film')),
@@ -656,11 +806,19 @@ export function initVisioStudio(api) {
           rbtn('layoutTB', 'Top-Down', () => runAutoLayout('TB')),
           rbtn('layoutLR', 'Left-Right', () => runAutoLayout('LR')),
         ),
+        grp('Connectors',
+          rbtn('connector', 'Orthogonal', () => setConnectorRouting('orthogonal'), { tip: 'Right-angle Visio orthogonal connectors' }),
+          stack(
+            sbtn('line', 'Straight', () => setConnectorRouting('straight')),
+            sbtn('curved', 'Curved', () => setConnectorRouting('curved')),
+          ),
+        ),
       );
     } else if (ui.tab === 'data') {
       ribbonBody.append(
         grp('Shape Data',
           rbtn('data', 'Data Pane', () => openRightPane('data'), { on: ui.rightOpen && ui.rightTab === 'data' }),
+          rbtn('badge', 'Data Badges', () => { ui.showDataBadges = !ui.showDataBadges; syncDataBadges(); renderRibbon(); }, { on: ui.showDataBadges, tip: 'Show Visio Data Graphics badges on shapes with Shape Data' }),
           rbtn('save', 'Export CSV', exportShapeDataCsv),
         ),
         grp('Quick Properties',
@@ -680,6 +838,7 @@ export function initVisioStudio(api) {
           rbtn('stepR', 'Add Step →', () => autoConnectNext('e', 'process')),
           rbtn('stepD', 'Add Step ↓', () => autoConnectNext('s', 'process')),
           rbtn('flow', 'Decision ↓', () => autoConnectNext('s', 'decision')),
+          rbtn('chain', 'Link Chain', linkSelectedChain, { tip: 'Connect 2+ selected objects in sequence' }),
         ),
         grp('Diagram Validation',
           rbtn('check', 'Check Diagram', runValidate, { primary: true }),
@@ -726,6 +885,10 @@ export function initVisioStudio(api) {
         grp('Show',
           rbtn('ruler', 'Rulers', () => { ui.showRulers = !ui.showRulers; syncRulers(); renderRibbon(); }, { on: ui.showRulers }),
           rbtn('page', 'Page Sheet', () => { ui.showPageFrame = !ui.showPageFrame; syncPageFrame(); renderRibbon(); }, { on: ui.showPageFrame }),
+          stack(
+            sbtn('stepR', 'AutoConnect', () => { ui.showAutoConnect = !ui.showAutoConnect; syncAutoConnect(); renderRibbon(); }, { on: ui.showAutoConnect }),
+            sbtn('badge', 'Data Badges', () => { ui.showDataBadges = !ui.showDataBadges; syncDataBadges(); renderRibbon(); }, { on: ui.showDataBadges }),
+          ),
           stack(
             sbtn('shapes', 'Shapes Pane', () => studioDock?.openTab('shapes')),
             sbtn('format', 'Task Pane', () => { ui.rightOpen = !ui.rightOpen; syncRightPane(); renderRibbon(); }, { on: ui.rightOpen }),
@@ -794,6 +957,17 @@ export function initVisioStudio(api) {
       { label: 'Open Visio (.vsdx) or JSON', cat: 'File', run: () => openBoardFile() },
       { label: 'Export SVG', cat: 'Export', run: () => exportSvg() },
       { label: 'Export PNG', cat: 'Export', run: () => exportPng() },
+      { label: 'Export Selection PNG', cat: 'Export', run: () => exportSelection?.() },
+      { label: 'Copy Diagram PNG to Clipboard', cat: 'Export', run: copyDiagramPng },
+      { label: 'Print / Save PDF', cat: 'File', run: printDiagram },
+      { label: 'Insert Picture (Image File)', cat: 'Insert', run: () => openImageFile?.() },
+      { label: 'Insert Image from URL', cat: 'Insert', run: () => linkImage?.() },
+      { label: 'Link Selected Objects (Chain)', cat: 'Tools', run: linkSelectedChain },
+      { label: 'Connectors: Orthogonal (Right-Angle)', cat: 'Design', run: () => setConnectorRouting('orthogonal') },
+      { label: 'Connectors: Straight', cat: 'Design', run: () => setConnectorRouting('straight') },
+      { label: 'Connectors: Curved', cat: 'Design', run: () => setConnectorRouting('curved') },
+      { label: 'Toggle Data Graphics Badges', cat: 'Data', run: () => { ui.showDataBadges = !ui.showDataBadges; syncDataBadges(); renderRibbon(); } },
+      { label: 'Toggle AutoConnect Arrows', cat: 'View', run: () => { ui.showAutoConnect = !ui.showAutoConnect; syncAutoConnect(); renderRibbon(); } },
       { label: 'Export Shape Data CSV', cat: 'Data', run: exportShapeDataCsv },
       { label: 'Check Diagram (Validate)', cat: 'Process', run: runValidate },
       { label: 'Auto-Layout Top-Down', cat: 'Design', run: () => runAutoLayout('TB') },
@@ -1245,23 +1419,99 @@ export function initVisioStudio(api) {
     );
   }
 
+  // ------------------------------------------------------- 2b. Visio Dynamic AutoConnect Arrows & Data Graphics Badges
+  const acLayer = el('div', { id: 'vs-autoconnect', 'aria-label': 'AutoConnect quick arrows' });
+  const dgLayer = el('div', { id: 'vs-data-badges', 'aria-hidden': 'true' });
+  stage.append(dgLayer, acLayer);
+
+  function syncAutoConnect() {
+    acLayer.innerHTML = '';
+    if (!ui.showAutoConnect) return;
+    const b = board();
+    if (!b) return;
+    const sel = [...getSelection()].map(itemById).filter((i) => i && (i.type === 'box' || i.type === 'note' || i.type === 'image') && !i.container);
+    if (sel.length !== 1) return;
+    const it = sel[0];
+    const sc = b.view.scale || 1;
+    const sx = (wx) => wx * sc + b.view.x;
+    const sy = (wy) => wy * sc + b.view.y;
+    const w = it.w || 160;
+    const h = it.h || 68;
+    const pad = 20;
+    const dirs = [
+      ['n', '▲', sx(it.x + w / 2), sy(it.y) - pad, 'AutoConnect Up'],
+      ['e', '▶', sx(it.x + w) + pad, sy(it.y + h / 2), 'AutoConnect Right'],
+      ['s', '▼', sx(it.x + w / 2), sy(it.y + h) + pad, 'AutoConnect Down'],
+      ['w', '◀', sx(it.x) - pad, sy(it.y + h / 2), 'AutoConnect Left'],
+    ];
+    for (const [dir, glyph, px, py, tip] of dirs) {
+      const btn = el('button', {
+        type: 'button',
+        class: 'vs-ac-btn',
+        title: `${tip} (click to connect to nearby shape or add next)`,
+        'aria-label': tip,
+        text: glyph,
+        style: `left:${Math.round(px)}px;top:${Math.round(py)}px`,
+        onpointerdown: (ev) => ev.stopPropagation(),
+        onclick: (ev) => {
+          ev.stopPropagation();
+          autoConnectNext(dir, 'process');
+        },
+      });
+      acLayer.append(btn);
+    }
+  }
+
+  function syncDataBadges() {
+    dgLayer.innerHTML = '';
+    if (!ui.showDataBadges) return;
+    const b = board();
+    if (!b) return;
+    const sc = b.view.scale || 1;
+    for (const it of b.items) {
+      if (!it.data || typeof it.data !== 'object') continue;
+      const entries = Object.entries(it.data).filter(([, v]) => String(v ?? '').trim() !== '');
+      if (!entries.length) continue;
+      const w = it.w || 140;
+      const h = it.h || 60;
+      const px = (it.x + w / 2) * sc + b.view.x;
+      const py = (it.y + h) * sc + b.view.y;
+      const summary = entries.slice(0, 2).map(([k, v]) => `${k}: ${v}`).join(' · ');
+      dgLayer.append(el('span', {
+        class: 'vs-dg-pill',
+        text: summary,
+        style: `left:${Math.round(px)}px;top:${Math.round(py)}px`,
+      }));
+    }
+  }
+
   setTouchMode(ui.touchMode, true);
   renderRibbon();
   syncPageFrame();
   syncRulers();
   syncStatusBar();
+  syncAutoConnect();
+  syncDataBadges();
   if (typeof ResizeObserver !== 'undefined') {
-    new ResizeObserver(() => syncRulers()).observe(stage);
+    new ResizeObserver(() => {
+      syncRulers();
+      syncAutoConnect();
+      syncDataBadges();
+    }).observe(stage);
   }
 
   return {
     syncView() {
       syncRulers();
       syncStatusBar();
+      syncAutoConnect();
+      syncDataBadges();
       if (ui.rightOpen && ui.rightTab === 'map') renderRightBody();
     },
     syncSelection() {
       syncStatusBar();
+      syncAutoConnect();
+      syncDataBadges();
       if (ui.rightOpen) renderRightBody();
     },
     downloadVsdx,

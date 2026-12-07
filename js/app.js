@@ -24,7 +24,7 @@ import { SHAPE_PACKS, ALL_SHAPES, visioFlowPath } from './core/shapes.js?v=2';
 import { alignItems, distributeItems, matchSize } from './core/arrange.js?v=1';
 import { initStudioDock } from './core/studio-dock.js?v=2';
 import { initProTools } from './core/protools.js?v=1';
-import { initVisioStudio } from './visio-ui/visio-studio.js?v=4';
+import { initVisioStudio } from './visio-ui/visio-studio.js?v=5';
 
 const NOTE_W = 190;
 const NOTE_H = 150;
@@ -6330,6 +6330,10 @@ visioStudio = initVisioStudio({
   studioDock,
   exportSvg,
   exportPng,
+  exportSelection,
+  boardPng,
+  openImageFile: () => imageInput?.click(),
+  linkImage,
   openBoardFile: () => boardInput?.click(),
   saveBoardJson: saveBoardFile,
   newBoard,
