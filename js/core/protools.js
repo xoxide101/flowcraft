@@ -21,6 +21,7 @@ export function initProTools(ctx) {
     addNewSheet,
     onUndo,
     onRedo,
+    pushUndo,
     getSelectionItems,
     updateSelectionStyle,
     openColorsPanel,
@@ -57,7 +58,16 @@ export function initProTools(ctx) {
     });
   }
 
-  // Quick edge buttons (Fill, Eyedropper, Lasso, Smudge)
+  // Quick edge buttons (Fill, Eyedropper, Lasso, Smudge) + collapse toggle
+  const edgeToggle = document.getElementById('fc-edge-toggle');
+  if (edge && edgeToggle) {
+    edgeToggle.addEventListener('click', () => {
+      const collapsed = edge.classList.toggle('collapsed');
+      edgeToggle.setAttribute('aria-expanded', String(!collapsed));
+      edgeToggle.textContent = collapsed ? '◀' : '▶';
+      edgeToggle.title = collapsed ? 'Expand brush controls' : 'Minimize brush controls';
+    });
+  }
   if (edge) {
     for (const btn of edge.querySelectorAll('[data-edge-tool]')) {
       btn.addEventListener('click', () => {
@@ -223,19 +233,23 @@ export function initProTools(ctx) {
       }
     });
   }
+  const markAdjustUndo = () => { if (pushUndo) pushUndo(); };
   if (adjOp) {
+    adjOp.addEventListener('pointerdown', markAdjustUndo);
     adjOp.addEventListener('input', () => {
       if (adjOpVal) adjOpVal.textContent = `${adjOp.value}%`;
       updateSelectionStyle({ opacity: Number(adjOp.value) / 100 });
     });
   }
   if (adjRot) {
+    adjRot.addEventListener('pointerdown', markAdjustUndo);
     adjRot.addEventListener('input', () => {
       if (adjRotVal) adjRotVal.textContent = `${adjRot.value}°`;
       updateSelectionStyle({ angle: Number(adjRot.value) });
     });
   }
   if (adjBlur) {
+    adjBlur.addEventListener('pointerdown', markAdjustUndo);
     adjBlur.addEventListener('input', () => {
       if (adjBlurVal) adjBlurVal.textContent = `${adjBlur.value}px`;
       updateSelectionStyle({ blur: Number(adjBlur.value) });

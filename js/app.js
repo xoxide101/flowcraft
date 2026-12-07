@@ -3246,7 +3246,7 @@ function saveBoardFile() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `wbcraft-${slug(b.name)}.json`;
+  a.download = `flowcraft-${slug(b.name)}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
   setStatus(`Saved “${b.name}” as JSON.`);
@@ -4517,15 +4517,33 @@ function boardSvg(only = null) {
   for (const it of items) {
     if (it.type === 'box') {
       const angle = Number(it.angle) || 0;
-      const fill = it.fill || (it.color ? palette(it.color).bg : 'rgba(255,255,255,0.05)');
-      const stroke = it.stroke || boxStroke(b.surface);
-      const width = Number(it.strokeWidth) || 2.4;
+      const fill = it.material === 'tracing'
+        ? 'rgba(255,252,238,0.78)'
+        : it.material === 'film'
+          ? 'rgba(215,238,255,0.26)'
+          : it.material === 'indexCard'
+            ? '#fffdf8'
+            : (it.fill || (it.color ? palette(it.color).bg : 'rgba(255,255,255,0.05)'));
+      const stroke = it.material === 'film'
+        ? '#0078d4'
+        : it.material === 'tracing'
+          ? '#8a7648'
+          : (it.stroke || boxStroke(b.surface));
+      const width = Number(it.strokeWidth) || (it.material ? 1.5 : 2.4);
       const opacity = it.fillOpacity != null ? ` fill-opacity="${it.fillOpacity}"` : '';
-      out.push(`<g transform="translate(${it.x} ${it.y})${angle ? ` rotate(${angle} ${it.w / 2} ${it.h / 2})` : ''}">`);
+      const gOp = it.opacity != null && it.opacity < 1 ? ` opacity="${it.opacity}"` : '';
+      out.push(`<g transform="translate(${it.x} ${it.y})${angle ? ` rotate(${angle} ${it.w / 2} ${it.h / 2})` : ''}"${gOp}>`);
       if (it.shape && FLOW_SHAPES[it.shape]) {
         out.push(`<path d="${flowPath(it.shape, it.w, it.h)}" fill="${fill}"${opacity} stroke="${stroke}" stroke-width="${width}" stroke-linejoin="round"${it.container ? ' stroke-dasharray="7 5"' : ''}/>`);
       } else {
-        out.push(`<rect x="0" y="0" width="${it.w}" height="${it.h}" fill="${fill}"${opacity} stroke="${stroke}" stroke-width="${width}"${it.container ? ' stroke-dasharray="7 5"' : ''}/>`);
+        const dash = (it.container || (it.material === 'tracing' && !it.ripped)) ? ' stroke-dasharray="7 5"' : '';
+        out.push(`<rect x="0" y="0" width="${it.w}" height="${it.h}" rx="4" fill="${fill}"${opacity} stroke="${stroke}" stroke-width="${width}"${dash}/>`);
+        if (it.material === 'indexCard') {
+          out.push(`<line x1="0" y1="28" x2="${it.w}" y2="28" stroke="#d9534f" stroke-width="1.5" opacity="0.65"/>`);
+          for (let ly = 52; ly < it.h - 8; ly += 24) {
+            out.push(`<line x1="0" y1="${ly}" x2="${it.w}" y2="${ly}" stroke="#6ea5e1" stroke-width="1" opacity="0.4"/>`);
+          }
+        }
       }
       if (it.label) {
         const size = Math.max(9, Number(it.fontSize) || 15);
@@ -4544,8 +4562,9 @@ function boardSvg(only = null) {
     if (it.type === 'note' || it.type === 'trace') {
       const pal = palette(it.color);
       const rot = tiltOf(it);
-      out.push(`<g transform="translate(${it.x} ${it.y}) rotate(${rot} ${it.w / 2} ${it.h / 2})">`);
-      out.push(`<rect width="${it.w}" height="${it.h}" fill="${pal.bg}" rx="2"/>`);
+      const gOp = it.opacity != null && it.opacity < 1 ? ` opacity="${it.opacity}"` : '';
+      out.push(`<g transform="translate(${it.x} ${it.y}) rotate(${rot} ${it.w / 2} ${it.h / 2})"${gOp}>`);
+      out.push(`<rect width="${it.w}" height="${it.h}" fill="${it.customBg || pal.bg}" rx="2"/>`);
       const size = Number(it.fontSize) || 17;
       const lines = svgLines(it.text || '', Math.max(5, Math.floor(it.w / (size * 0.52))));
       const textAnchor = it.align === 'left' ? 'start' : it.align === 'right' ? 'end' : 'middle';
@@ -4596,7 +4615,7 @@ function exportSvg() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `wbcraft-${drawing.name}`;
+  a.download = `flowcraft-${drawing.name}`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
   setStatus(`Exported ${drawing.width}×${drawing.height} SVG.`);
@@ -4611,7 +4630,7 @@ async function exportPng() {
   }
   const a = document.createElement('a');
   a.href = png.dataUrl;
-  a.download = `wbcraft-${png.name}`;
+  a.download = `flowcraft-${png.name}`;
   a.click();
   setStatus(`Exported ${png.width}×${png.height} PNG.`);
 }
@@ -4625,7 +4644,7 @@ async function exportSelection() {
   }
   const a = document.createElement('a');
   a.href = png.dataUrl;
-  a.download = `wbcraft-${png.name}`;
+  a.download = `flowcraft-${png.name}`;
   a.click();
   setStatus(`Exported ${png.width}×${png.height} PNG of the selection.`);
 }
@@ -5680,6 +5699,20 @@ window.addEventListener('keydown', (e) => {
     case 'p': setTool('pen'); break;
     case 'e': setTool('eraser'); break;
     case 'h': setTool('pan'); break;
+    case 'k': setTool('fill'); break;
+    case 'i': setTool('eyedropper'); break;
+    case 'q': setTool('lasso'); break;
+    case 's': setTool('smudge'); break;
+    case '[':
+      brushSize = Math.max(1, brushSize - 2);
+      if (proTools) proTools.syncSliders();
+      setStatus(`Brush size: ${brushSize}px`);
+      break;
+    case ']':
+      brushSize = Math.min(40, brushSize + 2);
+      if (proTools) proTools.syncSliders();
+      setStatus(`Brush size: ${brushSize}px`);
+      break;
     case 'g':
       if (e.shiftKey) uncombine();
       else combine();
@@ -6023,6 +6056,7 @@ proTools = initProTools({
   addNewSheet: () => addSheet(),
   onUndo: undo,
   onRedo: redo,
+  pushUndo,
   getSelectionItems: () => [...selection].map(itemById).filter(Boolean),
   updateSelectionStyle: (patch) => {
     const items = [...selection].map(itemById).filter(Boolean);

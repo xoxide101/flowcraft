@@ -7,7 +7,7 @@
     <meta name="description" content="A local-first idea board: write notes, circle them, drag them into boxes and link ideas together." />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#1a1c20" />
-    <link rel="stylesheet" href="./app.css?v=44" />
+    <link rel="stylesheet" href="./app.css?v=50" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231a1c20'/%3E%3Crect x='7' y='7' width='8' height='8' fill='%23ffd166'/%3E%3Crect x='17' y='7' width='8' height='8' fill='%23ef6f6c'/%3E%3Crect x='7' y='17' width='8' height='8' fill='%236fb3ff'/%3E%3Crect x='17' y='17' width='8' height='8' fill='%238ad07a'/%3E%3C/svg%3E" />
   </head>
   <body data-surface="white" data-tool="select" data-sheet="base" data-tracing="0" data-film="0">
@@ -164,6 +164,7 @@
         <div id="fc-dock-body" class="fc-dock-body"></div>
       </aside>
       <aside id="fc-edge-sliders" class="fc-edge-sliders" aria-label="Brush controls and quick tools">
+        <button type="button" id="fc-edge-toggle" class="fc-edge-toggle" aria-expanded="true" title="Minimize brush controls" aria-label="Minimize or expand brush controls">▶</button>
         <div class="fc-edge-slider-box" title="Brush & Line Size">
           <span class="fc-edge-lbl" id="fc-size-val">3px</span>
           <input id="fc-brush-size" class="fc-vslider" type="range" min="1" max="40" value="3" aria-label="Brush size" />
@@ -358,6 +359,6 @@
       <div class="rte-inks" id="inline-inks" role="group" aria-label="Text colour"></div>
     </div>
 
-    <script type="module" src="./js/app.js?v=87"></script>
+    <script type="module" src="./js/app.js?v=90"></script>
   </body>
 </html>
