@@ -23,7 +23,7 @@ const PALETTE = new Set([
   'yellow', 'pink', 'blue', 'green', 'orange', 'white',
   'mint', 'lavender', 'peach', 'sky', 'rose', 'lemon', 'sage', 'grey',
 ]);
-const SHEETS = new Set(['base', 'tracing', 'film']);
+const sheetIds = () => new Set(host.board().sheets.map((s) => s.id));
 const STACK_MODES = new Set(['front', 'forward', 'backward', 'back']);
 
 const isNum = (v) => Number.isFinite(Number(v));
@@ -61,7 +61,7 @@ export function installCommands(host) {
       throw new Error('stroke.points needs at least two [x, y] points');
     }
     const it = { id: input.id ? String(input.id) : host.uid(), type };
-    if (SHEETS.has(input.layer) && input.layer !== 'base') it.layer = input.layer;
+    if (input.layer && sheetIds().has(input.layer)) it.layer = input.layer;
     Object.assign(it, pick(input, FIELDS[type]));
 
     if (type === 'note') {
@@ -217,12 +217,17 @@ export function installCommands(host) {
     // ------------------------------------------------------------- the sheets
     sheet(args = {}) {
       const b = host.board();
-      const layer = text(args.sheet, b.sheet || 'base');
-      if (!SHEETS.has(layer)) throw new Error('sheet must be base, tracing or film');
-      if (typeof args.show === 'boolean' && layer !== 'base' && Boolean(b.sheets[layer].shown) !== args.show) {
-        host.toggleSheet(layer);
+      const wanted = text(args.sheet, b.sheet || 'base');
+      const sheet = b.sheets.find((s) => s.id === wanted)
+        || b.sheets.find((s) => s.name.toLowerCase() === wanted.trim().toLowerCase());
+      if (!sheet) throw new Error('no sheet with that id or name');
+      if (typeof args.show === 'boolean' && sheet.id !== 'base' && Boolean(sheet.shown) !== args.show) {
+        host.toggleSheet(sheet.id);
       }
-      if (args.draw !== false) host.setSheet(layer);
+      // Hiding a sheet must not then make it the drawing sheet: that would show
+      // it again. Hiding the one you were on sends you back to the board.
+      const hidden = sheet.id !== 'base' && sheet.shown === false;
+      if (args.draw !== false) host.setSheet(hidden ? 'base' : sheet.id);
       changed('sheet');
       return { sheet: host.board().sheet, sheets: host.board().sheets };
     },

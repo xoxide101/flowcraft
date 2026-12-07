@@ -38,7 +38,37 @@ const PALETTE = new Set([
   'yellow', 'pink', 'blue', 'green', 'orange', 'white', 'mint',
   'lavender', 'peach', 'sky', 'rose', 'lemon', 'sage', 'grey',
 ]);
-const SHEETS = new Set(['base', 'tracing', 'film']);
+const SHEET_KINDS = new Set(['board', 'tracing', 'film']);
+
+// Sheets are objects with stable ids; an old board's { tracing: { shown } }
+// shape is migrated on load, and the three original ids are kept.
+function normSheets(raw) {
+  if (!Array.isArray(raw)) {
+    const old = raw && typeof raw === 'object' ? raw : {};
+    return [
+      { id: 'base', name: 'Board', kind: 'board' },
+      { id: 'tracing', name: 'Tracing paper', kind: 'tracing', shown: Boolean(old.tracing?.shown) },
+      { id: 'film', name: 'Clear film', kind: 'film', shown: Boolean(old.film?.shown) },
+    ];
+  }
+  const out = [];
+  const seen = new Set();
+  for (const s of raw) {
+    if (!s || typeof s !== 'object') continue;
+    const kind = SHEET_KINDS.has(s.kind) ? s.kind : 'tracing';
+    const id = kind === 'board' ? 'base' : (typeof s.id === 'string' && s.id ? s.id.slice(0, 80) : newId('s'));
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      id,
+      name: str(s.name, kind === 'board' ? 'Board' : 'Sheet').slice(0, 40),
+      kind,
+      ...(kind === 'board' ? {} : { shown: Boolean(s.shown) }),
+    });
+  }
+  if (!out.some((s) => s.kind === 'board')) out.unshift({ id: 'base', name: 'Board', kind: 'board' });
+  return out;
+}
 const SURFACES = new Set(['white', 'black', 'cork']);
 const PEN_KINDS = new Set(['pen', 'marker', 'finetip', 'highlighter']);
 
@@ -68,7 +98,7 @@ function normItem(raw, layerOverride) {
   const it = { type: raw.type };
   it.id = typeof raw.id === 'string' && raw.id ? raw.id.slice(0, 80) : newId();
   const layer = layerOverride || raw.layer;
-  if (SHEETS.has(layer) && layer !== 'base') it.layer = layer;
+  if (typeof layer === 'string' && layer && layer !== 'base') it.layer = layer.slice(0, 80);
 
   switch (raw.type) {
     case 'note':
@@ -137,15 +167,13 @@ function normItem(raw, layerOverride) {
 
 function normBoard(raw) {
   const b = raw && typeof raw === 'object' ? raw : {};
+  const sheets = normSheets(b.sheets);
   return {
     id: typeof b.id === 'string' && b.id ? b.id.slice(0, 80) : newId('b'),
     name: str(b.name, 'Untitled board').slice(0, 120),
     surface: SURFACES.has(b.surface) ? b.surface : 'white',
-    sheet: SHEETS.has(b.sheet) ? b.sheet : 'base',
-    sheets: {
-      tracing: { shown: Boolean(b.sheets?.tracing?.shown) },
-      film: { shown: Boolean(b.sheets?.film?.shown) },
-    },
+    sheets,
+    sheet: sheets.some((s) => s.id === b.sheet) ? b.sheet : 'base',
     items: Array.isArray(b.items) ? b.items.map((it) => normItem(it, null)) : [],
   };
 }
@@ -355,7 +383,7 @@ const API_MAP = {
     'POST /api/boards/:id/clear': 'empty a board',
   },
   itemTypes: [...TYPES],
-  sheet: [...SHEETS],
+  sheetKinds: [...SHEET_KINDS],
   palette: [...PALETTE],
 };
 
@@ -421,14 +449,15 @@ async function api(req, res, url) {
       const next = { ...board };
       if (typeof body.name === 'string' && body.name.trim()) next.name = body.name.trim().slice(0, 120);
       if (SURFACES.has(body.surface)) next.surface = body.surface;
-      if (SHEETS.has(body.sheet)) next.sheet = body.sheet;
-      if (body.sheets && typeof body.sheets === 'object') {
-        for (const layer of ['tracing', 'film']) {
-          if (body.sheets[layer] && typeof body.sheets[layer].shown === 'boolean') {
-            next.sheets = { ...next.sheets, [layer]: { shown: body.sheets[layer].shown } };
-          }
-        }
+      if (Array.isArray(body.sheets)) next.sheets = normSheets(body.sheets);
+      else if (body.sheets && typeof body.sheets === 'object') {
+        next.sheets = next.sheets.map((s) => (
+          body.sheets[s.id] && typeof body.sheets[s.id].shown === 'boolean'
+            ? { ...s, shown: body.sheets[s.id].shown }
+            : s
+        ));
       }
+      if (body.sheet && next.sheets.some((s) => s.id === body.sheet)) next.sheet = body.sheet;
       const result = commit(replaceBoard(next));
       return sendJson(res, 200, { rev: result.rev, board: next });
     }
@@ -452,7 +481,7 @@ async function api(req, res, url) {
     const body = await readBody(req);
     const list = Array.isArray(body.items) ? body.items : Array.isArray(body) ? body : [body];
     if (!list.length) throw httpError(400, 'send { items: [...] } or one item');
-    const layer = SHEETS.has(body.layer) ? body.layer : board.sheet;
+    const layer = body.layer && board.sheets.some((s) => s.id === body.layer) ? body.layer : board.sheet;
     const created = list.map((raw) => normItem(raw, layer));
     const result = commit(replaceBoard({ ...board, items: [...board.items, ...created] }));
     return sendJson(res, 201, { rev: result.rev, board: board.id, items: created });

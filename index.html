@@ -120,11 +120,7 @@
 
     <footer class="statusbar">
       <div class="sheet-group" role="group" aria-label="Paper sheets">
-        <div class="sheet-tabs" role="tablist" aria-label="Sheets">
-          <button class="sheet-tab on" role="tab" data-sheet="base" aria-selected="true" title="The board itself — new notes, ink and pictures land here">Board</button>
-          <button class="sheet-tab" role="tab" data-sheet="tracing" aria-selected="false" title="Tracing paper — see through it and draw on it">Tracing</button>
-          <button class="sheet-tab" role="tab" data-sheet="film" aria-selected="false" title="Clear film — see through it and draw on it">Film</button>
-        </div>
+        <div class="sheet-tabs" id="sheet-tabs" role="tablist" aria-label="Sheets"></div>
         <button class="sheet-eye" data-sheet="tracing" aria-pressed="false" title="Tracing paper on or off" aria-label="Tracing paper on or off"><svg viewBox="0 0 18 18" width="15" height="15" aria-hidden="true" focusable="false"><path d="M4.4 2.8h6.9l2.3 2.3v9.9H4.4z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M6.4 7.2h4.6M6.4 10h4.6M6.4 12.7h3" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" opacity=".8"/></svg></button>
         <button class="sheet-eye" data-sheet="film" aria-pressed="false" title="Clear film on or off" aria-label="Clear film on or off"><svg viewBox="0 0 18 18" width="15" height="15" aria-hidden="true" focusable="false"><rect x="2.8" y="4.3" width="12.4" height="9.4" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 4.5v9M12.5 4.5v9" fill="none" stroke="currentColor" stroke-width="1.05" opacity=".75"/><path d="M7 9h4" fill="none" stroke="currentColor" stroke-width="1.05" opacity=".55"/></svg></button>
         <button id="sheet-snapshot" title="Keep a picture of what shows under this sheet" disabled>Snap</button>
@@ -199,6 +195,6 @@
       </form>
     </dialog>
 
-    <script type="module" src="./js/app.js?v=46"></script>
+    <script type="module" src="./js/app.js?v=48"></script>
   </body>
 </html>

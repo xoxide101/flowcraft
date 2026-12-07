@@ -12,7 +12,7 @@ import {
 } from './vendor/sketch.js';
 import { startSync } from './sync.js?v=3';
 import { sampleBoard } from './samples.js?v=3';
-import { installCommands } from './commands.js?v=3';
+import { installCommands } from './commands.js?v=5';
 
 const NOTE_W = 190;
 const NOTE_H = 150;
@@ -55,7 +55,49 @@ const PENS = {
   highlighter: { name: 'Highlighter', width: 20, opacity: 0.28 },
 };
 
-const SHEETS = { base: 'board', tracing: 'tracing paper', film: 'clear film' };
+// Sheets are objects: an id, a name and a kind. The kind decides where the
+// paper sits (under tracing, clear film over it) and how marks are placed; the
+// id is what an item's `layer` names. The three original ids are kept, so old
+// boards load unchanged.
+const DEFAULT_SHEETS = () => [
+  { id: 'base', name: 'Board', kind: 'board' },
+  { id: 'tracing', name: 'Tracing paper', kind: 'tracing', shown: false },
+  { id: 'film', name: 'Clear film', kind: 'film', shown: false },
+];
+const SHEET_KINDS = new Set(['board', 'tracing', 'film']);
+const sheetOf = (b, id) => (b?.sheets || []).find((s) => s.id === id) || null;
+
+function normaliseSheets(raw, overlay) {
+  const legacy = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : null;
+  if (!legacy) {
+    const list = Array.isArray(raw) ? raw : [];
+    const out = [];
+    const seen = new Set();
+    for (const s of list) {
+      if (!s || typeof s !== 'object') continue;
+      const kind = SHEET_KINDS.has(s.kind) ? s.kind : 'tracing';
+      const id = kind === 'board' ? 'base' : (typeof s.id === 'string' && s.id ? s.id : uid());
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push({
+        id,
+        name: typeof s.name === 'string' && s.name.trim() ? s.name.slice(0, 40) : (kind === 'board' ? 'Board' : 'Sheet'),
+        kind,
+        ...(kind === 'board' ? {} : { shown: Boolean(s.shown) }),
+      });
+    }
+    if (!out.some((s) => s.kind === 'board')) out.unshift(DEFAULT_SHEETS()[0]);
+    if (out.length) return out;
+  }
+  return DEFAULT_SHEETS().map((s) => (
+    s.kind === 'board' ? s : { ...s, shown: Boolean(legacy?.[s.id]?.shown ?? overlay === s.id) }
+  ));
+}
+
+function sheetName(id) {
+  const b = board();
+  return sheetOf(b, id)?.name || 'sheet';
+}
 const SURFACES = {
   white: { name: 'White board', bg: '#f7f4ed' },
   black: { name: 'Black board', bg: '#15171b' },
@@ -88,7 +130,7 @@ const textsSheetLayer = $('#texts-s');
 const inkSheetSvg = $('#ink-s');
 const linksSheetSvg = $('#links-s');
 const surfaceSelect = $('#surface-select');
-const sheetTabs = [...document.querySelectorAll('.sheet-tab')];
+const sheetTabsEl = $('#sheet-tabs');
 const penPop = $('#pen-pop');
 const inksEl = $('#inks');
 const colorPop = $('#color-pop');
@@ -145,6 +187,7 @@ function escapeHtml(text) {
 
 function normaliseBoard(raw) {
   const b = raw || {};
+  const sheets = normaliseSheets(b.sheets, b.overlay);
   return {
     id: b.id || uid(),
     name: typeof b.name === 'string' && b.name.trim() ? b.name : 'Untitled board',
@@ -155,15 +198,12 @@ function normaliseBoard(raw) {
       scale: clamp(Number(b.view?.scale) || 1, 0.15, 4),
       fitted: Boolean(b.view?.fitted),
     },
-    sheet: ['base', 'tracing', 'film'].includes(b.sheet) ? b.sheet : 'base',
-    sheets: {
-      tracing: { shown: Boolean(b.sheets?.tracing?.shown ?? b.overlay === 'tracing') },
-      film: { shown: Boolean(b.sheets?.film?.shown ?? b.overlay === 'film') },
-    },
+    sheet: sheets.some((s) => s.id === b.sheet) ? b.sheet : 'base',
+    sheets,
     items: Array.isArray(b.items)
       ? b.items
         .filter((it) => it && it.type && (it.type !== 'image' || typeof it.src === 'string'))
-        .map((it) => (['tracing', 'film'].includes(it.layer) ? it : { ...it, layer: undefined }))
+        .map((it) => (sheets.some((s) => s.id === it.layer) ? it : { ...it, layer: undefined }))
       : [],
   };
 }
@@ -433,17 +473,11 @@ function applyView() {
   surfaceSelect.value = b.surface;
   const layer = activeLayer();
   document.body.dataset.sheet = layer;
-  document.body.dataset.tracing = b.sheets.tracing.shown ? '1' : '0';
-  document.body.dataset.film = b.sheets.film.shown ? '1' : '0';
-  for (const tab of sheetTabs) {
-    const name = tab.dataset.sheet;
-    const on = name === layer;
-    tab.classList.toggle('on', on);
-    tab.setAttribute('aria-selected', String(on));
-    tab.classList.toggle('off', name !== 'base' && !b.sheets[name].shown);
-  }
+  document.body.dataset.tracing = b.sheets.some((s) => s.kind === 'tracing' && s.shown) ? '1' : '0';
+  document.body.dataset.film = b.sheets.some((s) => s.kind === 'film' && s.shown) ? '1' : '0';
+  renderSheetTabs(b);
   for (const btn of document.querySelectorAll('.sheet-eye')) {
-    btn.setAttribute('aria-pressed', String(Boolean(b.sheets[btn.dataset.sheet]?.shown)));
+    btn.setAttribute('aria-pressed', String(Boolean(sheetOf(b, btn.dataset.sheet)?.shown)));
   }
   const detachBtn = $('#sheet-detach');
   if (detachBtn) {
@@ -546,6 +580,56 @@ function renderTabs() {
     if (btn.textContent !== b.name) btn.textContent = b.name;
     btn.setAttribute('aria-selected', String(i === state.active));
   });
+}
+
+// The tabs are the sheet list: one button per sheet, drawn from board data.
+function renderSheetTabs(b) {
+  if (!sheetTabsEl) return;
+  if (sheetTabsEl.children.length !== b.sheets.length) {
+    sheetTabsEl.innerHTML = '';
+    for (const sheet of b.sheets) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sheet-tab';
+      btn.setAttribute('role', 'tab');
+      btn.dataset.sheet = sheet.id;
+      btn.addEventListener('click', () => {
+        const s = sheetOf(board(), sheet.id);
+        if (!s) return;
+        // A tab also brings its sheet into view: choosing a hidden sheet shows it.
+        if (s.kind !== 'board' && !s.shown) s.shown = true;
+        setSheet(s.id);
+      });
+      btn.addEventListener('dblclick', () => renameSheet(sheet.id));
+      sheetTabsEl.appendChild(btn);
+    }
+  }
+  for (const btn of sheetTabsEl.children) {
+    const sheet = sheetOf(b, btn.dataset.sheet);
+    if (!sheet) continue;
+    if (btn.textContent !== sheet.name) btn.textContent = sheet.name;
+    const on = sheet.id === b.sheet;
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-selected', String(on));
+    btn.classList.toggle('off', sheet.kind !== 'board' && !sheet.shown);
+    btn.title = sheet.kind === 'board'
+      ? 'The board itself — new marks land here. Double-click to rename.'
+      : `${sheet.name} — see through it and draw on it. Double-click to rename.`;
+  }
+}
+
+function renameSheet(id) {
+  const b = board();
+  const sheet = sheetOf(b, id);
+  if (!sheet) return;
+  const name = window.prompt('Name this sheet', sheet.name);
+  if (name === null) return;
+  const clean = name.trim().slice(0, 40);
+  if (!clean) return;
+  sheet.name = clean;
+  save();
+  render();
+  setStatus(`Sheet is now “${clean}”.`);
 }
 
 // Images are paper too: a picture on the board with its own resize grip.
@@ -862,7 +946,7 @@ function updateStatus() {
   const notes = b.items.filter((i) => i.type === 'note').length;
   const boxes = b.items.filter((i) => i.type === 'box').length;
   const writing = b.items.filter((i) => i.type === 'text').length;
-  const onSheet = activeLayer() === 'base' ? '' : ` · on the ${SHEETS[activeLayer()]}`;
+  const onSheet = activeLayer() === 'base' ? '' : ` · on the ${sheetName(activeLayer())}`;
   const hints = {
     select: `Drag empty space to select · drag notes to move them · right-click for everything${onSheet}`,
     note: 'Click the board to drop a note, or double-click one to write',
@@ -1416,7 +1500,7 @@ function forgetItem(id) {
 }
 
 function setItemLayer(it, layer) {
-  if (layer !== 'base' && !SHEETS[layer]) throw new Error('layer must be base, tracing or film');
+  if (!sheetOf(board(), layer)) throw new Error('no sheet with that id');
   if (layer === 'base') delete it.layer;
   else it.layer = layer;
   forgetItem(it.id);
@@ -1954,7 +2038,7 @@ function openBoardFile(file) {
 
 const layerOf = (it) => it.layer || 'base';
 const activeLayer = () => board()?.sheet || 'base';
-const sheetShown = (layer) => layer === 'base' || Boolean(board()?.sheets?.[layer]?.shown);
+const sheetShown = (layer) => layer === 'base' || Boolean(sheetOf(board(), layer)?.shown);
 
 // New things land on the sheet you are drawing on, not always on the board.
 function addItem(item) {
@@ -1972,7 +2056,7 @@ function applyLayers() {
   const maps = { note: noteEls, box: boxEls, text: textEls, image: imageEls, stroke: inkEls };
   for (const it of b.items) {
     const layer = layerOf(it);
-    const visible = layer === 'base' || Boolean(b.sheets[layer]?.shown);
+    const visible = sheetShown(layer);
     const el = maps[it.type]?.get(it.id);
     if (el) {
       el.style.display = visible ? '' : 'none';
@@ -1995,28 +2079,32 @@ function applyLayers() {
 
 function setSheet(next) {
   const b = board();
-  if (!SHEETS[next]) next = 'base';
-  b.sheet = next;
-  if (next !== 'base') b.sheets[next].shown = true;
+  const sheet = typeof next === 'string'
+    ? (sheetOf(b, next) || b.sheets.find((s) => s.name.toLowerCase() === next.trim().toLowerCase()))
+    : null;
+  if (!sheet) return;
+  b.sheet = sheet.id;
+  if (sheet.kind !== 'board') sheet.shown = true;
   selection.clear();
   save();
   render();
-  setStatus(next === 'base'
+  setStatus(sheet.kind === 'board'
     ? 'On the board itself — new notes, ink and pictures land here.'
-    : `On the ${SHEETS[next]} — what you add stays on this sheet, and the board shows through.`);
+    : `On the ${sheet.name} — what you add stays on this sheet, and the board shows through.`);
 }
 
 function toggleSheet(layer) {
   const b = board();
-  if (!b.sheets[layer]) return;
-  const shown = !b.sheets[layer].shown;
-  b.sheets[layer].shown = shown;
+  const sheet = sheetOf(b, layer);
+  if (!sheet || sheet.kind === 'board') return;
+  const shown = !sheet.shown;
+  sheet.shown = shown;
   if (!shown && b.sheet === layer) b.sheet = 'base';
   save();
   render();
   setStatus(shown
-    ? `${SHEETS[layer]} over the board — pick its tab to draw on it.`
-    : `${SHEETS[layer]} hidden. Its notes are still saved.`);
+    ? `${sheet.name} over the board — pick its tab to draw on it.`
+    : `${sheet.name} hidden. Its notes are still saved.`);
 }
 
 // The sheet comes off the board and becomes a board of its own.
@@ -2028,7 +2116,7 @@ function detachSheet() {
   if (!items.length) return setStatus('This sheet is empty — draw on it first, then take it off.');
   pushUndo();
   const copy = normaliseBoard({
-    name: `${b.name} — ${SHEETS[layer]}`,
+    name: `${b.name} — ${sheetName(layer)}`,
     surface: b.surface,
     view: { x: b.view.x, y: b.view.y, scale: b.view.scale },
     items: items.map((it) => {
@@ -2870,7 +2958,7 @@ async function snapshotUnderlay() {
     return setStatus('Pick the Tracing or Film tab first — the snapshot is what shows through it.');
   }
   const bounds = layerBounds(layer);
-  if (!bounds) return setStatus(`Nothing on the ${SHEETS[layer]} yet — write or draw on it first.`);
+  if (!bounds) return setStatus(`Nothing on the ${sheetName(layer)} yet — write or draw on it first.`);
   const under = b.items.filter((it) => SNAPSHOT_BELOW[layer].includes(layerOf(it)) && sheetShown(layerOf(it)));
   if (!under.length) return setStatus('There is nothing under this sheet to catch yet.');
 
@@ -2906,7 +2994,7 @@ async function snapshotUnderlay() {
   selection = new Set([item.id]);
   save();
   render();
-  setStatus(`Snapshot of what is under the ${SHEETS[layer]} — it sits on the sheet and travels with it.`);
+  setStatus(`Snapshot of what is under the ${sheetName(layer)} — it sits on the sheet and travels with it.`);
 }
 
 // ------------------------------------------------------------------ boards
@@ -3047,14 +3135,7 @@ colorBtn.addEventListener('click', (e) => {
   else closeColorPop();
 });
 
-for (const tab of sheetTabs) {
-  tab.addEventListener('click', () => {
-    const layer = tab.dataset.sheet;
-    // A tab also brings its sheet into view: choosing a hidden sheet shows it.
-    if (layer !== 'base' && !board().sheets[layer].shown) board().sheets[layer].shown = true;
-    setSheet(layer);
-  });
-}
+
 for (const btn of document.querySelectorAll('.sheet-eye')) {
   btn.addEventListener('click', () => toggleSheet(btn.dataset.sheet));
 }
