@@ -710,8 +710,17 @@ body.visio-studio .box.flow[data-shape="data"] .box-label {
 body.visio-studio .box.flow[data-shape="database"] .box-label {
   padding: 16px 12px 8px !important;
 }
-body.visio-studio #shapes path {
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.08));
+body.visio-studio #shapes path,
+body.visio-studio #links path,
+body.visio-studio .link-label-g rect {
+  filter: none !important;
+  vector-effect: non-scaling-stroke;
+}
+body.visio-studio .box,
+body.visio-studio .box-label,
+body.visio-studio .note {
+  text-rendering: geometricPrecision;
+  -webkit-font-smoothing: antialiased;
 }
 
 /* 4. Authentic Docked Left Visio "Shapes" Stencil Pane (Slim Desktop vs. Touch) */
