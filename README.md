@@ -38,6 +38,20 @@ Unzip it and open `index.html`, or run `node server.js` in the folder. This
 README travels inside the zip, so the links above are absolute and work from
 the extracted folder too.
 
+## Engine (alpha, Rust/WebAssembly)
+
+`wasm/` holds a headless engine: the board model, commands and hand-drawn
+geometry compiled to WebAssembly, for embedding in other apps. It is an alpha
+separate from the app — nothing in `index.html` uses it yet.
+
+- [wasm/README.md](wasm/README.md) — API, build and limits
+- [wasm/example.html](wasm/example.html) — canvas demo (needs HTTP, not `file://`)
+- [wasm/dist/wbcraft_engine.wasm](wasm/dist/wbcraft_engine.wasm) — built artifact, no imports
+- `node wasm/test/smoke.mjs` — 25 checks
+
+Build with `wasm/build.sh` (Rust + `wasm32-unknown-unknown`). Licensed MIT inside
+`wasm/`; the app's own license is unchanged.
+
 ## Run it
 
 Shared boards (server, CLI and agents on the same boards), plain HTTP on port
