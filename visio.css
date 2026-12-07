@@ -644,8 +644,11 @@ body[data-surface="black"] .vs-theme-btn {
   border: 2px solid;
 }
 
-/* 3. Office Desk Canvas + Crisp White Visio Page Sheet + Clean Segoe UI Vector Shapes */
+/* 3. Clean Seamless Infinite Canvas by default; Office Desk + Page Sheet only when View -> Page Sheet is ON */
 body.visio-studio[data-surface="white"] #stage {
+  background: #ffffff !important;
+}
+body.visio-studio.vs-has-page[data-surface="white"] #stage {
   background: var(--vs-desk) !important;
 }
 #vs-page-sheet {

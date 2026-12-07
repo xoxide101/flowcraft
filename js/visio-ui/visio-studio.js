@@ -197,7 +197,7 @@ export function initVisioStudio(api) {
     tab: 'home',
     ribbonCollapsed: false,
     showRulers: true,
-    showPageFrame: true,
+    showPageFrame: false,
     pageSize: 'letter',
     landscape: true,
     rightOpen: false,
@@ -1919,7 +1919,9 @@ export function initVisioStudio(api) {
 
   function syncPageFrame() {
     const spec = PAGE_SIZES[ui.pageSize];
-    if (!ui.showPageFrame || !spec || !spec.w) {
+    const show = Boolean(ui.showPageFrame && spec && spec.w);
+    document.body.classList.toggle('vs-has-page', show);
+    if (!show) {
       pageSheet.hidden = true;
       return;
     }
