@@ -4,6 +4,16 @@ A local-first idea board that looks like a real whiteboard: torn paper notes,
 hand-drawn group loops, masking-tape labels and loose pin-dot snapping. No build
 step, no dependencies, no server — open it and start writing.
 
+## Download
+
+The packaged build is [build/wbcraft-0.1.0.zip](build/wbcraft-0.1.0.zip) (60 KB,
+SHA-256 `c2edc77c0f4742759c14bb3d676654f8a3e2e3065c0b2059575d741c802b9bd4`).
+Unzip it and open `index.html`, or run `node server.js` in the folder. Release
+notes live on the [Releases](https://github.com/xoxide101/wbcraft/releases) page.
+
+The zip is rebuilt from this folder by the workspace's `scripts/package.sh`; the
+repository is the source of truth.
+
 ## Run it
 
 Shared boards (server, CLI and agents on the same boards), plain HTTP on port
