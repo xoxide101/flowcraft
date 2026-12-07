@@ -456,19 +456,45 @@ body[data-surface="black"] .box .box-label { background: rgba(255, 226, 130, 0.9
 /* A flowchart shape: the outline is in the shapes layer, so the label sits
    inside the shape instead of on tape above it. */
 .box.flow .box-label {
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%) rotate(-0.4deg);
-  padding: 6px 10px;
-  max-width: 78%;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  transform: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12%;
+  max-width: none;
+  max-height: none;
   background: none;
   box-shadow: none;
   clip-path: none;
   white-space: normal;
+  overflow: hidden;
+  word-break: break-word;
+  overflow-wrap: anywhere;
   text-align: center;
   line-height: 1.25;
   font-size: 14px;
   color: #2e2a22;
+}
+.box.flow .box-label.long { font-size: 12px; }
+/* The slanted and round outlines leave less room inside. */
+.box.flow[data-shape="decision"] .box-label { padding: 26% 20%; }
+.box.flow[data-shape="hexagon"] .box-label { padding: 10% 17%; }
+.box.flow[data-shape="data"] .box-label { padding: 12% 20%; }
+.box.flow[data-shape="document"] .box-label { padding: 12% 12% 20%; }
+.box.flow[data-shape="database"] .box-label { padding: 20% 12% 14%; }
+.box.flow[data-shape="circle"] .box-label { padding: 20%; }
+.box.flow[data-shape="cloud"] .box-label { padding: 18% 16%; }
+.box.flow .box-label[contenteditable="true"] {
+  overflow: auto;
+  align-items: center;
+  background: none;
+  box-shadow: none;
+  outline: none;
+  cursor: text;
 }
 body[data-surface="black"] .box.flow .box-label { background: none; }
 

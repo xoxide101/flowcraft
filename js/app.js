@@ -782,6 +782,9 @@ function drawBoxes(b) {
       el.className = 'box';
       el.dataset.id = it.id;
       el.innerHTML = '<span class="box-label" spellcheck="false"></span><span class="note-handle" title="Resize"></span>';
+      el.querySelector('.box-label').addEventListener('pointerdown', (ev) => {
+        if (ev.currentTarget.contentEditable === 'true') ev.stopPropagation();
+      });
       el.querySelector('.box-label').addEventListener('dblclick', (ev) => {
         ev.stopPropagation();
         const item = itemById(el.dataset.id);
@@ -795,7 +798,11 @@ function drawBoxes(b) {
     el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0)`;
     el.classList.toggle('selected', selection.has(it.id));
     el.classList.toggle('flow', Boolean(it.shape));
+    if (it.shape) el.dataset.shape = it.shape;
+    else delete el.dataset.shape;
     const label = el.querySelector('.box-label');
+    label.classList.toggle('long', Boolean(it.shape) && (it.label || '').length > 24);
+    if (it.shape) fitFlowLabel(label);
     if (document.activeElement !== label && label.textContent !== (it.label || '')) {
       label.textContent = it.label || '';
     }
@@ -974,6 +981,20 @@ function flowPath(shape, w, h) {
       return `M ${w * 0.24} ${h * 0.86} C ${w * 0.02} ${h * 0.8} ${w * 0.02} ${h * 0.48} ${w * 0.2} ${h * 0.44} C ${w * 0.18} ${h * 0.18} ${w * 0.44} ${h * 0.02} ${w * 0.58} ${h * 0.16} C ${w * 0.7} ${h * 0.02} ${w * 0.94} ${h * 0.12} ${w * 0.92} ${h * 0.34} C ${w * 1.06} ${h * 0.5} ${w * 0.98} ${h * 0.82} ${w * 0.78} ${h * 0.86} Z`;
     default:
       return '';
+  }
+}
+
+// The inside of a shape is smaller than its box, so shrink the label until the
+// words fit rather than clipping them.
+function fitFlowLabel(label) {
+  if (!label) return;
+  let size = 14;
+  label.style.fontSize = `${size}px`;
+  let guard = 0;
+  while (label.scrollHeight > label.clientHeight + 1 && size > 8 && guard < 24) {
+    size -= 0.5;
+    label.style.fontSize = `${size}px`;
+    guard += 1;
   }
 }
 
@@ -1371,6 +1392,8 @@ function beginLabelEdit(el, item) {
   placeCaretEnd(label);
   const done = () => {
     label.contentEditable = 'false';
+    // The board can go away while a label is being edited; don't render it back.
+    if (!board().items.some((x) => x.id === item.id)) return;
     const text = label.textContent.trim();
     item.label = text;
     if (text !== before) pushUndo(snap);

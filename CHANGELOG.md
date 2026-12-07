@@ -3,6 +3,20 @@
 The version lives here, in `CraftBoard.version` (`js/commands.js`), in the README
 and in the zip name. They should always say the same number.
 
+## 0.9.3
+
+- **Shape labels fit.** A flowchart label now uses the whole inside of its
+  shape (less room in a diamond or a hexagon), wraps instead of running over
+  the outline, and shrinks a little when the words are long, down to 8px. It
+  was 14px on one line before, so "Does the text fit inside the diamond
+  comfortably?" spilled across the edges.
+- **Editing a label behaves.** The text stays centred while you type, the caret
+  starts at the end, clicking inside the editable label places the caret rather
+  than dragging the shape, and the edit no longer shows a full-box dashed
+  outline that spilled outside a diamond.
+- Removing a board while one of its labels is being edited no longer leaves a
+  render error behind.
+
 ## 0.9.0
 
 - **Visio-style shapes**: Process, Decision, Start / end, Data, Document, Store,

@@ -402,7 +402,7 @@ export function installCommands(host) {
   };
 
   const board = {
-    version: '0.9.0',
+    version: '0.9.3',
     commands: Object.keys(commands).sort(),
     run(name, args = {}) {
       const fn = commands[name];
