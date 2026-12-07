@@ -388,16 +388,28 @@ body.dragging #stage { cursor: grabbing; }
   opacity: 0.42;
 }
 
+/* the corner grip: always faintly there, so resizing can be found */
 .note-handle {
   position: absolute;
-  right: 5px;
-  bottom: 5px;
-  width: 16px;
-  height: 16px;
+  right: 2px;
+  bottom: 2px;
+  width: 22px;
+  height: 22px;
   cursor: nwse-resize;
-  opacity: 0;
+  opacity: 0.32;
+  touch-action: none;
+  background: repeating-linear-gradient(135deg, rgba(28, 22, 10, 0.55) 0 1.6px, transparent 1.6px 5px);
+  /* a mask, not a clip: the whole square stays easy to grab */
+  -webkit-mask-image: linear-gradient(135deg, transparent 0 42%, #000 52%);
+  mask-image: linear-gradient(135deg, transparent 0 42%, #000 52%);
 }
-.note:hover .note-handle, .note.selected .note-handle { opacity: 0.55; }
+.note:hover .note-handle,
+.note.selected .note-handle,
+.box:hover .note-handle,
+.box.selected .note-handle { opacity: 0.85; }
+body[data-surface="black"] .box .note-handle {
+  background: repeating-linear-gradient(135deg, rgba(240, 236, 224, 0.6) 0 1.6px, transparent 1.6px 5px);
+}
 
 /* promote to its own layer only while it is actually being dragged */
 body.dragging .note,

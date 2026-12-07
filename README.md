@@ -75,6 +75,8 @@ Full endpoint table, item shapes, agent recipes and the merge rules:
   (or long-press) a tab to rename, duplicate or close it.
 - Copy a selection with Ctrl/Cmd+C, switch board, paste it there with
   Ctrl/Cmd+V. Images come from the Image button, a URL, a drop, or a paste.
+- Every note, box and picture keeps its own size: drag the hatched corner to
+  resize it, or right-click the selection for Make bigger / Make smaller.
 - Write straight on the surface with W (no note), select the writing with the
   marquee or the pen, and right-click it to turn it into a note.
 - Right-click (or long-press on touch) anywhere for the menu: write here, add a

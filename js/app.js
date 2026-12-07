@@ -571,7 +571,7 @@ function drawBoxes(b) {
       el = document.createElement('div');
       el.className = 'box';
       el.dataset.id = it.id;
-      el.innerHTML = '<span class="box-label" spellcheck="false"></span>';
+      el.innerHTML = '<span class="box-label" spellcheck="false"></span><span class="note-handle" title="Resize"></span>';
       el.querySelector('.box-label').addEventListener('dblclick', (ev) => {
         ev.stopPropagation();
         const item = itemById(el.dataset.id);
@@ -1234,13 +1234,35 @@ function resizeDrag(e) {
   const it = drag.item;
   it.w = Math.max(110, Math.round(drag.w + (p.x - drag.start.x)));
   it.h = Math.max(80, Math.round(drag.h + (p.y - drag.start.y)));
-  const el = noteEls.get(it.id);
+  const el = noteEls.get(it.id) || boxEls.get(it.id) || imageEls.get(it.id);
   if (el) {
     el.style.width = `${it.w}px`;
     el.style.height = `${it.h}px`;
     el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0) rotate(${tiltOf(it)}deg)`;
   }
+  if (it.type === 'box') drawShapes(board());
   refreshLinkPositions();
+}
+
+// Preset steps for people who would rather not drag a corner, and for touch.
+function resizeSelection(factor) {
+  const b = board();
+  const items = b.items.filter((i) => selection.has(i.id) && (i.type === 'note' || i.type === 'box' || i.type === 'image'));
+  if (!items.length) return setStatus('Select a note, a box or a picture to change its size.');
+  pushUndo();
+  for (const it of items) {
+    const minW = it.type === 'note' ? 110 : 48;
+    const minH = it.type === 'note' ? 80 : 48;
+    const cx = it.x + it.w / 2;
+    const cy = it.y + it.h / 2;
+    it.w = Math.max(minW, Math.round(it.w * factor));
+    it.h = Math.max(minH, Math.round(it.h * factor));
+    it.x = Math.round(cx - it.w / 2);
+    it.y = Math.round(cy - it.h / 2);
+  }
+  save();
+  render();
+  setStatus(factor > 1 ? 'Made bigger — drag the corner for anything in between.' : 'Made smaller — drag the corner for anything in between.');
 }
 
 function startBox(e) {
@@ -2242,6 +2264,10 @@ function menuGroupsAt(p, itemEl) {
   if (notes.length >= 2) actions.push({ label: `Combine ${notes.length} notes into a box`, hint: 'G', action: combine });
   if (boxedNotes().length) actions.push({ label: 'Uncombine into free notes', hint: '⇧G', action: uncombine });
   if (notes.length >= 2) actions.push({ label: 'Tidy selection', hint: 'T', action: tidy });
+  if (sel.some((it) => ['note', 'box', 'image'].includes(it.type))) {
+    actions.push({ label: 'Make bigger', action: () => resizeSelection(1.12) });
+    actions.push({ label: 'Make smaller', action: () => resizeSelection(1 / 1.12) });
+  }
   if (sel.length) actions.push({ label: 'Copy', hint: '⌘C', action: copySelection });
   if (clipboard.length) actions.push({ label: 'Paste here', hint: '⌘V', action: pasteClipboard });
   if (sel.length) actions.push({ label: sel.length > 1 ? `Duplicate ${sel.length} items` : 'Duplicate', hint: '⌘D', action: duplicate });
