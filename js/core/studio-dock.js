@@ -465,6 +465,74 @@ export function initStudioDock(ctx) {
     });
   }
 
+  // Draggable floating dock on desktop/tablet (drag by header; double-click header to snap back; auto-clamp on resize)
+  const head = dock.querySelector('.fc-dock-head');
+  if (head) {
+    let dragDock = null;
+    const clampDock = () => {
+      if (window.innerWidth <= 640 || !dock.dataset.floating) return;
+      const parent = dock.parentElement;
+      if (!parent) return;
+      const pr = parent.getBoundingClientRect();
+      const dr = dock.getBoundingClientRect();
+      const maxL = Math.max(6, pr.width - dr.width - 6);
+      const maxT = Math.max(6, pr.height - dr.height - 6);
+      const curL = parseFloat(dock.style.left) || 10;
+      const curT = parseFloat(dock.style.top) || 10;
+      dock.style.left = `${Math.max(6, Math.min(maxL, curL))}px`;
+      dock.style.top = `${Math.max(6, Math.min(maxT, curT))}px`;
+    };
+    head.addEventListener('pointerdown', (ev) => {
+      if (ev.target.closest('button, input') || window.innerWidth <= 640) return;
+      ev.preventDefault();
+      const pr = dock.parentElement.getBoundingClientRect();
+      const dr = dock.getBoundingClientRect();
+      dragDock = {
+        dx: ev.clientX - dr.left,
+        dy: ev.clientY - dr.top,
+        pr,
+        w: dr.width,
+        h: dr.height,
+      };
+      dock.dataset.floating = '1';
+      dock.style.bottom = 'auto';
+      dock.style.right = 'auto';
+      dock.style.height = `${Math.min(dr.height, pr.height - 20)}px`;
+      head.setPointerCapture?.(ev.pointerId);
+    });
+    head.addEventListener('pointermove', (ev) => {
+      if (!dragDock) return;
+      const l = Math.max(6, Math.min(dragDock.pr.width - dragDock.w - 6, ev.clientX - dragDock.pr.left - dragDock.dx));
+      const t = Math.max(6, Math.min(dragDock.pr.height - dragDock.h - 6, ev.clientY - dragDock.pr.top - dragDock.dy));
+      dock.style.left = `${Math.round(l)}px`;
+      dock.style.top = `${Math.round(t)}px`;
+    });
+    const endDockDrag = () => { dragDock = null; };
+    head.addEventListener('pointerup', endDockDrag);
+    head.addEventListener('pointercancel', endDockDrag);
+    head.addEventListener('dblclick', (ev) => {
+      if (ev.target.closest('button, input')) return;
+      delete dock.dataset.floating;
+      dock.style.left = '';
+      dock.style.top = '';
+      dock.style.bottom = '';
+      dock.style.right = '';
+      dock.style.height = '';
+    });
+    window.addEventListener('resize', () => {
+      if (window.innerWidth <= 640) {
+        delete dock.dataset.floating;
+        dock.style.left = '';
+        dock.style.top = '';
+        dock.style.bottom = '';
+        dock.style.right = '';
+        dock.style.height = '';
+      } else {
+        clampDock();
+      }
+    });
+  }
+
   renderTabs();
   renderBody();
 

@@ -1818,24 +1818,26 @@ body[data-surface="black"] .fc-stencil-dock {
   stroke: currentColor;
   fill: rgba(0, 120, 212, 0.12);
 }
-@media (max-width: 780px) {
-  .fc-stencil-dock:not(.collapsed) {
-    width: 176px;
-  }
-}
+/* Removed duplicate max-width: 780px specificity clash — unified responsive dock rules below */
 
 /* FlowCraft QoL: Unified Touch-Friendly Studio Dock, Tactile Materials & Tablet/Flip-Phone Layout */
 .fc-legacy-tools { display: none !important; }
 .topbar .tool { min-height: 36px; padding: 6px 10px; border-radius: 8px; }
 
 .fc-stencil-dock {
-  width: 248px;
+  width: clamp(232px, 21vw, 272px);
+  max-height: calc(100% - 20px);
   padding: 8px;
   gap: 8px;
+  box-sizing: border-box;
 }
 .fc-dock-head {
   justify-content: space-between;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
 }
+.fc-dock-head:active { cursor: grabbing; }
 .fc-dock-title {
   font-size: 13px;
   font-weight: 700;
@@ -2063,21 +2065,57 @@ body[data-surface="black"] .fc-stencil-dock {
   color: #201f1e;
 }
 
-/* Tablet & Flip-Phone Responsive Bottom Sheet Dock */
-@media (max-width: 720px) {
-  .fc-stencil-dock {
-    top: auto;
-    left: 6px;
-    right: 6px;
-    bottom: 6px;
-    width: auto;
-    max-height: 44vh;
+/* Responsive Floating Dock: Tablet, Flip-Phone Portrait & Short Landscape */
+@media (max-width: 860px) and (min-width: 641px) {
+  .fc-stencil-dock:not(.collapsed) {
+    width: 216px;
+    top: 8px;
+    left: 8px;
+    bottom: 8px;
+    max-height: calc(100% - 16px);
+  }
+}
+
+@media (max-width: 640px) {
+  .fc-stencil-dock:not(.collapsed) {
+    top: auto !important;
+    left: 8px !important;
+    right: 8px !important;
+    bottom: 8px !important;
+    width: auto !important;
+    max-height: 46dvh;
   }
   .fc-stencil-dock.collapsed {
+    top: auto !important;
+    left: 8px !important;
+    right: auto !important;
+    bottom: 8px !important;
+    width: auto !important;
     max-height: none;
-    right: auto;
   }
+  .fc-dock-head { cursor: default; }
   .fc-dock-grid {
     grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (max-height: 520px) and (min-width: 520px) {
+  .fc-stencil-dock:not(.collapsed) {
+    top: 6px;
+    left: 6px;
+    bottom: 6px;
+    right: auto;
+    width: 224px;
+    max-height: calc(100% - 12px);
+    padding: 6px;
+    gap: 5px;
+  }
+  .fc-main-tab {
+    min-height: 36px;
+    font-size: 9.5px;
+  }
+  .fc-dock-tile {
+    min-height: 44px;
+    padding: 4px 3px;
   }
 }
