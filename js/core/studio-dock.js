@@ -561,71 +561,86 @@ export function initStudioDock(ctx) {
     });
   }
 
-  // Draggable floating panel on desktop/tablet (double-click header to re-center on left edge)
+  // Draggable floating panel via center ✥ button or header (click ✥ without dragging to re-snap to Center-Left)
   const head = dock.querySelector('.fc-dock-head');
+  const dragBtn = dock.querySelector('#fc-dock-drag');
   if (head) {
     let dragDock = null;
     const resetDockPos = () => {
       delete dock.dataset.floating;
-      dock.style.left = '';
-      dock.style.top = '';
-      dock.style.bottom = '';
-      dock.style.right = '';
-      dock.style.transform = '';
-      dock.style.height = '';
+      dock.style.removeProperty('--fc-dock-left');
+      dock.style.removeProperty('--fc-dock-top');
+      if (dragBtn) dragBtn.title = 'Drag to move panel · Click to re-snap to Center-Left';
     };
     const clampDock = () => {
-      if (window.innerWidth <= 640 || !dock.dataset.floating) return;
+      if (window.innerWidth <= 640) {
+        resetDockPos();
+        return;
+      }
+      if (!dock.dataset.floating) return;
       const parent = dock.parentElement;
       if (!parent) return;
       const pr = parent.getBoundingClientRect();
       const dr = dock.getBoundingClientRect();
-      const maxL = Math.max(6, pr.width - dr.width - 6);
-      const maxT = Math.max(6, pr.height - dr.height - 6);
-      const curL = parseFloat(dock.style.left) || 10;
-      const curT = parseFloat(dock.style.top) || 10;
-      dock.style.left = `${Math.max(6, Math.min(maxL, curL))}px`;
-      dock.style.top = `${Math.max(6, Math.min(maxT, curT))}px`;
+      const maxL = Math.max(8, pr.width - dr.width - 8);
+      const maxT = Math.max(8, pr.height - dr.height - 8);
+      const curL = parseFloat(dock.style.getPropertyValue('--fc-dock-left')) || 10;
+      const curT = parseFloat(dock.style.getPropertyValue('--fc-dock-top')) || 10;
+      dock.style.setProperty('--fc-dock-left', `${Math.round(Math.max(8, Math.min(maxL, curL)))}px`);
+      dock.style.setProperty('--fc-dock-top', `${Math.round(Math.max(8, Math.min(maxT, curT)))}px`);
     };
-    head.addEventListener('pointerdown', (ev) => {
-      if (ev.target.closest('button, input') || window.innerWidth <= 640) return;
+
+    const startDrag = (ev) => {
+      if (ev.target.closest('#fc-dock-toggle, input') || window.innerWidth <= 640) return;
       ev.preventDefault();
       const pr = dock.parentElement.getBoundingClientRect();
       const dr = dock.getBoundingClientRect();
       dragDock = {
+        startX: ev.clientX,
+        startY: ev.clientY,
         dx: ev.clientX - dr.left,
         dy: ev.clientY - dr.top,
         pr,
         w: dr.width,
         h: dr.height,
+        moved: false,
+        fromBtn: Boolean(ev.target.closest('#fc-dock-drag')),
       };
-      dock.dataset.floating = '1';
-      dock.style.transform = 'none';
-      dock.style.bottom = 'auto';
-      dock.style.right = 'auto';
-      dock.style.left = `${Math.round(dr.left - pr.left)}px`;
-      dock.style.top = `${Math.round(dr.top - pr.top)}px`;
-      dock.style.height = `${Math.min(dr.height, pr.height - 20)}px`;
       head.setPointerCapture?.(ev.pointerId);
-    });
+    };
+
+    head.addEventListener('pointerdown', startDrag);
     head.addEventListener('pointermove', (ev) => {
       if (!dragDock) return;
-      const l = Math.max(6, Math.min(dragDock.pr.width - dragDock.w - 6, ev.clientX - dragDock.pr.left - dragDock.dx));
-      const t = Math.max(6, Math.min(dragDock.pr.height - dragDock.h - 6, ev.clientY - dragDock.pr.top - dragDock.dy));
-      dock.style.left = `${Math.round(l)}px`;
-      dock.style.top = `${Math.round(t)}px`;
+      if (!dragDock.moved && Math.hypot(ev.clientX - dragDock.startX, ev.clientY - dragDock.startY) > 4) {
+        dragDock.moved = true;
+        dock.dataset.floating = '1';
+      }
+      if (!dragDock.moved) return;
+      const l = Math.max(8, Math.min(dragDock.pr.width - dragDock.w - 8, ev.clientX - dragDock.pr.left - dragDock.dx));
+      const t = Math.max(8, Math.min(dragDock.pr.height - dragDock.h - 8, ev.clientY - dragDock.pr.top - dragDock.dy));
+      dock.style.setProperty('--fc-dock-left', `${Math.round(l)}px`);
+      dock.style.setProperty('--fc-dock-top', `${Math.round(t)}px`);
     });
-    const endDockDrag = () => { dragDock = null; };
+    const endDockDrag = () => {
+      if (!dragDock) return;
+      const wasClickOnDragBtn = dragDock.fromBtn && !dragDock.moved;
+      dragDock = null;
+      if (wasClickOnDragBtn) {
+        resetDockPos();
+        toastStatus('Studio panel snapped back to Center-Left.');
+      }
+    };
     head.addEventListener('pointerup', endDockDrag);
     head.addEventListener('pointercancel', endDockDrag);
     head.addEventListener('dblclick', (ev) => {
-      if (ev.target.closest('button, input')) return;
+      if (ev.target.closest('#fc-dock-toggle, input')) return;
       resetDockPos();
     });
-    window.addEventListener('resize', () => {
-      if (window.innerWidth <= 640) resetDockPos();
-      else clampDock();
-    });
+    window.addEventListener('resize', clampDock);
+    if (typeof ResizeObserver !== 'undefined' && dock.parentElement) {
+      new ResizeObserver(clampDock).observe(dock.parentElement);
+    }
   }
 
   renderTabs();
