@@ -33,29 +33,31 @@ const HAND_FONT = '"Segoe Print", "Bradley Hand", "Comic Sans MS", "Chalkboard S
 const UI_FONT = '600 12px "Inter", "Segoe UI", system-ui, sans-serif';
 
 const PALETTE = [
-  { id: 'yellow', name: 'Yellow', bg: '#ffe97a', ink: '#3b2f05' },
-  { id: 'pink', name: 'Pink', bg: '#ffb7ca', ink: '#4a1225' },
-  { id: 'blue', name: 'Blue', bg: '#b7dcff', ink: '#0d2a44' },
-  { id: 'green', name: 'Green', bg: '#c3efb4', ink: '#1b3a10' },
-  { id: 'orange', name: 'Orange', bg: '#ffcb9a', ink: '#482200' },
-  { id: 'white', name: 'White', bg: '#fffdf6', ink: '#23262d' },
-  { id: 'mint', name: 'Mint', bg: '#cdeee2', ink: '#123a30' },
-  { id: 'lavender', name: 'Lavender', bg: '#dcd3f7', ink: '#2d2250' },
-  { id: 'peach', name: 'Peach', bg: '#ffd9bf', ink: '#4a2410' },
-  { id: 'sky', name: 'Sky', bg: '#cfe8f7', ink: '#123344' },
-  { id: 'rose', name: 'Rose', bg: '#f7c9d3', ink: '#4a1626' },
-  { id: 'lemon', name: 'Lemon', bg: '#f6f0b8', ink: '#3d3706' },
-  { id: 'sage', name: 'Sage', bg: '#dfe8c8', ink: '#2c3510' },
-  { id: 'grey', name: 'Grey', bg: '#e4e3de', ink: '#2b2d31' },
+  { id: 'yellow', name: 'Yellow', bg: '#fff176', ink: '#2b2400' },
+  { id: 'pink', name: 'Pink', bg: '#ff9eb5', ink: '#3d0c1c' },
+  { id: 'blue', name: 'Blue', bg: '#90d5ff', ink: '#062640' },
+  { id: 'green', name: 'Green', bg: '#9ee6b8', ink: '#0c3318' },
+  { id: 'orange', name: 'Orange', bg: '#ffb87a', ink: '#3d1c00' },
+  { id: 'white', name: 'White', bg: '#ffffff', ink: '#201f1e' },
+  { id: 'mint', name: 'Aqua', bg: '#8be8e5', ink: '#083333' },
+  { id: 'lavender', name: 'Lilac', bg: '#cbb7ff', ink: '#23164d' },
+  { id: 'peach', name: 'Peach', bg: '#ffc8a2', ink: '#3d1b06' },
+  { id: 'sky', name: 'Sky', bg: '#a8c7fa', ink: '#0c234a' },
+  { id: 'rose', name: 'Rose', bg: '#ffadc6', ink: '#421022' },
+  { id: 'lemon', name: 'Lemon', bg: '#fff59d', ink: '#332d00' },
+  { id: 'sage', name: 'Lime', bg: '#c5e898', ink: '#1e3308' },
+  { id: 'grey', name: 'Silver', bg: '#e8edf2', ink: '#201f1e' },
 ];
 
 const INKS = [
-  { id: 'ink', name: 'Ink', color: '#23262d' },
-  { id: 'blue', name: 'Blue ink', color: '#1f5fbf' },
-  { id: 'red', name: 'Red ink', color: '#b23a2f' },
-  { id: 'green', name: 'Green ink', color: '#2f7a3e' },
-  { id: 'orange', name: 'Orange ink', color: '#c2680f' },
-  { id: 'chalk', name: 'Chalk', color: '#f4efe3' },
+  { id: 'ink', name: 'Charcoal', color: '#1b1a19' },
+  { id: 'blue', name: 'Fabric Blue', color: '#0078d4' },
+  { id: 'red', name: 'Crimson', color: '#e81123' },
+  { id: 'green', name: 'Emerald', color: '#107c10' },
+  { id: 'orange', name: 'Tangerine', color: '#f7630c' },
+  { id: 'violet', name: 'Violet', color: '#8764b8' },
+  { id: 'teal', name: 'Teal', color: '#00b7c3' },
+  { id: 'chalk', name: 'White', color: '#ffffff' },
 ];
 
 const PENS = {
