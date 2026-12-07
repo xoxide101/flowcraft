@@ -16,7 +16,7 @@ const FIELDS = {
   box: ['x', 'y', 'w', 'h', 'label', 'shape', 'color'],
   stroke: ['points', 'color', 'width', 'opacity', 'kind'],
   image: ['x', 'y', 'w', 'h', 'src'],
-  arrow: ['from', 'to', 'x1', 'y1', 'x2', 'y2'],
+  arrow: ['from', 'to', 'x1', 'y1', 'x2', 'y2', 'line', 'ends', 'dash', 'width'],
   trace: ['x', 'y', 'w', 'h', 'of'],
 };
 
@@ -119,7 +119,16 @@ export function installCommands(host) {
       if (!it.from && !it.to && !(isNum(it.x1) && isNum(it.y1) && isNum(it.x2) && isNum(it.y2))) {
         throw new Error('arrow needs from/to item ids, or x1,y1,x2,y2');
       }
+      styleArrow(it);
     }
+    return it;
+  }
+
+  function styleArrow(it) {
+    it.line = it.line === 'straight' ? 'straight' : 'curve';
+    it.ends = ['none', 'one', 'both', 'dot'].includes(it.ends) ? it.ends : 'one';
+    it.dash = ['solid', 'dashed', 'dotted'].includes(it.dash) ? it.dash : 'solid';
+    it.width = isNum(it.width) ? Math.max(1, Math.min(12, Number(it.width))) : 2.4;
     return it;
   }
 
@@ -168,6 +177,7 @@ export function installCommands(host) {
       host.pushUndo();
       if (args.layer !== undefined) host.setLayer(it, args.layer);
       Object.assign(it, pick(args, FIELDS[it.type]));
+      if (it.type === 'arrow') styleArrow(it);
       changed('update');
       return { item: { ...it } };
     },
@@ -412,7 +422,7 @@ export function installCommands(host) {
   };
 
   const board = {
-    version: '0.10.1',
+    version: '0.11.0',
     commands: Object.keys(commands).sort(),
     run(name, args = {}) {
       const fn = commands[name];

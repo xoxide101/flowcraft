@@ -56,8 +56,25 @@ A trace is a live view of one item elsewhere, not a copy:
 - `of.board` is required to resolve across boards; `of.item` is the item id.
 - A trace is still an item: it selects, stacks, duplicates, deletes and takes
   arrows. It has no `text` of its own.
-- Limits: only note text and box labels are shown today, and only on the board
-  that is open. Sketches, pictures and arrow traces are follow-ups.
+- A stroke trace shows the sketch itself, scaled into the card, redrawn on every
+  render; its colour and pen width come from the source.
+- Limits: note text, box labels and sketches are shown today, and only on the
+  board that is open. Picture and arrow traces are follow-ups.
+
+## Connections
+
+An arrow carries its look on the item, so old boards keep the default:
+
+```json
+{ "type": "arrow", "from": "n1", "to": "n2",
+  "line": "curve", "ends": "one", "dash": "solid", "width": 2.4, "color": "#8a5a2b" }
+```
+
+- `line`: `curve` (the hand-drawn bow) or `straight`.
+- `ends`: `one` (head at the target), `both`, `none`, or `dot` (a filled dot at the target).
+- `dash`: `solid`, `dashed`, `dotted`.
+- `width`: 1–12; `color` is any CSS colour.
+- Select a link and use **Line ▾** in the toolbar, or `update` with these fields.
 
 ## Packets: sharing items between boards and apps
 

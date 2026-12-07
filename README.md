@@ -6,8 +6,8 @@ step, no dependencies, no server — open it and start writing.
 
 ## Download
 
-The current build is [build/wbcraft-0.10.1.zip](build/wbcraft-0.9.0.zip) (81 KB,
-SHA-256 `92b3b2e62e38cafd7a6cbad9c394aaf52dcee79134c54cb33eb3b69bc31111b0`).
+The current build is [build/wbcraft-0.11.0.zip](build/wbcraft-0.9.0.zip) (81 KB,
+SHA-256 `d5cb169cd04e946646d7a19eefa6774b2cf215eebe0609586caf05b311f96946`).
 Earlier builds sit beside it ([0.8.1](build/wbcraft-0.8.1.zip),
 [0.8.0](build/wbcraft-0.8.0.zip),
 [0.7.0](build/wbcraft-0.7.0.zip),

@@ -12,7 +12,7 @@ import {
 } from './vendor/sketch.js';
 import { startSync } from './sync.js?v=3';
 import { sampleBoard } from './samples.js?v=4';
-import { installCommands } from './commands.js?v=13';
+import { installCommands } from './commands.js?v=14';
 
 const NOTE_W = 190;
 const NOTE_H = 150;
@@ -451,6 +451,56 @@ function edgePoint(it, toward) {
   return { x: c.x + dx * s, y: c.y + dy * s };
 }
 
+// A link's look lives on the item: old arrows without these fields keep the
+// hand-drawn curve with one arrowhead.
+function arrowStyle(it) {
+  return {
+    line: it.line === 'straight' ? 'straight' : 'curve',
+    ends: ['none', 'one', 'both', 'dot'].includes(it.ends) ? it.ends : 'one',
+    dash: ['solid', 'dashed', 'dotted'].includes(it.dash) ? it.dash : 'solid',
+    width: Math.max(1, Math.min(12, Number(it.width) || 2.4)),
+    color: it.color || '#8a5a2b',
+  };
+}
+
+function arrowDashArray(dash) {
+  return dash === 'dashed' ? '11 7' : dash === 'dotted' ? '2 6' : '';
+}
+
+function arrowShape(it, ends) {
+  const style = arrowStyle(it);
+  const length = Math.hypot(ends.p2.x - ends.p1.x, ends.p2.y - ends.p1.y) || 1;
+  const head = Math.min(15, 8 + length * 0.06);
+  let curve;
+  let control;
+  if (style.line === 'straight') {
+    control = { x: (ends.p1.x + ends.p2.x) / 2, y: (ends.p1.y + ends.p2.y) / 2 };
+    curve = `M${round1(ends.p1.x)} ${round1(ends.p1.y)} L${round1(ends.p2.x)} ${round1(ends.p2.y)}`;
+  } else {
+    const sketch = arrowSketch(ends.p1, ends.p2, it.id);
+    curve = sketch.curve;
+    control = sketch.control;
+  }
+  const headAt = (from, to) => {
+    const angle = Math.atan2(to.y - from.y, to.x - from.x);
+    const h1 = [to.x - head * Math.cos(angle - 0.5), to.y - head * Math.sin(angle - 0.5)];
+    const h2 = [to.x - head * Math.cos(angle + 0.5), to.y - head * Math.sin(angle + 0.5)];
+    return `M${round1(h1[0])} ${round1(h1[1])} L${round1(to.x)} ${round1(to.y)} L${round1(h2[0])} ${round1(h2[1])}`;
+  };
+  let heads = '';
+  if (style.ends === 'one' || style.ends === 'both') heads = headAt(control, ends.p2);
+  if (style.ends === 'both') heads += ` ${headAt(control, ends.p1)}`;
+  return {
+    ...style,
+    curve,
+    heads,
+    dot: style.ends === 'dot'
+      ? { x: ends.p2.x, y: ends.p2.y, r: Math.max(2.5, head * 0.32) }
+      : null,
+    dashArray: arrowDashArray(style.dash),
+  };
+}
+
 function arrowEnds(a) {
   const from = a.from ? itemById(a.from) : null;
   const to = a.to ? itemById(a.to) : null;
@@ -832,7 +882,7 @@ function drawNotes(b) {
       el = document.createElement('div');
       el.className = 'note';
       el.dataset.id = it.id;
-      el.innerHTML = '<div class="paper"><div class="note-text" spellcheck="false"></div></div><span class="note-handle" title="Resize"></span>';
+      el.innerHTML = '<div class="paper"><div class="note-text" spellcheck="false"></div><svg class="trace-ink" aria-hidden="true"><path fill="none"></path></svg></div><span class="note-handle" title="Resize"></span>';
       if (!isTrace) {
         el.querySelector('.note-text').addEventListener('dblclick', (ev) => {
           ev.stopPropagation();
@@ -844,7 +894,10 @@ function drawNotes(b) {
       noteEls.set(it.id, el);
     }
     const src = isTrace ? traceSource(it) : null;
-    const pal = palette(isTrace ? (src && src.color) || 'yellow' : it.color);
+    const traceColor = isTrace
+      ? (src && src.type === 'stroke' ? 'white' : (src && src.color) || 'yellow')
+      : it.color;
+    const pal = palette(traceColor);
     const paper = el.querySelector('.paper');
     el.classList.toggle('trace', isTrace);
     el.classList.toggle('missing', isTrace && !src);
@@ -859,14 +912,42 @@ function drawNotes(b) {
     }
     el.classList.toggle('selected', selection.has(it.id));
     const textEl = el.querySelector('.note-text');
+    const inkSvg = el.querySelector('.trace-ink');
+    const strokeSrc = Boolean(isTrace && src && src.type === 'stroke' && Array.isArray(src.points) && src.points.length > 1);
     if (isTrace) textEl.style.fontSize = '';
     const shown = isTrace
       ? (src ? src.text ?? src.label ?? '' : 'source gone')
       : it.text || '';
-    if (document.activeElement !== textEl && textEl.textContent !== shown) {
+    if (!strokeSrc && document.activeElement !== textEl && textEl.textContent !== shown) {
       textEl.textContent = shown;
     }
-    if (isTrace) {
+    if (strokeSrc) {
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      for (const [x, y] of src.points) {
+        minX = Math.min(minX, x);
+        minY = Math.min(minY, y);
+        maxX = Math.max(maxX, x);
+        maxY = Math.max(maxY, y);
+      }
+      inkSvg.setAttribute('viewBox', `${minX} ${minY} ${Math.max(1, maxX - minX)} ${Math.max(1, maxY - minY)}`);
+      inkSvg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+      const inkPath = inkSvg.querySelector('path');
+      inkPath.setAttribute('d', src.points.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' '));
+      inkPath.setAttribute('stroke', src.color || '#23262d');
+      inkPath.setAttribute('stroke-width', String(src.width || 2.5));
+      inkPath.setAttribute('vector-effect', 'non-scaling-stroke');
+      inkPath.setAttribute('stroke-linecap', 'round');
+      inkPath.setAttribute('stroke-linejoin', 'round');
+      inkSvg.style.display = 'block';
+      textEl.style.display = 'none';
+    } else {
+      inkSvg.style.display = 'none';
+      textEl.style.display = '';
+    }
+    if (isTrace && !strokeSrc) {
       let size = 17;
       textEl.style.fontSize = `${size}px`;
       let guard = 0;
@@ -1095,20 +1176,34 @@ function drawLinks(b) {
       head.setAttribute('stroke-linecap', 'round');
       head.setAttribute('stroke-linejoin', 'round');
       host.appendChild(head);
-      parts = { curve, head };
+      const dot = document.createElementNS(SVG_NS, 'circle');
+      host.appendChild(dot);
+      parts = { curve, head, dot };
       linkEls.set(it.id, parts);
     }
-    const color = it.color || '#8a5a2b';
-    const sketch = arrowSketch(ends.p1, ends.p2, it.id);
-    parts.curve.setAttribute('stroke', color);
-    parts.head.setAttribute('stroke', color);
-    parts.curve.setAttribute('d', sketch.curve);
-    parts.head.setAttribute('d', sketch.head);
+    const look = arrowShape(it, ends);
+    parts.curve.setAttribute('stroke', look.color);
+    parts.curve.setAttribute('stroke-width', look.width);
+    parts.curve.setAttribute('stroke-dasharray', look.dashArray);
+    parts.curve.setAttribute('d', look.curve);
+    parts.head.setAttribute('stroke', look.color);
+    parts.head.setAttribute('stroke-width', look.width);
+    parts.head.setAttribute('d', look.heads || '');
+    if (look.dot) {
+      parts.dot.setAttribute('cx', look.dot.x);
+      parts.dot.setAttribute('cy', look.dot.y);
+      parts.dot.setAttribute('r', look.dot.r);
+      parts.dot.setAttribute('fill', look.color);
+      parts.dot.style.display = '';
+    } else {
+      parts.dot.style.display = 'none';
+    }
   }
   for (const [id, parts] of linkEls) {
     if (!live.has(id)) {
       parts.curve.remove();
       parts.head.remove();
+      parts.dot.remove();
       linkEls.delete(id);
     }
   }
@@ -1121,9 +1216,18 @@ function refreshLinkPositions() {
     if (!parts) continue;
     const ends = arrowEnds(it);
     if (!ends) continue;
-    const sketch = arrowSketch(ends.p1, ends.p2, it.id);
-    parts.curve.setAttribute('d', sketch.curve);
-    parts.head.setAttribute('d', sketch.head);
+    const look = arrowShape(it, ends);
+    parts.curve.setAttribute('d', look.curve);
+    parts.curve.setAttribute('stroke-dasharray', look.dashArray);
+    parts.curve.setAttribute('stroke-width', look.width);
+    parts.head.setAttribute('d', look.heads || '');
+    if (look.dot) {
+      parts.dot.setAttribute('cx', look.dot.x);
+      parts.dot.setAttribute('cy', look.dot.y);
+      parts.dot.setAttribute('r', look.dot.r);
+      parts.dot.setAttribute('fill', look.color);
+      parts.dot.style.display = '';
+    }
   }
 }
 
@@ -1287,20 +1391,38 @@ function tidy() {
   setStatus(`Sorted and lined up ${notes.length} notes.`);
 }
 
+function traceBox(src) {
+  if (src.type === 'stroke' && Array.isArray(src.points) && src.points.length) {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const [x, y] of src.points) {
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+    }
+    return { x: minX, y: minY, w: Math.max(80, maxX - minX), h: Math.max(70, maxY - minY) };
+  }
+  return { x: src.x || 0, y: src.y || 0, w: Math.max(80, src.w || 190), h: Math.max(70, src.h || 150) };
+}
+
 function traceSelection() {
   const sources = [...selection].map(itemById).filter(Boolean);
   if (!sources.length) return setStatus('Select something to trace.');
   pushUndo();
   const made = [];
   for (const src of sources) {
-    const w = Math.max(80, src.w || 190);
-    const h = Math.max(70, src.h || 150);
+    const box = traceBox(src);
+    const w = Math.max(80, box.w);
+    const h = Math.max(70, box.h);
     const trace = addItem({
       id: uid(),
       type: 'trace',
       of: { board: board().id, item: src.id },
-      x: Math.round(src.x || 0),
-      y: Math.round((src.y || 0) + (src.h || h) + 20),
+      x: Math.round(box.x),
+      y: Math.round(box.y + box.h + 20),
       w,
       h,
     });
@@ -3065,11 +3187,35 @@ function paintItems(ctx, b, items, images) {
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.beginPath();
+    paper.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.closePath();
     ctx.clip();
-    ctx.fillStyle = pal.ink;
-    ctx.font = `17px ${HAND_FONT}`;
-    ctx.textBaseline = 'top';
-    wrapText(ctx, words, it.x + 14, it.y + 15, it.w - 28, 23, Math.max(1, Math.floor((it.h - 26) / 23)));
+    if (src && src.type === 'stroke' && Array.isArray(src.points) && src.points.length > 1) {
+      const xs = src.points.map((q) => q[0]);
+      const ys = src.points.map((q) => q[1]);
+      const bx = Math.min(...xs);
+      const by = Math.min(...ys);
+      const bw = Math.max(1, Math.max(...xs) - bx);
+      const bh = Math.max(1, Math.max(...ys) - by);
+      const scale = Math.min((it.w - 28) / bw, (it.h - 28) / bh);
+      ctx.save();
+      ctx.translate(it.x + (it.w - bw * scale) / 2, it.y + (it.h - bh * scale) / 2);
+      ctx.scale(scale, scale);
+      ctx.translate(-bx, -by);
+      ctx.beginPath();
+      src.points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      ctx.strokeStyle = src.color || '#23262d';
+      ctx.lineWidth = Math.max(1, (src.width || 2.5) / scale);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      ctx.fillStyle = pal.ink;
+      ctx.font = `17px ${HAND_FONT}`;
+      ctx.textBaseline = 'top';
+      wrapText(ctx, words, it.x + 14, it.y + 15, it.w - 28, 23, Math.max(1, Math.floor((it.h - 26) / 23)));
+    }
     ctx.fillStyle = 'rgba(255,253,243,0.92)';
     ctx.fillRect(it.x + 6, it.y - 9, 44, 16);
     ctx.fillStyle = '#6b6355';
@@ -3151,23 +3297,45 @@ function paintItems(ctx, b, items, images) {
     if (it.type !== 'arrow') continue;
     const ends = arrowEnds(it);
     if (!ends) continue;
-    const color = it.color || '#8a5a2b';
-    const sketch = arrowSketch(ends.p1, ends.p2, it.id);
-    const angle = Math.atan2(ends.p2.y - sketch.control.y, ends.p2.x - sketch.control.x);
-    const head = Math.min(15, 8 + Math.hypot(ends.p2.x - ends.p1.x, ends.p2.y - ends.p1.y) * 0.06);
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 2.4;
+    const look = arrowShape(it, ends);
+    ctx.strokeStyle = look.color;
+    ctx.lineWidth = look.width;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+    ctx.setLineDash(look.dash === 'dashed' ? [11, 7] : look.dash === 'dotted' ? [2, 6] : []);
     ctx.beginPath();
     ctx.moveTo(ends.p1.x, ends.p1.y);
-    ctx.quadraticCurveTo(sketch.control.x, sketch.control.y, ends.p2.x, ends.p2.y);
+    if (look.line === 'straight') ctx.lineTo(ends.p2.x, ends.p2.y);
+    else {
+      const mid = { x: (ends.p1.x + ends.p2.x) / 2, y: (ends.p1.y + ends.p2.y) / 2 };
+      const bend = arrowSketch(ends.p1, ends.p2, it.id).control;
+      ctx.quadraticCurveTo(bend.x, bend.y, ends.p2.x, ends.p2.y);
+    }
     ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(ends.p2.x - head * Math.cos(angle - 0.5), ends.p2.y - head * Math.sin(angle - 0.5));
-    ctx.lineTo(ends.p2.x, ends.p2.y);
-    ctx.lineTo(ends.p2.x - head * Math.cos(angle + 0.5), ends.p2.y - head * Math.sin(angle + 0.5));
-    ctx.stroke();
+    ctx.setLineDash([]);
+    if (look.ends === 'one' || look.ends === 'both') {
+      const angle = Math.atan2(ends.p2.y - (look.line === 'straight' ? (ends.p1.y + ends.p2.y) / 2 : arrowSketch(ends.p1, ends.p2, it.id).control.y), ends.p2.x - (look.line === 'straight' ? (ends.p1.x + ends.p2.x) / 2 : arrowSketch(ends.p1, ends.p2, it.id).control.x));
+      const head = Math.min(15, 8 + Math.hypot(ends.p2.x - ends.p1.x, ends.p2.y - ends.p1.y) * 0.06);
+      ctx.beginPath();
+      ctx.moveTo(ends.p2.x - head * Math.cos(angle - 0.5), ends.p2.y - head * Math.sin(angle - 0.5));
+      ctx.lineTo(ends.p2.x, ends.p2.y);
+      ctx.lineTo(ends.p2.x - head * Math.cos(angle + 0.5), ends.p2.y - head * Math.sin(angle + 0.5));
+      ctx.stroke();
+      if (look.ends === 'both') {
+        const back = Math.atan2(ends.p1.y - (look.line === 'straight' ? (ends.p1.y + ends.p2.y) / 2 : arrowSketch(ends.p1, ends.p2, it.id).control.y), ends.p1.x - (look.line === 'straight' ? (ends.p1.x + ends.p2.x) / 2 : arrowSketch(ends.p1, ends.p2, it.id).control.x));
+        ctx.beginPath();
+        ctx.moveTo(ends.p1.x - head * Math.cos(back - 0.5), ends.p1.y - head * Math.sin(back - 0.5));
+        ctx.lineTo(ends.p1.x, ends.p1.y);
+        ctx.lineTo(ends.p1.x - head * Math.cos(back + 0.5), ends.p1.y - head * Math.sin(back + 0.5));
+        ctx.stroke();
+      }
+    }
+    if (look.dot) {
+      ctx.beginPath();
+      ctx.fillStyle = look.color;
+      ctx.arc(look.dot.x, look.dot.y, look.dot.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 }
 
@@ -3440,6 +3608,16 @@ $('#zoom-out').addEventListener('click', () => {
 $('#fit').addEventListener('click', fitView);
 $('#export-png').addEventListener('click', exportPng);
 
+function styleLinks(patch) {
+  const arrows = [...selection].map(itemById).filter((i) => i && i.type === 'arrow');
+  if (!arrows.length) return setStatus('Select a link first.');
+  pushUndo();
+  arrows.forEach((a) => Object.assign(a, patch));
+  save();
+  render();
+  setStatus(`Styled ${arrows.length} link${arrows.length === 1 ? '' : 's'}.`);
+}
+
 function addFlow(shape) {
   if (!FLOW_SHAPES[shape]) throw new Error('no such shape');
   const at = toWorld({ clientX: window.innerWidth / 2, clientY: window.innerHeight / 2 });
@@ -3461,6 +3639,25 @@ function addFlow(shape) {
   setStatus(`${FLOW_SHAPES[shape]} added — double-click it to write inside.`);
   return item;
 }
+
+$('#line-btn').addEventListener('click', (e) => {
+  const r = e.currentTarget.getBoundingClientRect();
+  openMenu(r.left, r.bottom + 6, [
+    ['Arrow end', 'Both ends', 'No ends', 'Dot'].map((label) => ({
+      label,
+      action: () => styleLinks({ ends: { 'Arrow end': 'one', 'Both ends': 'both', 'No ends': 'none', Dot: 'dot' }[label] }),
+    })),
+    [['Curved', 'curve'], ['Straight', 'straight']].map(([label, line]) => ({
+      label, action: () => styleLinks({ line }),
+    })),
+    [['Solid', 'solid'], ['Dashed', 'dashed'], ['Dotted', 'dotted']].map(([label, dash]) => ({
+      label, action: () => styleLinks({ dash }),
+    })),
+    [['Thin', 1.4], ['Regular', 2.4], ['Bold', 4.5]].map(([label, width]) => ({
+      label, action: () => styleLinks({ width }),
+    })),
+  ], 'Links');
+});
 
 $('#flow-btn').addEventListener('click', (e) => {
   const r = e.currentTarget.getBoundingClientRect();

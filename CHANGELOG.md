@@ -3,6 +3,22 @@
 The version lives here, in `CraftBoard.version` (`js/commands.js`), in the README
 and in the zip name. They should always say the same number.
 
+## 0.11.0
+
+- **Connection types.** An arrow now stores `line` (curve/straight), `ends`
+  (one/both/none/dot), `dash` (solid/dashed/dotted), `width` (1–12) and
+  `color`. Select a link and use **Line ▾** — Ends, Line, Style and Weight
+  groups — or pass the fields to `update`. The server normalises them, and old
+  arrows keep the curve-with-one-head default. Export draws the chosen style.
+- **Strokes trace.** A trace of a sketch shows the ink itself, scaled into the
+  card in its own colour and width, redrawn whenever the source changes; the
+  words are hidden. Traces also count sketches in their box.
+- **Export clipping fixed.** Trace cards clipped everything, including their
+  words and ink, because the clip path was empty; word traces export again and
+  a stroke trace exports with real ink (verified in the PNG pixels).
+- Follow-ups added: orthogonal routing, per-sheet links, tracing pictures and
+  arrows.
+
 ## 0.10.1
 
 - **Trace from the toolbar.** Select anything and press **Trace** in the

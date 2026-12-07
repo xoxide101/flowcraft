@@ -112,10 +112,13 @@ Today a board has exactly three sheets and a `sheet` name. Make it a list:
   against the sample board through the API on :8093 and check the results.
 - **Traces of more than words.** Trace a stroke, picture or arrow, not just a note's text or a box's label; and let a trace survive its source being deleted by becoming an ordinary note.
 - **Trace diffs.** A trace could show what changed in its source since it was taken, not just that it changed.
-- **Connection types.** An arrow is one look today: a solid hand-drawn curve with a head. Let a link choose
+- **Connection types (built in 0.11.0).** An arrow chooses
   a line (straight, curve), ends (none, one arrow, both arrows, dot), style (solid, dashed, dotted), width and
   colour — stored as `{ line, ends, dash, width, color }` on the arrow so old boards keep the default. Then a
   palette for connections in the toolbar and `update` accepting those fields.
+- **Orthogonal routing.** Connection types give the look, not the path: keep a link's elbow route around boxes, and let a mid-point be dragged.
+- **Per-sheet links.** Draw a connection between items on different sheets, and show it faintly where it crosses.
+- **Trace pictures and arrows.** Trace an image or a whole arrow next to a sketch, not just notes, boxes and ink.
 - **Arrow labels and waypoints.** Route around shapes, let a link carry a word (yes/no), and keep a mid-point you can drag.
 - **Command palette soon.** An S job now that the command layer exists: a `?`
   palette over `CraftBoard` commands gives keyboard users a front door.

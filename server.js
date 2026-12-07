@@ -172,6 +172,10 @@ function normItem(raw, layerOverride) {
         throw httpError(400, 'arrow needs from/to, or x1,y1,x2,y2');
       }
       if (raw.color) it.color = String(raw.color).slice(0, 40);
+      it.line = raw.line === 'straight' ? 'straight' : 'curve';
+      it.ends = ['none', 'one', 'both', 'dot'].includes(raw.ends) ? raw.ends : 'one';
+      it.dash = ['solid', 'dashed', 'dotted'].includes(raw.dash) ? raw.dash : 'solid';
+      it.width = clampNum(raw.width, 1, 12, 2.4);
       break;
     default:
       break;
