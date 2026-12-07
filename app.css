@@ -574,6 +574,18 @@ body.dragging .loose { will-change: transform; }
 .sheet-tab.on { color: var(--accent-ink); background: var(--accent); }
 .sheet-tab.off { opacity: 0.45; }
 
+#new-sheet {
+  margin-left: 3px;
+  padding: 2px 8px 3px;
+  font: 600 13px/1.35 "Inter", "Segoe UI", system-ui, sans-serif;
+  color: var(--ink-dim);
+  background: rgba(0, 0, 0, 0.25);
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+#new-sheet:hover { color: var(--ink); background: rgba(255, 255, 255, 0.09); }
+
 /* ---------------------------------------------------------------- marquee + status */
 
 #marquee {
@@ -775,6 +787,71 @@ dialog menu {
 }
 body[data-tracing="1"] #overlay { display: block; }
 body[data-film="1"] #overlay-film { display: block; }
+
+/* ---------------------------------------------------------- sheet worlds */
+
+/* Every sheet is a group of its own: a tint, then its marks, so sheets can be
+   added and reordered without sharing one world. */
+.sheet-world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+}
+.sheet-world[hidden] { display: none; }
+
+.sheet-tint {
+  position: absolute;
+  left: -50000px;
+  top: -50000px;
+  width: 100000px;
+  height: 100000px;
+  pointer-events: none;
+}
+.sheet-world.kind-tracing .sheet-tint {
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.05) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(90deg, rgba(120, 100, 60, 0.035) 0 1px, transparent 1px 5px),
+    rgba(255, 252, 240, 0.42);
+}
+.sheet-world.kind-film .sheet-tint {
+  background:
+    linear-gradient(118deg, rgba(255, 255, 255, 0.2) 0 18%, rgba(255, 255, 255, 0.04) 22% 40%, rgba(255, 255, 255, 0.15) 46%, rgba(255, 255, 255, 0.02) 62%),
+    linear-gradient(180deg, rgba(178, 210, 238, 0.16), rgba(128, 158, 186, 0.12));
+}
+
+.sheet-world > .sw-images,
+.sheet-world > .sw-boxes,
+.sheet-world > .sw-notes,
+.sheet-world > .sw-texts {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+}
+.sheet-world > .sw-shapes,
+.sheet-world > .sw-ink,
+.sheet-world > .sw-links {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* Sheet tint above the base paper, and sheet marks above the tint. */
+.sheet-world > .sheet-tint { z-index: 0; }
+.sheet-world > .sw-images,
+.sheet-world > .sw-shapes,
+.sheet-world > .sw-boxes,
+.sheet-world > .sw-notes,
+.sheet-world > .sw-texts,
+.sheet-world > .sw-ink,
+.sheet-world > .sw-links { z-index: 1; }
 
 .live {
   flex: 0 0 auto;

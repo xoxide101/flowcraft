@@ -232,6 +232,11 @@ export function installCommands(host) {
       return { sheet: host.board().sheet, sheets: host.board().sheets };
     },
 
+    'sheet.add'(args = {}) {
+      const sheet = host.addSheet(args.name);
+      return { sheet: sheet.id, name: sheet.name, sheets: host.board().sheets };
+    },
+
     // ------------------------------------------------------------ the boards
     'board.add'(args = {}) {
       const name = text(args.name, 'Untitled board');

@@ -9,14 +9,14 @@ true. Sizes are rough: **S** a sitting, **M** an evening, **L** a few sittings.
 | --- | --- |
 | Board, notes, text, boxes, ink, images, arrows | done |
 | Sheets (board, tracing paper, clear film) | done, as three fixed layers |
-| Sheet tabs instead of a dropdown | started — three tabs, always the same three |
+| Sheet tabs instead of a dropdown | done — tabs drawn from the sheet list |
 | Undo/redo, save, live sync, base path | done |
 | `window.CraftBoard` command layer | done — 25 commands |
 | Board as JSON, sample board, CLI | done |
 | Export a PNG or the board JSON | done (`export`) |
 | Item packets for sharing between boards/apps | done (`share` / `import`) |
 | Provenance: `origin` and `moment` on items | not started |
-| Sheets as their own objects | not started |
+| Sheets as their own objects | done — ids, names, kinds, per-sheet world and tint; `+` adds a sheet |
 | Traces that remember what they came from | not started |
 | Tearing a piece off as its own board | done by hand only (⧉ detaches a sheet) |
 | Pictures stored on the server | not started |

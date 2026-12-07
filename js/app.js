@@ -12,7 +12,7 @@ import {
 } from './vendor/sketch.js';
 import { startSync } from './sync.js?v=3';
 import { sampleBoard } from './samples.js?v=3';
-import { installCommands } from './commands.js?v=6';
+import { installCommands } from './commands.js?v=7';
 
 const NOTE_W = 190;
 const NOTE_H = 150;
@@ -122,13 +122,76 @@ const zoomLabel = $('#zoom-label');
 const tabsEl = $('#board-tabs');
 const imagesLayer = $('#images');
 const worldSheets = $('#world-sheets');
-const imagesSheetLayer = $('#images-s');
-const shapesSheetSvg = $('#shapes-s');
-const boxesSheetLayer = $('#boxes-s');
-const notesSheetLayer = $('#notes-s');
-const textsSheetLayer = $('#texts-s');
-const inkSheetSvg = $('#ink-s');
-const linksSheetSvg = $('#links-s');
+// Every sheet is a world of its own: one group holding its paper tint and its
+// layers. The board's own work is the base world, which never moves.
+const baseWorld = {
+  images: imagesLayer,
+  shapes: shapesSvg,
+  boxes: boxesLayer,
+  notes: notesLayer,
+  texts: textsLayer,
+  ink: inkSvg,
+  links: linksSvg,
+};
+const sheetWorlds = new Map();
+
+function sheetWorld(layer) {
+  if (layer === 'base') return baseWorld;
+  const cached = sheetWorlds.get(layer);
+  if (cached) return cached;
+  const sheet = sheetOf(board(), layer);
+  const group = document.createElement('div');
+  group.className = `sheet-world kind-${sheet?.kind || 'tracing'}`;
+  group.dataset.sheet = layer;
+  const tint = document.createElement('div');
+  tint.className = 'sheet-tint';
+  group.appendChild(tint);
+  const part = (tag, cls) => {
+    const el = document.createElement(tag);
+    el.className = cls;
+    if (tag === 'svg') {
+      el.setAttribute('aria-hidden', 'true');
+      el.setAttribute('width', '1');
+      el.setAttribute('height', '1');
+    }
+    group.appendChild(el);
+    return el;
+  };
+  const world = {
+    group,
+    tint,
+    images: part('div', 'sw-images'),
+    shapes: part('svg', 'sw-shapes'),
+    boxes: part('div', 'sw-boxes'),
+    notes: part('div', 'sw-notes'),
+    texts: part('div', 'sw-texts'),
+    ink: part('svg', 'sw-ink'),
+    links: part('svg', 'sw-links'),
+  };
+  worldSheets.insertBefore(group, $('#preview'));
+  sheetWorlds.set(layer, world);
+  return world;
+}
+
+// Groups follow the sheet list: created for new sheets, hidden with their sheet
+// and dropped when the board no longer has them.
+function syncSheetWorlds(b) {
+  const live = new Set(b.sheets.map((s) => s.id));
+  for (const group of [...worldSheets.children]) {
+    const id = group.dataset ? group.dataset.sheet : '';
+    if (!id) continue;
+    if (!live.has(id)) {
+      group.remove();
+      sheetWorlds.delete(id);
+    }
+  }
+  for (const sheet of b.sheets) {
+    if (sheet.kind === 'board') continue;
+    const group = sheetWorld(sheet.id).group;
+    worldSheets.insertBefore(group, $('#preview'));
+    group.hidden = !sheet.shown;
+  }
+}
 const surfaceSelect = $('#surface-select');
 const sheetTabsEl = $('#sheet-tabs');
 const penPop = $('#pen-pop');
@@ -477,6 +540,7 @@ function applyView() {
   document.body.dataset.tracing = b.sheets.some((s) => s.kind === 'tracing' && s.shown) ? '1' : '0';
   document.body.dataset.film = b.sheets.some((s) => s.kind === 'film' && s.shown) ? '1' : '0';
   renderSheetTabs(b);
+  syncSheetWorlds(b);
   for (const btn of document.querySelectorAll('.sheet-eye')) {
     btn.setAttribute('aria-pressed', String(Boolean(sheetOf(b, btn.dataset.sheet)?.shown)));
   }
@@ -619,6 +683,30 @@ function renderSheetTabs(b) {
   }
 }
 
+function addSheet(name) {
+  const b = board();
+  const count = b.sheets.filter((s) => s.kind !== 'board').length;
+  const sheet = {
+    id: `s-${uid()}`,
+    name: (name && String(name).trim().slice(0, 40)) || `Sheet ${count + 1}`,
+    kind: 'tracing',
+    shown: true,
+  };
+  b.sheets.push(sheet);
+  save();
+  render();
+  setSheet(sheet.id);
+  setStatus(`Added “${sheet.name}” — over the board, with the other sheets.`);
+  return sheet;
+}
+
+$('#new-sheet')?.addEventListener('click', () => {
+  const count = board().sheets.filter((s) => s.kind !== 'board').length;
+  const name = window.prompt('Name this sheet', `Sheet ${count + 1}`);
+  if (name === null) return;
+  addSheet(name);
+});
+
 function renameSheet(id) {
   const b = board();
   const sheet = sheetOf(b, id);
@@ -645,7 +733,7 @@ function drawImages(b) {
       el.className = 'image-item';
       el.dataset.id = it.id;
       el.innerHTML = '<img alt="" draggable="false" /><span class="image-handle" title="Resize"></span>';
-      (layerOf(it) === 'base' ? imagesLayer : imagesSheetLayer).appendChild(el);
+      sheetWorld(layerOf(it)).images.appendChild(el);
       imageEls.set(it.id, el);
     }
     el.style.width = `${it.w}px`;
@@ -679,7 +767,7 @@ function drawBoxes(b) {
         const item = itemById(el.dataset.id);
         if (item) beginLabelEdit(el, item);
       });
-      (layerOf(it) === 'base' ? boxesLayer : boxesSheetLayer).appendChild(el);
+      sheetWorld(layerOf(it)).boxes.appendChild(el);
       boxEls.set(it.id, el);
     }
     el.style.width = `${it.w}px`;
@@ -715,7 +803,7 @@ function drawNotes(b) {
         const item = itemById(el.dataset.id);
         if (item) beginEdit(el, item);
       });
-      (layerOf(it) === 'base' ? notesLayer : notesSheetLayer).appendChild(el);
+      sheetWorld(layerOf(it)).notes.appendChild(el);
       noteEls.set(it.id, el);
     }
     const pal = palette(it.color);
@@ -767,7 +855,7 @@ function drawTexts(b) {
         const item = itemById(el.dataset.id);
         if (item) beginLooseEdit(el, item);
       });
-      (layerOf(it) === 'base' ? textsLayer : textsSheetLayer).appendChild(el);
+      sheetWorld(layerOf(it)).texts.appendChild(el);
       textEls.set(it.id, el);
     }
     el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0)`;
@@ -807,7 +895,7 @@ function drawInk(b) {
       path.setAttribute('stroke-linecap', 'round');
       path.setAttribute('stroke-linejoin', 'round');
       path.setAttribute('opacity', '0.9');
-      (layerOf(it) === 'base' ? inkSvg : inkSheetSvg).appendChild(path);
+      sheetWorld(layerOf(it)).ink.appendChild(path);
       inkEls.set(it.id, path);
     }
           path.setAttribute('d', strokePath(it.points));
@@ -842,7 +930,7 @@ function drawShapes(b) {
     let g = shapeEls.get(it.id);
     if (!g) {
       g = document.createElementNS(SVG_NS, 'g');
-      (layerOf(it) === 'base' ? shapesSvg : shapesSheetSvg).appendChild(g);
+      sheetWorld(layerOf(it)).shapes.appendChild(g);
       shapeEls.set(it.id, g);
     }
     g.setAttribute('transform', `translate(${it.x} ${it.y})`);
@@ -866,7 +954,7 @@ function redrawBoxShape(it) {
   }
   g.setAttribute('transform', `translate(${it.x} ${it.y})`);
       g.innerHTML = boxShapeMarkup(it, boxStroke(board().surface));
-    if (!g.parentNode) (layerOf(it) === 'base' ? shapesSvg : shapesSheetSvg).appendChild(g);
+    if (!g.parentNode) sheetWorld(layerOf(it)).shapes.appendChild(g);
 }
 
 // Links are two paths per arrow, kept in a map so a drag can rewrite just their
@@ -880,7 +968,7 @@ function drawLinks(b) {
     live.add(it.id);
     let parts = linkEls.get(it.id);
     if (!parts) {
-      const host = layerOf(it) === 'base' ? linksSvg : linksSheetSvg;
+      const host = sheetWorld(layerOf(it)).links;
       const curve = document.createElementNS(SVG_NS, 'path');
       curve.setAttribute('fill', 'none');
       curve.setAttribute('stroke-width', '2.4');
@@ -1382,44 +1470,39 @@ function restack(container, els) {
 }
 
 function applyStackOrder(b) {
-  const order = (type, elsMap) => {
-    const base = [];
-    const sheet = [];
+  const byKind = (type, elsMap) => {
+    const buckets = new Map();
     for (const it of b.items) {
       if (it.type !== type) continue;
       const el = elsMap.get(it.id);
       if (!el) continue;
-      (layerOf(it) === 'base' ? base : sheet).push(el);
+      const layer = layerOf(it);
+      if (!buckets.has(layer)) buckets.set(layer, []);
+      buckets.get(layer).push(el);
     }
-    return { base, sheet };
+    return buckets;
   };
-  const images = order('image', imageEls);
-  restack(imagesLayer, images.base);
-  restack(imagesSheetLayer, images.sheet);
-  const boxes = order('box', boxEls);
-  restack(boxesLayer, boxes.base);
-  restack(boxesSheetLayer, boxes.sheet);
-  const shapes = order('box', shapeEls);
-  restack(shapesSvg, shapes.base);
-  restack(shapesSheetSvg, shapes.sheet);
-  const notes = order('note', noteEls);
-  restack(notesLayer, notes.base);
-  restack(notesSheetLayer, notes.sheet);
-  const texts = order('text', textEls);
-  restack(textsLayer, texts.base);
-  restack(textsSheetLayer, texts.sheet);
-  const ink = order('stroke', inkEls);
-  restack(inkSvg, ink.base);
-  restack(inkSheetSvg, ink.sheet);
-  const links = { base: [], sheet: [] };
+  for (const [type, elsMap, key] of [
+    ['image', imageEls, 'images'],
+    ['box', boxEls, 'boxes'],
+    ['note', noteEls, 'notes'],
+    ['text', textEls, 'texts'],
+    ['stroke', inkEls, 'ink'],
+  ]) {
+    for (const [layer, els] of byKind(type, elsMap)) restack(sheetWorld(layer)[key], els);
+  }
+  // boxes draw as a shape too, in the same pile as the box element
+  for (const [layer, els] of byKind('box', shapeEls)) restack(sheetWorld(layer).shapes, els);
+  const links = new Map();
   for (const it of b.items) {
     if (it.type !== 'arrow') continue;
     const parts = linkEls.get(it.id);
     if (!parts) continue;
-    (layerOf(it) === 'base' ? links.base : links.sheet).push(parts.curve, parts.head);
+    const layer = layerOf(it);
+    if (!links.has(layer)) links.set(layer, []);
+    links.get(layer).push(parts.curve, parts.head);
   }
-  restack(linksSvg, links.base);
-  restack(linksSheetSvg, links.sheet);
+  for (const [layer, els] of links) restack(sheetWorld(layer).links, els);
 }
 
 // The restack itself, by id, so the menu, the keyboard and window.CraftBoard all
@@ -3485,6 +3568,7 @@ installCommands({
   clearBoard,
   restackItems,
   boardPng,
+  addSheet,
   select: selectIds,
   setLayer: setItemLayer,
   addBoard: addBoardFromJson,
