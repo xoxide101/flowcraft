@@ -1,0 +1,324 @@
+// window.CraftBoard — the board as commands.
+//
+// The CLI and the REST API already speak to one model. This puts the same verbs
+// in the page, so a script, another Craft app or an AI can drive a board in
+// LOCAL mode, with no server at all. Every command calls the app's own actions,
+// so undo, saving and the live connection behave exactly as they do after a
+// click, and a command is the smallest thing a person could have done.
+//
+//   window.CraftBoard.run('add', { type: 'note', text: 'Ship it', x: 120, y: 90 })
+//   window.CraftBoard.run('stack', { id: note.id, mode: 'back' })
+//   document.addEventListener('wbcraft:change', (e) => …)
+
+const FIELDS = {
+  note: ['x', 'y', 'w', 'h', 'text', 'color', 'rot', 'boxId'],
+  text: ['x', 'y', 'text', 'size', 'w', 'h'],
+  box: ['x', 'y', 'w', 'h', 'label'],
+  stroke: ['points', 'color', 'width', 'opacity', 'kind'],
+  image: ['x', 'y', 'w', 'h', 'src'],
+  arrow: ['from', 'to', 'x1', 'y1', 'x2', 'y2'],
+};
+
+const PALETTE = new Set([
+  'yellow', 'pink', 'blue', 'green', 'orange', 'white',
+  'mint', 'lavender', 'peach', 'sky', 'rose', 'lemon', 'sage', 'grey',
+]);
+const SHEETS = new Set(['base', 'tracing', 'film']);
+const STACK_MODES = new Set(['front', 'forward', 'backward', 'back']);
+
+const isNum = (v) => Number.isFinite(Number(v));
+const round = (v, d = 0) => Math.round(isNum(v) ? Number(v) : d);
+const text = (v, d = '') => (typeof v === 'string' ? v : d);
+
+export function installCommands(host) {
+  const pick = (src, keys) => {
+    const out = {};
+    for (const key of keys) if (src[key] !== undefined) out[key] = src[key];
+    return out;
+  };
+
+  const boardByKey = (key) => host.state.boards.find((b) => b.id === key || b.name === key);
+
+  const itemFor = (id) => {
+    const it = host.itemById(id);
+    if (!it) throw new Error(`no item ${id}`);
+    return it;
+  };
+
+  // Everything that changes the board goes through here: one save, one render,
+  // one event, no matter which command did it.
+  function changed(command) {
+    host.save();
+    host.render();
+    document.dispatchEvent(new CustomEvent('wbcraft:change', { detail: { command } }));
+  }
+
+  function makeItem(input) {
+    const type = text(input.type, 'note');
+    if (!FIELDS[type]) throw new Error(`type must be one of ${Object.keys(FIELDS).join(', ')}`);
+    if (type === 'image' && !text(input.src)) throw new Error('image.src is required');
+    if (type === 'stroke' && (!Array.isArray(input.points) || input.points.length < 2)) {
+      throw new Error('stroke.points needs at least two [x, y] points');
+    }
+    const it = { id: input.id ? String(input.id) : host.uid(), type };
+    if (SHEETS.has(input.layer) && input.layer !== 'base') it.layer = input.layer;
+    Object.assign(it, pick(input, FIELDS[type]));
+
+    if (type === 'note') {
+      it.x = round(it.x, 0);
+      it.y = round(it.y, 0);
+      it.w = Math.max(110, round(it.w, 190));
+      it.h = Math.max(80, round(it.h, 150));
+      it.text = text(it.text);
+      it.color = PALETTE.has(it.color) ? it.color : 'yellow';
+      it.rot = Math.max(-30, Math.min(30, isNum(it.rot) ? Number(it.rot) : 0));
+      it.boxId = it.boxId ? String(it.boxId) : null;
+    } else if (type === 'text') {
+      it.x = round(it.x, 0);
+      it.y = round(it.y, 0);
+      it.text = text(it.text);
+      it.size = Math.max(8, Math.min(160, round(it.size, 26)));
+    } else if (type === 'box') {
+      it.x = round(it.x, 0);
+      it.y = round(it.y, 0);
+      it.w = Math.max(20, round(it.w, 320));
+      it.h = Math.max(20, round(it.h, 240));
+      it.label = text(it.label, 'group');
+    } else if (type === 'stroke') {
+      it.points = it.points
+        .filter((p) => Array.isArray(p) && p.length >= 2)
+        .map(([x, y]) => [round(x, 0), round(y, 0)]);
+      it.color = text(it.color, '#23262d');
+      it.width = Math.max(0.5, isNum(it.width) ? Number(it.width) : 3);
+      it.opacity = Math.min(1, Math.max(0.05, isNum(it.opacity) ? Number(it.opacity) : 0.9));
+      if (['pen', 'marker', 'fine', 'highlighter'].includes(it.kind)) it.kind = it.kind;
+      else delete it.kind;
+    } else if (type === 'image') {
+      it.x = round(it.x, 0);
+      it.y = round(it.y, 0);
+      it.w = Math.max(40, round(it.w, 420));
+      it.h = Math.max(40, round(it.h, 310));
+      it.src = String(it.src);
+    } else if (type === 'arrow') {
+      if (!it.from && !it.to && !(isNum(it.x1) && isNum(it.y1) && isNum(it.x2) && isNum(it.y2))) {
+        throw new Error('arrow needs from/to item ids, or x1,y1,x2,y2');
+      }
+    }
+    return it;
+  }
+
+  const commands = {
+    // What is on screen right now.
+    info() {
+      const b = host.board();
+      const counts = {};
+      for (const it of b.items) counts[it.type] = (counts[it.type] || 0) + 1;
+      return {
+        board: { id: b.id, name: b.name, surface: b.surface, items: b.items.length },
+        counts,
+        sheet: b.sheet || 'base',
+        sheets: b.sheets,
+        boards: host.state.boards.length,
+        selected: [...host.selection()],
+        live: Boolean(host.isLive?.()),
+      };
+    },
+
+    boards() {
+      return host.state.boards.map((b) => ({
+        id: b.id, name: b.name, surface: b.surface, items: b.items.length,
+        active: b.id === host.board().id,
+      }));
+    },
+
+    items(args = {}) {
+      const b = args.board ? boardByKey(String(args.board)) : host.board();
+      if (!b) throw new Error(`no board ${args.board}`);
+      return b.items.map((it) => ({ ...it }));
+    },
+
+    // ------------------------------------------------------------- on a board
+    add(args = {}) {
+      const it = makeItem(args);
+      host.pushUndo();
+      host.addItem(it);
+      host.select([it.id]);
+      changed('add');
+      return { item: { ...it } };
+    },
+
+    update(args = {}) {
+      const it = itemFor(args.id);
+      host.pushUndo();
+      if (args.layer !== undefined) host.setLayer(it, args.layer);
+      Object.assign(it, pick(args, FIELDS[it.type]));
+      changed('update');
+      return { item: { ...it } };
+    },
+
+    move(args = {}) {
+      const it = itemFor(args.id);
+      host.pushUndo();
+      if (isNum(args.dx)) it.x = round(it.x + Number(args.dx), 0);
+      if (isNum(args.dy)) it.y = round(it.y + Number(args.dy), 0);
+      if (isNum(args.x)) it.x = round(args.x, 0);
+      if (isNum(args.y)) it.y = round(args.y, 0);
+      changed('move');
+      return { item: { ...it } };
+    },
+
+    resize(args = {}) {
+      const it = itemFor(args.id);
+      if (!['note', 'box', 'image'].includes(it.type)) throw new Error('only notes, boxes and pictures resize');
+      host.pushUndo();
+      const factor = isNum(args.factor) ? Number(args.factor) : 1;
+      const w = isNum(args.w) ? Number(args.w) : it.w * factor;
+      const h = isNum(args.h) ? Number(args.h) : it.h * factor;
+      it.w = Math.max(it.type === 'note' ? 110 : 48, Math.round(w));
+      it.h = Math.max(it.type === 'note' ? 80 : 48, Math.round(h));
+      changed('resize');
+      return { item: { ...it } };
+    },
+
+    rm(args = {}) {
+      const ids = new Set((Array.isArray(args.ids) ? args.ids : [args.id]).filter(Boolean));
+      if (!ids.size) throw new Error('rm needs an id');
+      const b = host.board();
+      if (!b.items.some((it) => ids.has(it.id))) throw new Error('no such item');
+      host.pushUndo();
+      b.items = b.items.filter((it) => !ids.has(it.id) && !(it.type === 'arrow' && (ids.has(it.from) || ids.has(it.to))));
+      host.select([]);
+      changed('rm');
+      return { removed: [...ids] };
+    },
+
+    stack(args = {}) {
+      const mode = text(args.mode, 'front');
+      if (!STACK_MODES.has(mode)) throw new Error('mode must be front, forward, backward or back');
+      const ids = Array.isArray(args.ids) ? args.ids : [args.id].filter(Boolean);
+      if (!ids.length) throw new Error('stack needs an id');
+      const res = host.restackItems(ids, mode);
+      document.dispatchEvent(new CustomEvent('wbcraft:change', { detail: { command: 'stack' } }));
+      return { moved: res.moved, mode };
+    },
+
+    select(args = {}) {
+      const ids = Array.isArray(args.ids) ? args.ids : [args.id].filter(Boolean);
+      host.select(ids);
+      return { selected: [...host.selection()] };
+    },
+
+    clear() {
+      const before = host.board().items.length;
+      host.clearBoard();
+      return { cleared: before };
+    },
+
+    // ------------------------------------------------------------- the sheets
+    sheet(args = {}) {
+      const b = host.board();
+      const layer = text(args.sheet, b.sheet || 'base');
+      if (!SHEETS.has(layer)) throw new Error('sheet must be base, tracing or film');
+      if (typeof args.show === 'boolean' && layer !== 'base' && Boolean(b.sheets[layer].shown) !== args.show) {
+        host.toggleSheet(layer);
+      }
+      if (args.draw !== false) host.setSheet(layer);
+      changed('sheet');
+      return { sheet: host.board().sheet, sheets: host.board().sheets };
+    },
+
+    // ------------------------------------------------------------ the boards
+    'board.add'(args = {}) {
+      const name = text(args.name, 'Untitled board');
+      const b = host.addBoard({ name, surface: args.surface });
+      host.render();
+      changed('board.add');
+      return { board: { id: b.id, name: b.name } };
+    },
+
+    'board.open'(args = {}) {
+      const key = String(args.board || args.id || args.name || '');
+      const b = boardByKey(key);
+      if (!b) throw new Error(`no board ${key}`);
+      host.openBoard(b.id);
+      return { board: { id: b.id, name: b.name, items: b.items.length } };
+    },
+
+    'board.rename'(args = {}) {
+      const b = host.board();
+      b.name = text(args.name, b.name).slice(0, 80);
+      changed('board.rename');
+      return { board: { id: b.id, name: b.name } };
+    },
+
+    'board.remove'(args = {}) {
+      const key = String(args.board || args.id || '');
+      const b = key ? boardByKey(key) : host.board();
+      if (!b) throw new Error(`no board ${key}`);
+      if (host.state.boards.length <= 1) throw new Error('the last board cannot be removed');
+      host.removeBoard(b.id);
+      return { removed: b.id, boards: host.state.boards.length };
+    },
+
+    'board.clear'() {
+      return commands.clear();
+    },
+
+    // The same JSON a board file holds, as text (no download side effects).
+    'board.save'(args = {}) {
+      const b = args.board ? boardByKey(String(args.board)) : host.board();
+      if (!b) throw new Error(`no board ${args.board}`);
+      const doc = { format: 'wbcraft.board', version: 1, savedAt: new Date().toISOString(), board: b };
+      return { json: JSON.stringify(args.pretty === false ? doc : doc, null, args.pretty === false ? 0 : 2) };
+    },
+
+    // Accepts the file text, the wrapper object, a bare board, or app state.
+    'board.load'(args = {}) {
+      let doc = args.json ?? args.board ?? args;
+      if (typeof doc === 'string') {
+        try {
+          doc = JSON.parse(doc);
+        } catch {
+          throw new Error('that string is not JSON');
+        }
+      }
+      const raw = doc?.board || (Array.isArray(doc?.boards) ? doc.boards[0] : doc);
+      if (!raw || !Array.isArray(raw.items)) throw new Error('that JSON does not hold a WBCraft board');
+      const known = new Set(Object.keys(FIELDS));
+      const items = raw.items.filter((it) => it && known.has(it.type) && typeof it.id === 'string');
+      const b = host.addBoard({ ...raw, items });
+      host.render();
+      changed('board.load');
+      return { board: { id: b.id, name: b.name, items: b.items.length } };
+    },
+
+    // ------------------------------------------------------------------- view
+    fit() {
+      host.fitView();
+      return { zoom: Math.round((host.board().view?.scale || 1) * 100) };
+    },
+
+    undo() {
+      host.undo();
+      return commands.info();
+    },
+
+    redo() {
+      host.redo();
+      return commands.info();
+    },
+  };
+
+  const board = {
+    version: 1,
+    commands: Object.keys(commands).sort(),
+    run(name, args = {}) {
+      const fn = commands[name];
+      if (!fn) throw new Error(`unknown command ${name}; try ${board.commands.join(', ')}`);
+      return fn(args && typeof args === 'object' ? args : {});
+    },
+  };
+
+  window.CraftBoard = board;
+  return board;
+}

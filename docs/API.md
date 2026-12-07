@@ -14,10 +14,64 @@ node server.js                 # not root: falls back to http://localhost:8080
 PORT=8080 node server.js       # pick a port
 PORTS=80,3000 node server.js   # serve on several ports at once
 WBCRAFT_DATA=/tmp/wb.json node server.js
+WBCRAFT_BASE=/craft/wbcraft node server.js   # behind a path prefix
 ```
 
 There is no HTTPS and no TLS setup: the server speaks plain HTTP on purpose, so
 point clients at `http://host/` (port 80) rather than `https://`.
+
+**Behind a path.** The page finds the API beside itself (`api/health` relative to
+the page), so a proxy that strips the prefix (nginx `location /craft/wbcraft/ {
+proxy_pass http://127.0.0.1:3000/; }`) needs no configuration. If the proxy keeps
+the prefix, set `WBCRAFT_BASE=/craft/wbcraft` and the server strips it for both
+the app and the API. `live` in the status bar is the proof either way.
+
+---
+
+## In the page: `window.CraftBoard`
+
+The same board can be driven without a server. Every command runs through the
+app's own actions, so undo, saving and live sync follow exactly as they do after
+a click, and a command is the smallest thing a person can do. Commands are
+synchronous and return JSON.
+
+```js
+const note = CraftBoard.run('add', { type: 'note', text: 'Ship it', x: 120, y: 90 }).item;
+CraftBoard.run('update', { id: note.id, color: 'mint' });
+CraftBoard.run('stack', { id: note.id, mode: 'back' });   // front | forward | backward | back
+CraftBoard.run('add', { type: 'arrow', from: note.id, to: otherId });
+CraftBoard.run('board.save').json                       // the same JSON a board file holds
+
+console.info(CraftBoard.commands);
+document.addEventListener('wbcraft:change', (e) => console.log(e.detail.command));
+```
+
+| Command | Arguments | Does |
+| --- | --- | --- |
+| `info` | — | board, item counts, sheet, sheets, selection, live |
+| `boards` | — | every board, with ids and item counts |
+| `items` | `board?` | the items, with their ids |
+| `add` | `type`, item fields, `layer?` | makes one item, selects it |
+| `update` | `id`, any fields | changes text, colour, size, points… |
+| `move` | `id`, `x`/`y` or `dx`/`dy` | moves it |
+| `resize` | `id`, `w`/`h` or `factor` | sizes a note, box or picture |
+| `rm` | `id` or `ids` | deletes, with its arrows |
+| `stack` | `id`/`ids`, `mode` | front, forward, backward, back |
+| `select` | `id`/`ids` | sets the selection |
+| `clear` | — | empties the board (undoable) |
+| `sheet` | `sheet`, `show?`, `draw?` | picks the drawing sheet, shows/hides one |
+| `board.add` | `name?`, `surface?` | a new board |
+| `board.open` | `board` (id or name) | switches to it |
+| `board.rename` | `name` | renames the current board |
+| `board.remove` | `board?` | closes a board |
+| `board.save` | `board?`, `pretty?` | the board as JSON text |
+| `board.load` | `json` or board object | adds it as a new board |
+| `fit` | — | fits everything on screen |
+| `undo`, `redo` | — | history |
+
+Unknown commands and malformed arguments throw, and nothing is half-applied.
+Commands that change items (add, update, move, resize, rm, stack) take an undo
+step, so Ctrl/Cmd+Z unwinds a script exactly as it unwinds a hand.
 
 The browser shows `live` in the status bar when it is connected, `local` when
 there is no server, and `sync…` while it is reconnecting.

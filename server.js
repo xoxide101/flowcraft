@@ -16,6 +16,8 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 
 const ROOT = __dirname;
+// Set when the server sits behind a path prefix, e.g. WBCRAFT_BASE=/craft/wbcraft
+const BASE = (process.env.WBCRAFT_BASE || '').replace(/\/+$/, '');
 // Plain HTTP on port 80 by default. PORT or PORTS (comma separated) override it;
 // ports below 1024 need root (sudo node server.js).
 const PORT_ARG = process.env.PORTS || process.env.PORT || '';
@@ -544,6 +546,12 @@ function serveStatic(req, res, pathname) {
 async function handleRequest(req, res) {
   try {
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+    // Behind a reverse proxy that keeps its prefix (e.g. /craft/wbcraft/), strip
+    // WBCRAFT_BASE so the app and its API are served as if they were at the root.
+    if (BASE) {
+      if (url.pathname === BASE) url.pathname = '/';
+      else if (url.pathname.startsWith(`${BASE}/`)) url.pathname = url.pathname.slice(BASE.length);
+    }
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
     return serveStatic(req, res, url.pathname);
   } catch (err) {
@@ -576,7 +584,7 @@ function startOn(port) {
     const ok = () => {
       server.removeListener('error', fail);
       servers.push(server);
-      console.log(`WBCraft on http://localhost:${port}  (plain HTTP, data: ${DATA_FILE})`);
+      console.log(`WBCraft on http://localhost:${port}${BASE}  (plain HTTP, data: ${DATA_FILE})`);
       resolve(true);
     };
     server.once('error', fail);

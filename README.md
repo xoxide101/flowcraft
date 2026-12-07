@@ -6,10 +6,12 @@ step, no dependencies, no server — open it and start writing.
 
 ## Download
 
-The current build is [build/wbcraft-0.2.0.zip](build/wbcraft-0.2.0.zip) (62 KB,
-SHA-256 `43bb1af93d555f92817cae655cd8794bf47e1e940b79e9187c6fd1cc34ac6686`).
-Earlier builds sit beside it ([0.1.0](build/wbcraft-0.1.0.zip)), and
+The current build is [build/wbcraft-0.3.0.zip](build/wbcraft-0.3.0.zip) (67 KB,
+SHA-256 `1ef7355a7fe8d865a821c5fef08b675a0a041dfbe578649a498dcb38ebc5aa5f`).
+Earlier builds sit beside it ([0.2.0](build/wbcraft-0.2.0.zip),
+[0.1.0](build/wbcraft-0.1.0.zip)), and
 [wbcraft-latest.zip](build/wbcraft-latest.zip) always holds the newest one.
+
 Unzip it and open `index.html`, or run `node server.js` in the folder. Release
 notes live on the [Releases](https://github.com/xoxide101/wbcraft/releases) page.
 
@@ -25,6 +27,7 @@ Shared boards (server, CLI and agents on the same boards), plain HTTP on port
     node server.js             # not root: falls back to http://localhost:8080
     PORT=8080 node server.js   # pick another port
     PORTS=80,3000 node server.js   # several ports at once
+    WBCRAFT_BASE=/craft/wbcraft node server.js   # behind a path prefix
 
 If the port is busy or needs privileges the server says so; nothing is served
 over TLS, by design.
@@ -36,6 +39,21 @@ Local only (no API, boards stay in this browser):
 Then open the URL. On port 80 that is just `http://localhost/` (or the machine's
 LAN address). The status bar shows `live` when the app is talking to the server,
 `local` when it is not.
+
+The page looks for the API beside itself, so it can live in a sub-folder such as
+`/craft/wbcraft/`. A proxy that strips the prefix needs nothing; one that keeps
+it wants `WBCRAFT_BASE=/craft/wbcraft` on the server.
+
+A board can also be driven from the page with no server at all: every click has a
+command behind it at `window.CraftBoard`.
+
+```js
+const note = CraftBoard.run('add', { type: 'note', text: 'Ship it' }).item;
+CraftBoard.run('stack', { id: note.id, mode: 'back' });
+CraftBoard.run('board.save').json;   // a board file, in memory
+```
+
+Commands, arguments and events: [docs/API.md](docs/API.md#in-the-page-windowcraftboard).
 
 ## Shared boards and agents
 
@@ -57,6 +75,7 @@ Full endpoint table, item shapes, agent recipes and the merge rules:
     app.css      surfaces, paper/tape look, toolbars
     js/app.js    the whole app (one ES module)
     js/sync.js   optional live sync with server.js
+    js/commands.js  window.CraftBoard — the board as commands
     server.js    static server + REST API + SSE + 3-way merge (no deps)
     cli.js       terminal client for the API (no deps)
     docs/API.md  API, CLI and agent documentation

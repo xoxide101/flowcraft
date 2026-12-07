@@ -5,6 +5,11 @@
 // local change is merged (3-way, by board and item id) and remote changes are
 // pulled over server-sent events, so browsers, the CLI and agents share boards.
 
+// The app may be served from a sub-folder (say /craft/wbcraft/), so the API is
+// looked up beside the page rather than at the site root.
+const API_BASE = new URL('api/', location.href);
+const apiUrl = (route) => new URL(route, API_BASE).toString();
+
 export function startSync({ getBoards, applyRemote, onStatus } = {}) {
   const setStatus = (name) => {
     try {
@@ -54,7 +59,7 @@ export function startSync({ getBoards, applyRemote, onStatus } = {}) {
     pushing = true;
     const sent = changes;
     try {
-      const res = await request('/api/state', {
+      const res = await request(apiUrl('state'), {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ baseRev, boards: boardsNow() }),
@@ -89,7 +94,7 @@ export function startSync({ getBoards, applyRemote, onStatus } = {}) {
     pulling = true;
     const seen = changes;
     try {
-      const res = await request('/api/state');
+      const res = await request(apiUrl('state'));
       if (!res.ok) throw new Error(`pull ${res.status}`);
       const remote = await res.json();
       const rev = Number(remote.rev);
@@ -108,7 +113,7 @@ export function startSync({ getBoards, applyRemote, onStatus } = {}) {
 
   function connect() {
     if (typeof EventSource !== 'function' || disposed) return;
-    const events = new EventSource('/api/events');
+    const events = new EventSource(apiUrl('events'));
     events.addEventListener('open', () => setStatus('live'));
     events.addEventListener('rev', (event) => {
       let rev = 0;
@@ -129,7 +134,7 @@ export function startSync({ getBoards, applyRemote, onStatus } = {}) {
       return;
     }
     try {
-      const health = await request('/api/health', {}, 1600);
+      const health = await request(apiUrl('health'), {}, 1600);
       if (!health.ok) throw new Error('no api');
       const info = await health.json();
       if (info?.name !== 'wbcraft') throw new Error('not wbcraft');
@@ -143,7 +148,7 @@ export function startSync({ getBoards, applyRemote, onStatus } = {}) {
     live = true;
     connect();
     try {
-      const res = await request('/api/state');
+      const res = await request(apiUrl('state'));
       const remote = await res.json();
       lastRev = Number(remote.rev) || 0;
       baseRev = lastRev;

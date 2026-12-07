@@ -10,8 +10,9 @@
 import {
   round1, tiltOf, paperClip, roughRectPoints, pointsPath, arrowSketch,
 } from './vendor/sketch.js';
-import { startSync } from './sync.js?v=2';
+import { startSync } from './sync.js?v=3';
 import { sampleBoard } from './samples.js?v=3';
+import { installCommands } from './commands.js?v=2';
 
 const NOTE_W = 190;
 const NOTE_H = 150;
@@ -275,6 +276,9 @@ function undo() {
   if (!b) return;
   redoStack.push({ boardId: b.id, snap: JSON.stringify(b.items) });
   b.items = JSON.parse(entry.snap);
+  // An undo can put an item back on another sheet; rebuild its elements so it
+  // lands in the right world instead of staying where the change put it.
+  for (const it of b.items) forgetItem(it.id);
   selection.clear();
   save();
   render();
@@ -288,6 +292,7 @@ function redo() {
   if (!b) return;
   undoStack.push({ boardId: b.id, snap: JSON.stringify(b.items) });
   b.items = JSON.parse(entry.snap);
+  for (const it of b.items) forgetItem(it.id);
   selection.clear();
   save();
   render();
@@ -1326,46 +1331,89 @@ function applyStackOrder(b) {
   restack(linksSheetSvg, links.sheet);
 }
 
-function reorderSelection(mode) {
-  const ids = new Set(selection);
+// The restack itself, by id, so the menu, the keyboard and window.CraftBoard all
+// take the same path.
+function restackItems(ids, mode) {
+  const set = ids instanceof Set ? ids : new Set(ids);
   const items = board().items;
-  if (!ids.size) return setStatus('Select something to move in the stack.');
-  if (!items.some((it) => ids.has(it.id))) return setStatus('Nothing here to restack.');
+  if (!set.size) return { moved: false, reason: 'empty' };
+  if (!items.some((it) => set.has(it.id))) return { moved: false, reason: 'missing' };
   const nextItems = items.slice();
   for (const type of STACK_KINDS) {
     const slots = [];
     items.forEach((it, i) => { if (it.type === type) slots.push(i); });
     const seq = slots.map((i) => items[i]);
-    if (!seq.some((it) => ids.has(it.id))) continue;
+    if (!seq.some((it) => set.has(it.id))) continue;
     const next = seq.slice();
     if (mode === 'front' || mode === 'back') {
-      const picked = next.filter((it) => ids.has(it.id));
-      const rest = next.filter((it) => !ids.has(it.id));
+      const picked = next.filter((it) => set.has(it.id));
+      const rest = next.filter((it) => !set.has(it.id));
       next.splice(0, next.length, ...(mode === 'front' ? [...rest, ...picked] : [...picked, ...rest]));
     } else if (mode === 'forward') {
       for (let i = next.length - 2; i >= 0; i -= 1) {
-        if (ids.has(next[i].id) && !ids.has(next[i + 1].id)) [next[i], next[i + 1]] = [next[i + 1], next[i]];
+        if (set.has(next[i].id) && !set.has(next[i + 1].id)) [next[i], next[i + 1]] = [next[i + 1], next[i]];
       }
     } else {
       for (let i = 1; i < next.length; i += 1) {
-        if (ids.has(next[i].id) && !ids.has(next[i - 1].id)) [next[i], next[i - 1]] = [next[i - 1], next[i]];
+        if (set.has(next[i].id) && !set.has(next[i - 1].id)) [next[i], next[i - 1]] = [next[i - 1], next[i]];
       }
     }
     slots.forEach((slot, k) => { nextItems[slot] = next[k]; });
   }
   if (nextItems.every((it, i) => it === items[i])) {
-    return setStatus(mode === 'front' || mode === 'forward' ? 'Already at the front.' : 'Already at the back.');
+    return { moved: false, reason: 'end' };
   }
   pushUndo();
   board().items = nextItems;
   save();
   render();
+  return { moved: true };
+}
+
+function reorderSelection(mode) {
+  if (!selection.size) return setStatus('Select something to move in the stack.');
+  const res = restackItems(selection, mode);
+  if (!res.moved) {
+    return setStatus(res.reason === 'end'
+      ? (mode === 'front' || mode === 'forward' ? 'Already at the front.' : 'Already at the back.')
+      : 'Nothing here to restack.');
+  }
   setStatus({
     front: 'Brought to the front of its stack.',
     forward: 'Brought forward one step.',
     backward: 'Sent back one step.',
     back: 'Sent to the back, just above the board.',
   }[mode]);
+}
+
+// Used by window.CraftBoard: a selection made by id, not by pointer.
+function selectIds(ids) {
+  selection = new Set((ids || []).filter((id) => itemById(id)));
+  applySelection();
+}
+
+// Drop an item's elements so the next render builds them again — needed when an
+// item moves between the board and a sheet, because they live in different DOM.
+function forgetItem(id) {
+  for (const map of [noteEls, boxEls, textEls, imageEls, inkEls, shapeEls]) {
+    const el = map.get(id);
+    if (!el) continue;
+    el.remove();
+    map.delete(id);
+  }
+  const parts = linkEls.get(id);
+  if (parts) {
+    parts.curve.remove();
+    parts.head.remove();
+    linkEls.delete(id);
+  }
+}
+
+function setItemLayer(it, layer) {
+  if (layer !== 'base' && !SHEETS[layer]) throw new Error('layer must be base, tracing or film');
+  if (layer === 'base') delete it.layer;
+  else it.layer = layer;
+  forgetItem(it.id);
 }
 
 function startBox(e) {
@@ -1744,6 +1792,40 @@ function switchBoard(index) {
   setStatus(`On “${board().name}”.`);
 }
 
+function openBoardById(id) {
+  const at = state.boards.findIndex((b) => b.id === id);
+  if (at < 0) throw new Error(`no board ${id}`);
+  switchBoard(at);
+  return board();
+}
+
+function removeBoardById(id) {
+  const at = state.boards.findIndex((b) => b.id === id);
+  if (at < 0) throw new Error(`no board ${id}`);
+  if (state.boards.length <= 1) throw new Error('the last board cannot be removed');
+  state.boards.splice(at, 1);
+  state.active = clamp(state.active > at ? state.active - 1 : state.active, 0, state.boards.length - 1);
+  selection.clear();
+  save();
+  render();
+}
+
+// A board from JSON: a file, the sample, or window.CraftBoard.
+function addBoardFromJson(raw) {
+  const doc = normaliseBoard({
+    ...raw,
+    id: uid(),
+    name: String(raw.name || 'Imported board').slice(0, 80),
+  });
+  state.boards.push(doc);
+  state.active = state.boards.length - 1;
+  selection.clear();
+  save();
+  render();
+  fitView();
+  return doc;
+}
+
 function openTabMenu(index, clientX, clientY) {
   const target = state.boards[index];
   if (!target) return;
@@ -1840,18 +1922,7 @@ function openBoardFile(file) {
       if (it.type === 'arrow') return Boolean(it.from || it.to) || (Number.isFinite(it.x1) && Number.isFinite(it.y1));
       return true;
     });
-    const loaded = normaliseBoard({
-      ...raw,
-      id: uid(),
-      name: String(raw.name || 'Imported board').slice(0, 80),
-      items,
-    });
-    state.boards.push(loaded);
-    state.active = state.boards.length - 1;
-    selection.clear();
-    save();
-    render();
-    fitView();
+    const loaded = addBoardFromJson({ ...raw, items });
     setStatus(`Loaded “${loaded.name}” with ${loaded.items.length} item${loaded.items.length === 1 ? '' : 's'}.`);
   };
   reader.onerror = () => setStatus('Could not read that file.');
@@ -3255,4 +3326,32 @@ sync = startSync({
   getBoards: () => state.boards,
   applyRemote: applyRemoteState,
   onStatus: setLiveBadge,
+});
+
+// The board as commands: window.CraftBoard in the page, so scripts and AI can
+// drive a local board the same way the CLI drives a shared one.
+installCommands({
+  get state() { return state; },
+  board,
+  itemById,
+  normaliseBoard,
+  uid,
+  save,
+  render,
+  pushUndo,
+  undo,
+  redo,
+  addItem,
+  setSheet,
+  toggleSheet,
+  fitView,
+  clearBoard,
+  restackItems,
+  select: selectIds,
+  setLayer: setItemLayer,
+  addBoard: addBoardFromJson,
+  openBoard: openBoardById,
+  removeBoard: removeBoardById,
+  selection: () => selection,
+  isLive: () => Boolean(sync?.isLive?.()),
 });
