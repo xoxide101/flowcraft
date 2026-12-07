@@ -5555,7 +5555,12 @@ for (const btn of document.querySelectorAll('[data-arrange]')) {
         tile.addEventListener('pointerdown', (ev) => {
           if (ev.button === 0) beginStencilDrag(ev, id);
         });
-        tile.addEventListener('click', () => addFlow(id));
+        tile.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter' || ev.key === ' ') {
+            ev.preventDefault();
+            addFlow(id);
+          }
+        });
         grid.appendChild(tile);
       }
     }
