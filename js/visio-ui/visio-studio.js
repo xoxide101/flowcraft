@@ -35,6 +35,10 @@ import {
   getOutgoingChoices,
   makeLogicTemplate,
 } from './logic-engine.js?v=1';
+import {
+  evaluateBoardLogic,
+  makeFormulaLogicTemplate,
+} from '../core/logic.js?v=1';
 
 // Crisp monochrome Microsoft Office Fluent SVG icon paths (20x20 viewBox)
 const ICO = {
@@ -819,6 +823,70 @@ export function initVisioStudio(api) {
     renderRibbon();
   }
 
+  function runEvaluateBoardLogic() {
+    const b = board();
+    pushUndo();
+    const count = evaluateBoardLogic(b.items);
+    save();
+    render();
+    syncDataBadges();
+    setStatus(count ? `Evaluated ${count} logic/formula node${count === 1 ? '' : 's'} — results updated live.` : 'No Formula nodes yet — click "+ Formula" or load Formula Lab.');
+  }
+
+  function addFormulaNode() {
+    const b = board();
+    const sel = [...getSelection()].map(itemById).filter((i) => i && i.type === 'box' && !i.container);
+    const expr = window.prompt('Enter formula or logic (e.g. A + B, A - B, A x B, A / B, A AND B, A OR B, IF(A == B, YES, NO)):', 'IF(A == B, YES, NO)');
+    if (!expr || !expr.trim()) return;
+    pushUndo();
+    if (sel.length) {
+      const it = sel[0];
+      if (!it.data || typeof it.data !== 'object') it.data = {};
+      it.data.Formula = expr.trim();
+    } else {
+      const node = {
+        id: uid(),
+        type: 'box',
+        shape: /\b(IF|AND|OR|XOR|==|!=|>|<)\b/i.test(expr) ? 'decision' : 'process',
+        x: 320,
+        y: 180,
+        w: 170,
+        h: 72,
+        label: expr.trim(),
+        fill: '#f3e8fd',
+        stroke: '#7719aa',
+        ink: '#310b47',
+        data: { Formula: expr.trim() },
+      };
+      addItem(node);
+      setSelection([node.id]);
+    }
+    evaluateBoardLogic(b.items);
+    save();
+    render();
+    syncDataBadges();
+    setStatus(`Applied formula: ${expr.trim()}`);
+  }
+
+  function loadFormulaTemplate() {
+    const tpl = makeFormulaLogicTemplate(uid);
+    const b = board();
+    pushUndo();
+    b.name = tpl.name;
+    b.items = tpl.items;
+    b.sheet = 'base';
+    for (const s of (b.sheets || [])) { if (s.kind !== 'board') s.shown = false; }
+    sim.active = false;
+    setSelection([]);
+    ui.mmView = 'map';
+    save();
+    render();
+    fitView();
+    syncMindView();
+    syncLogicSimulator();
+    setStatus('Loaded Formula & Boolean Logic Lab (A=12, B=4 -> A+B, A×B, A/B, IF A>B). Edit Input A or B in Data pane to recalculate live!');
+  }
+
   function runAutoLayout(dir) {
     pushUndo();
     const ok = autoLayoutItems(board().items, dir);
@@ -1110,13 +1178,20 @@ export function initVisioStudio(api) {
         grp('Boolean Logic',
           rbtn('yesno', '+ YES / NO', runAddYesNo, { tip: 'Add a YES / NO decision diamond & color-coded branches from selected shape' }),
           rbtn('play', sim.active ? 'Stop Sim' : 'Simulate', () => (sim.active ? stopLogicSim() : startLogicSim()), { primary: !sim.active, on: sim.active, tip: 'Walk through YES / NO logic paths live step-by-step' }),
+          stack(
+            sbtn('rules', '+ Formula', addFormulaNode, { tip: 'Add math (A+B, A-B, A×B, A/B) or boolean (IF, AND, OR, XOR) formula' }),
+            sbtn('check', 'Evaluate', runEvaluateBoardLogic, { tip: 'Recalculate all formula & boolean gate nodes on this page' }),
+          ),
         ),
         grp('Logic Templates',
           stack(
             sbtn('net', 'Web Traffic', () => loadLogicTemplate('traffic'), { tip: 'Web Traffic & Conversion Funnel (YES/NO)' }),
             sbtn('rules', 'Server Logic', () => loadLogicTemplate('server'), { tip: 'Computer / Server Request Logic (Rate Limit -> Auth -> Cache)' }),
           ),
-          rbtn('check', 'Go / No-Go', () => loadLogicTemplate('planner'), { tip: 'Project Go / No-Go Decision Planner' }),
+          stack(
+            sbtn('check', 'Go / No-Go', () => loadLogicTemplate('planner'), { tip: 'Project Go / No-Go Decision Planner' }),
+            sbtn('html5', 'Formula Lab', loadFormulaTemplate, { tip: 'Live A/B Math (A+B, A×B, A/B) & IF A>B Boolean Gate template' }),
+          ),
         ),
         grp('AutoConnect',
           rbtn('stepR', 'Add Step →', () => autoConnectNext('e', 'process')),
@@ -1313,6 +1388,9 @@ export function initVisioStudio(api) {
       { label: 'Check Diagram (Validate)', cat: 'Process', run: runValidate },
       { label: 'Add YES / NO Decision Branch', cat: 'Logic', run: runAddYesNo },
       { label: 'Start YES / NO Logic Simulator', cat: 'Logic', run: startLogicSim },
+      { label: 'Add Formula / Logic Gate (A+B, IF, AND, OR)', cat: 'Logic', run: addFormulaNode },
+      { label: 'Evaluate All Formulas & Logic Gates', cat: 'Logic', run: runEvaluateBoardLogic },
+      { label: 'Template: Formula & Boolean Logic Lab', cat: 'Logic', run: loadFormulaTemplate },
       { label: 'Template: Web Traffic Funnel (YES/NO)', cat: 'Logic', run: () => loadLogicTemplate('traffic') },
       { label: 'Template: Server Request Logic (YES/NO)', cat: 'Logic', run: () => loadLogicTemplate('server') },
       { label: 'Template: Project Go / No-Go Planner', cat: 'Logic', run: () => loadLogicTemplate('planner') },
@@ -1854,7 +1932,11 @@ export function initVisioStudio(api) {
       valIn.addEventListener('change', () => {
         pushUndo();
         it.data[k] = valIn.value;
+        evaluateBoardLogic(board().items);
         save();
+        render();
+        syncDataBadges();
+        renderRightBody();
       });
       const del = el('button', {
         type: 'button', class: 'fc-mini-pill', text: '×',
