@@ -174,6 +174,7 @@ export function initVisioStudio(api) {
     toggleSheet,
     copySelectionToSheet,
     moveSelectionToSheet,
+    flipSheetSide,
     commitSheetToBoard,
     carrySheetToHolder,
   } = api;
@@ -1088,6 +1089,9 @@ export function initVisioStudio(api) {
     } else if (ui.tab === 'review') {
       const b = board();
       const activeSheet = b?.sheet || 'base';
+      const sheetObj = (b?.sheets || []).find((s) => s.id === activeSheet);
+      const isBackSide = Boolean(sheetObj && sheetObj.kind !== 'board' && sheetObj.side === 'back');
+      const targetOverlay = activeSheet === 'film' ? 'film' : 'tracing';
       ribbonBody.append(
         grp('Comments',
           rbtn('comment', 'Callout', () => addFlow('callout')),
@@ -1104,12 +1108,20 @@ export function initVisioStudio(api) {
             if (setSheet) setSheet('film');
             renderRibbon();
           }, { on: activeSheet === 'film', tip: 'Overlay annotations on Clear Film' }),
+          rbtn('rotate', isBackSide ? 'Back Side' : 'Flip Side', () => {
+            flipSheetSide?.(targetOverlay);
+            renderRibbon();
+          }, { on: isBackSide, tip: 'Flip Tracing Paper or Clear Film between Front and Back side (opposite side stays locked & visible through the sheet)' }),
           rbtn('rect', 'Base Board', () => {
             if (setSheet) setSheet('base');
             renderRibbon();
           }, { on: activeSheet === 'base' }),
         ),
-        grp('Commit to Board',
+        grp('Transfer & Back Side',
+          stack(
+            sbtn('dup', 'Copy → Back', () => { copySelectionToSheet?.(targetOverlay, 'back'); renderRibbon(); }, { tip: 'Copy selection onto the Back side of Tracing/Film so you can modify it without changing the Front layout' }),
+            sbtn('commit', 'Move → Back', () => { moveSelectionToSheet?.(targetOverlay, 'back'); renderRibbon(); }, { tip: 'Move selection onto the Back side of Tracing/Film' }),
+          ),
           stack(
             sbtn('dup', 'Copy → Board', () => copySelectionToSheet?.('base'), { tip: 'Copy selected overlay items onto the main board' }),
             sbtn('commit', 'Move → Board', () => moveSelectionToSheet?.('base'), { tip: 'Move selected overlay items onto the main board' }),
@@ -1229,6 +1241,9 @@ export function initVisioStudio(api) {
       { label: 'Match Size', cat: 'Arrange', run: () => runArrange('match', 'both') },
       { label: 'Tracing Paper Overlay', cat: 'Review', run: () => { toggleSheet?.('tracing', true); setSheet?.('tracing'); renderRibbon(); } },
       { label: 'Clear Film Overlay', cat: 'Review', run: () => { toggleSheet?.('film', true); setSheet?.('film'); renderRibbon(); } },
+      { label: 'Flip Tracing / Film Front ↔ Back Side', cat: 'Review', run: () => { flipSheetSide?.(); renderRibbon(); } },
+      { label: 'Copy Selection to Back Side (Protect Front)', cat: 'Review', run: () => { copySelectionToSheet?.('tracing', 'back'); renderRibbon(); } },
+      { label: 'Move Selection to Back Side (Protect Front)', cat: 'Review', run: () => { moveSelectionToSheet?.('tracing', 'back'); renderRibbon(); } },
       { label: 'Template: Flowchart', cat: 'Template', run: () => loadTemplate('flowchart') },
       { label: 'Template: Swimlanes', cat: 'Template', run: () => loadTemplate('swimlane') },
       { label: 'Template: Network Diagram', cat: 'Template', run: () => loadTemplate('network') },
