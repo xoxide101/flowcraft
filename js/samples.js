@@ -32,6 +32,26 @@ const BOARD = {
     { id: 'scratch', type: 'text', x: 648, y: 560, w: 260, h: 34, size: 24, text: 'write straight on the board' },
     { id: 's2', type: 'stroke', kind: 'marker', width: 5, opacity: 0.95, color: '#2f7a3e', points: [[648, 604], [720, 596], [800, 606], [900, 598]] },
 
+    // ----------------------------------------------------------- flowchart
+    { id: 'fc-title', type: 'text', x: 80, y: 700, w: 520, h: 34, size: 26, text: 'A little flowchart' },
+    { id: 'fc-note', type: 'text', x: 82, y: 744, w: 720, h: 26, size: 15, text: 'Shapes from the Shapes menu; the arrows leave each outline at its own edge.' },
+
+    { id: 'fc-start', type: 'box', shape: 'terminator', label: 'Start', color: 'mint', x: 80, y: 820, w: 170, h: 70 },
+    { id: 'fc-write', type: 'box', shape: 'process', label: 'Write it down', color: 'yellow', x: 310, y: 810, w: 190, h: 90 },
+    { id: 'fc-clear', type: 'box', shape: 'decision', label: 'Clear?', color: 'lemon', x: 560, y: 790, w: 230, h: 130 },
+    { id: 'fc-rewrite', type: 'box', shape: 'document', label: 'Rewrite', color: 'peach', x: 860, y: 790, w: 190, h: 100 },
+    { id: 'fc-file', type: 'box', shape: 'database', label: 'File it', color: 'sky', x: 860, y: 940, w: 190, h: 100 },
+    { id: 'fc-share', type: 'box', shape: 'cloud', label: 'Share the idea', color: 'lavender', x: 860, y: 1090, w: 200, h: 110 },
+    { id: 'fc-data', type: 'box', shape: 'data', label: 'Notes in', color: 'rose', x: 540, y: 1010, w: 200, h: 90 },
+
+    { id: 'fc-a1', type: 'arrow', from: 'fc-start', to: 'fc-write' },
+    { id: 'fc-a2', type: 'arrow', from: 'fc-write', to: 'fc-clear' },
+    { id: 'fc-a3', type: 'arrow', from: 'fc-clear', to: 'fc-rewrite' },
+    { id: 'fc-a4', type: 'arrow', from: 'fc-rewrite', to: 'fc-write' },
+    { id: 'fc-a5', type: 'arrow', from: 'fc-clear', to: 'fc-file' },
+    { id: 'fc-a6', type: 'arrow', from: 'fc-file', to: 'fc-share' },
+    { id: 'fc-a7', type: 'arrow', from: 'fc-data', to: 'fc-write' },
+
     // ------------------------------------------------------- tracing paper
     { id: 't-trace', type: 'text', layer: 'tracing', x: 108, y: 596, w: 240, h: 28, size: 18, text: 'traced on tracing paper' },
     { id: 'trace1', type: 'stroke', layer: 'tracing', kind: 'pen', width: 2.5, opacity: 0.9, color: '#b23a2f', points: [[110, 646], [190, 620], [270, 648], [350, 620]] },

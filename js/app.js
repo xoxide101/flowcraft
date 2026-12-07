@@ -11,7 +11,7 @@ import {
   round1, tiltOf, paperClip, roughRectPoints, pointsPath, arrowSketch,
 } from './vendor/sketch.js';
 import { startSync } from './sync.js?v=3';
-import { sampleBoard } from './samples.js?v=3';
+import { sampleBoard } from './samples.js?v=4';
 import { installCommands } from './commands.js?v=10';
 
 const NOTE_W = 190;
