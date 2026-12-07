@@ -697,6 +697,19 @@ export function initVisioStudio(api) {
     setStatus(ui.focusMode ? 'Focus Mode ON — distraction-free canvas.' : 'Returned to full Visio Studio.');
   }
 
+  function goToStartPoint() {
+    const b = board();
+    if (!b) return;
+    const dockEl = document.getElementById('fc-stencil-dock');
+    const leftInset = (dockEl && !dockEl.hidden && !dockEl.classList.contains('collapsed') && !dockEl.dataset.floating && window.innerWidth > 640)
+      ? Math.round(dockEl.getBoundingClientRect().width + 36)
+      : 36;
+    b.view = { x: leftInset, y: 36, scale: 1, fitted: true };
+    save();
+    render();
+    setStatus('Returned to original start point (0, 0) at 100%.');
+  }
+
   function startPresentation() {
     setFocusMode(true);
     fitView();
@@ -1611,6 +1624,7 @@ export function initVisioStudio(api) {
         ),
         grp('Zoom',
           rbtn('fit', 'Fit Window', () => fitView()),
+          rbtn('undo', 'Start Point', goToStartPoint, { tip: 'Jump back to original start point (0, 0) at 100% with current content' }),
           rbtn('map', 'Pan & Zoom', () => openRightPane('map'), { on: ui.rightOpen && ui.rightTab === 'map' }),
           stack(
             sbtn(null, '100%', () => { board().view.scale = 1; render(); }),
@@ -1715,6 +1729,7 @@ export function initVisioStudio(api) {
       { label: 'Auto-Layout Top-Down', cat: 'Design', run: () => runAutoLayout('TB') },
       { label: 'Auto-Layout Left-Right', cat: 'Design', run: () => runAutoLayout('LR') },
       { label: 'Fit Window', cat: 'View', run: () => fitView() },
+      { label: 'Go to Original Start Point (0, 0 at 100%)', cat: 'View', run: goToStartPoint },
       { label: 'Make Board Fit Content', cat: 'Board', run: makeBoardFitContent },
       { label: 'Make Content Fit Board (Scale Items)', cat: 'Board', run: makeContentFitBoard },
       { label: 'Resize Board Larger (+15%)', cat: 'Board', run: () => resizeBoardBy(1.15) },
