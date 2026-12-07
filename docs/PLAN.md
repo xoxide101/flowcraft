@@ -93,8 +93,8 @@ Today a board has exactly three sheets and a `sheet` name. Make it a list:
 
 ## Additions to the plan
 
-- **Real traces (step 3).** Snap keeps pixels and loses editability. Add a
-  `trace` item — `{ type: 'trace', of: { board, item }, layer }` — that draws the
+- **Real traces (step 3, started in 0.10.0).** A `trace` item —
+  `{ type: 'trace', of: { board, item }, layer }` — draws the
   source item live on the sheet and can be moved, resized and combined. Keep Snap
   as the "freeze it as a picture" option.
 - **`updatedAt` on every item.** Cheap now, painful later: a trace can say "the
@@ -110,6 +110,7 @@ Today a board has exactly three sheets and a `sheet` name. Make it a list:
   drift — and it is the seam a Rust core would slot into.
 - **A small test script.** `node test/commands.mjs`: run `CraftBoard` commands
   against the sample board through the API on :8093 and check the results.
+- **Traces of more than words.** Trace a stroke, picture or arrow, not just a note's text or a box's label; and let a trace survive its source being deleted by becoming an ordinary note.
 - **Trace diffs.** A trace could show what changed in its source since it was taken, not just that it changed.
 - **Arrow labels and waypoints.** Route around shapes, let a link carry a word (yes/no), and keep a mid-point you can drag.
 - **Command palette soon.** An S job now that the command layer exists: a `?`

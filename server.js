@@ -33,7 +33,7 @@ const MAX_HISTORY = 40;
 const NOTE_W = 190;
 const NOTE_H = 150;
 
-const TYPES = new Set(['note', 'text', 'box', 'image', 'stroke', 'arrow']);
+const TYPES = new Set(['note', 'text', 'box', 'image', 'stroke', 'arrow', 'trace']);
 const PALETTE = new Set([
   'yellow', 'pink', 'blue', 'green', 'orange', 'white', 'mint',
   'lavender', 'peach', 'sky', 'rose', 'lemon', 'sage', 'grey',
@@ -130,6 +130,16 @@ function normItem(raw, layerOverride) {
       }
       if (typeof raw.color === 'string' && raw.color) it.color = raw.color.slice(0, 40);
       break;
+    case 'trace': {
+      const of = raw.of && typeof raw.of === 'object' ? raw.of : {};
+      if (!of.item) throw httpError(400, 'trace.of.item is required');
+      it.x = num(raw.x, 0);
+      it.y = num(raw.y, 0);
+      it.w = clampNum(raw.w, 80, 4000, 190);
+      it.h = clampNum(raw.h, 70, 4000, 150);
+      it.of = { board: str(of.board, '').slice(0, 80), item: String(of.item).slice(0, 80) };
+      break;
+    }
     case 'image':
       if (typeof raw.src !== 'string' || !raw.src) throw httpError(400, 'image.src is required');
       it.src = raw.src.slice(0, 4000000);

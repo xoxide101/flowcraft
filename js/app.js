@@ -12,7 +12,7 @@ import {
 } from './vendor/sketch.js';
 import { startSync } from './sync.js?v=3';
 import { sampleBoard } from './samples.js?v=4';
-import { installCommands } from './commands.js?v=10';
+import { installCommands } from './commands.js?v=12';
 
 const NOTE_W = 190;
 const NOTE_H = 150;
@@ -815,10 +815,17 @@ function drawBoxes(b) {
   }
 }
 
+function traceSource(it) {
+  if (!it.of) return null;
+  const b = it.of.board === board().id ? board() : state.boards.find((x) => x.id === it.of.board);
+  return b ? b.items.find((x) => x.id === it.of.item) || null : null;
+}
+
 function drawNotes(b) {
   const live = new Set();
   for (const it of b.items) {
-    if (it.type !== 'note') continue;
+    const isTrace = it.type === 'trace';
+    if (!isTrace && it.type !== 'note') continue;
     live.add(it.id);
     let el = noteEls.get(it.id);
     if (!el) {
@@ -826,16 +833,21 @@ function drawNotes(b) {
       el.className = 'note';
       el.dataset.id = it.id;
       el.innerHTML = '<div class="paper"><div class="note-text" spellcheck="false"></div></div><span class="note-handle" title="Resize"></span>';
-      el.querySelector('.note-text').addEventListener('dblclick', (ev) => {
-        ev.stopPropagation();
-        const item = itemById(el.dataset.id);
-        if (item) beginEdit(el, item);
-      });
+      if (!isTrace) {
+        el.querySelector('.note-text').addEventListener('dblclick', (ev) => {
+          ev.stopPropagation();
+          const item = itemById(el.dataset.id);
+          if (item) beginEdit(el, item);
+        });
+      }
       sheetWorld(layerOf(it)).notes.appendChild(el);
       noteEls.set(it.id, el);
     }
-    const pal = palette(it.color);
+    const src = isTrace ? traceSource(it) : null;
+    const pal = palette(isTrace ? (src && src.color) || 'yellow' : it.color);
     const paper = el.querySelector('.paper');
+    el.classList.toggle('trace', isTrace);
+    el.classList.toggle('missing', isTrace && !src);
     el.style.width = `${it.w}px`;
     el.style.height = `${it.h}px`;
     el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0) rotate(${tiltOf(it)}deg)`;
@@ -847,8 +859,11 @@ function drawNotes(b) {
     }
     el.classList.toggle('selected', selection.has(it.id));
     const textEl = el.querySelector('.note-text');
-    if (document.activeElement !== textEl && textEl.textContent !== (it.text || '')) {
-      textEl.textContent = it.text || '';
+    const shown = isTrace
+      ? (src ? src.text ?? src.label ?? '' : 'source gone')
+      : it.text || '';
+    if (document.activeElement !== textEl && textEl.textContent !== shown) {
+      textEl.textContent = shown;
     }
   }
   for (const [id, el] of noteEls) {
@@ -991,7 +1006,7 @@ function fitFlowLabel(label) {
   let size = 14;
   label.style.fontSize = `${size}px`;
   let guard = 0;
-  while (label.scrollHeight > label.clientHeight + 1 && size > 8 && guard < 24) {
+  while ((label.scrollHeight > label.clientHeight + 1 || label.scrollWidth > label.clientWidth + 1) && size > 8 && guard < 24) {
     size -= 0.5;
     label.style.fontSize = `${size}px`;
     guard += 1;

@@ -503,6 +503,29 @@ body[data-surface="black"] .box.flow .box-label { background: none; }
   box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.25);
 }
 
+/* A trace is a live ghost of another item: no editing, just its current words. */
+.note.trace .paper {
+  border: 1.6px dashed rgba(46, 42, 34, 0.5);
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.07);
+}
+.note.trace .note-text { cursor: default; }
+.note.trace::after {
+  content: 'trace';
+  position: absolute;
+  top: -9px;
+  left: 8px;
+  padding: 2px 5px;
+  border: 1px solid rgba(46, 42, 34, 0.25);
+  border-radius: 6px;
+  background: #fffdf3;
+  color: #6b6355;
+  font: 10px/1.2 system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+}
+.note.trace.missing .paper { filter: grayscale(1); opacity: 0.5; }
+.note.trace.missing::after { content: 'trace — source gone'; }
+
 /* ------------------------------------------------- writing on the board */
 
 .loose {

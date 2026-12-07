@@ -3,6 +3,18 @@
 The version lives here, in `CraftBoard.version` (`js/commands.js`), in the README
 and in the zip name. They should always say the same number.
 
+## 0.10.0
+
+- **Traces.** `{ "type": "trace", "of": { "board", "item" }, "x", "y", "w", "h" }`
+  draws another item live: a note's text or a box's label, in the source's
+  colour, inside a dashed `trace` card. Move and resize it like a note; edit the
+  source and it follows. A missing source says "source gone" and is restored by
+  undo. Traces are ordinary items for selection, stacking, duplicating, deleting
+  and arrows, and they save through the server like any other type.
+- **Every shape checked.** All nine outlines were rendered with labels at the
+  same size; the fit check now measures width as well as height, so a circle or
+  cloud label shrinks instead of touching its rim.
+
 ## 0.9.3
 
 - **Shape labels fit.** A flowchart label now uses the whole inside of its

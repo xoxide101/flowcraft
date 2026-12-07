@@ -40,6 +40,25 @@ carries its own geometry; nothing is positioned by its neighbours.
 7. **Colours, sizes and fonts are board data**, not theme: a board opened
    anywhere should look the same. The look of the *app* is not stored in items.
 
+## Traces
+
+A trace is a live view of one item elsewhere, not a copy:
+
+```json
+{ "id": "t1", "type": "trace", "of": { "board": "b-…", "item": "n4" }, "x": 900, "y": 260, "w": 190, "h": 150 }
+```
+
+- It draws its source's colour and current words (a note's text, or a box's
+  label) inside its own frame; move and resize it like a note, but you cannot
+  type into it. Edit the source and every render updates the trace.
+- If the source is gone, the trace stays where it is and says "source gone"
+  instead of disappearing. Undoing the deletion brings the words back.
+- `of.board` is required to resolve across boards; `of.item` is the item id.
+- A trace is still an item: it selects, stacks, duplicates, deletes and takes
+  arrows. It has no `text` of its own.
+- Limits: only note text and box labels are shown today, and only on the board
+  that is open. Sketches, pictures and arrow traces are follow-ups.
+
 ## Packets: sharing items between boards and apps
 
 `CraftBoard.run('share')` (or with `ids` for a selection) returns a **packet**:

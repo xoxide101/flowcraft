@@ -17,6 +17,7 @@ const FIELDS = {
   stroke: ['points', 'color', 'width', 'opacity', 'kind'],
   image: ['x', 'y', 'w', 'h', 'src'],
   arrow: ['from', 'to', 'x1', 'y1', 'x2', 'y2'],
+  trace: ['x', 'y', 'w', 'h', 'of'],
 };
 
 const PALETTE = new Set([
@@ -64,7 +65,16 @@ export function installCommands(host) {
     if (input.layer && sheetIds().has(input.layer)) it.layer = input.layer;
     Object.assign(it, pick(input, FIELDS[type]));
 
-    if (type === 'note') {
+    if (type === 'trace') {
+      it.x = round(it.x, 0);
+      it.y = round(it.y, 0);
+      it.w = Math.max(80, round(it.w, 190));
+      it.h = Math.max(70, round(it.h, 150));
+      const of = input.of && typeof input.of === 'object' ? input.of : {};
+      const item = text(of.item);
+      if (!item) throw new Error('trace.of.item is required');
+      it.of = { board: text(of.board) || host.board().id, item };
+    } else if (type === 'note') {
       it.x = round(it.x, 0);
       it.y = round(it.y, 0);
       it.w = Math.max(110, round(it.w, 190));
@@ -402,7 +412,7 @@ export function installCommands(host) {
   };
 
   const board = {
-    version: '0.9.3',
+    version: '0.10.0',
     commands: Object.keys(commands).sort(),
     run(name, args = {}) {
       const fn = commands[name];
