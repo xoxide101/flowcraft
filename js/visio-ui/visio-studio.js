@@ -1638,6 +1638,7 @@ export function initVisioStudio(api) {
       { label: 'Make Content Fit Board (Scale Items)', cat: 'Board', run: makeContentFitBoard },
       { label: 'Resize Board Larger (+15%)', cat: 'Board', run: () => resizeBoardBy(1.15) },
       { label: 'Resize Board Smaller (-15%)', cat: 'Board', run: () => resizeBoardBy(0.85) },
+      { label: 'Set Current View as New 100% Base (Bake Zoom)', cat: 'Board', run: bakeViewAsBase },
       { label: 'Format Shape Pane', cat: 'Pane', run: () => openRightPane('format') },
       { label: 'Shape Data Pane', cat: 'Pane', run: () => openRightPane('data') },
       { label: 'Pan & Zoom Minimap', cat: 'Pane', run: () => openRightPane('map') },
@@ -1848,6 +1849,12 @@ export function initVisioStudio(api) {
       text: 'Board+',
       onclick: () => resizeBoardBy(1.15),
     }),
+    el('button', {
+      type: 'button', id: 'vs-bake-base', class: 'vs-sb-btn',
+      title: 'Make what you are looking at right now the new 100% base scale (bakes zoom into shapes)',
+      text: 'Set=100%',
+      onclick: bakeViewAsBase,
+    }),
   );
   const zoomSlider = el('input', {
     id: 'vs-zoom-slider',
@@ -2050,6 +2057,63 @@ export function initVisioStudio(api) {
     renderRibbon();
     fitView();
     setStatus(`Scaled content (${Math.round(factor * 100)}%) to fit inside ${rect.w} × ${rect.h} board.`);
+  }
+
+  function bakeViewAsBase() {
+    const b = board();
+    if (!b) return;
+    const s = b.view?.scale || 1;
+    const ox = b.view?.x || 0;
+    const oy = b.view?.y || 0;
+    if (Math.abs(s - 1) < 0.005 && Math.abs(ox) < 1 && Math.abs(oy) < 1) {
+      return setStatus('Current view is already at 100% base.');
+    }
+    pushUndo();
+    for (const it of b.items) {
+      if (it.type === 'arrow') {
+        if (it.p1) {
+          it.p1.x = Math.round(it.p1.x * s + ox);
+          it.p1.y = Math.round(it.p1.y * s + oy);
+        }
+        if (it.p2) {
+          it.p2.x = Math.round(it.p2.x * s + ox);
+          it.p2.y = Math.round(it.p2.y * s + oy);
+        }
+        continue;
+      }
+      if (it.type === 'stroke' && Array.isArray(it.points)) {
+        for (const pt of it.points) {
+          pt.x = Math.round((pt.x * s + ox) * 10) / 10;
+          pt.y = Math.round((pt.y * s + oy) * 10) / 10;
+        }
+        if (it.width) it.width = Math.max(0.5, Math.round(it.width * s * 10) / 10);
+        continue;
+      }
+      if (it.x != null) it.x = Math.round(it.x * s + ox);
+      if (it.y != null) it.y = Math.round(it.y * s + oy);
+      if (it.w != null) it.w = Math.max(24, Math.round(it.w * s));
+      if (it.h != null) it.h = Math.max(20, Math.round(it.h * s));
+      if (it.fontSize) it.fontSize = Math.max(9, Math.min(96, Math.round(it.fontSize * s)));
+      else if (it.type === 'box' || it.type === 'note') {
+        it.fontSize = Math.max(9, Math.min(96, Math.round(14 * s)));
+      }
+      if (it.type === 'text') it.size = Math.max(10, Math.min(120, Math.round((it.size || 18) * s)));
+    }
+    if (b.pageRect) {
+      b.pageRect = {
+        x: Math.round(b.pageRect.x * s + ox),
+        y: Math.round(b.pageRect.y * s + oy),
+        w: Math.max(200, Math.round(b.pageRect.w * s)),
+        h: Math.max(200, Math.round(b.pageRect.h * s)),
+      };
+    }
+    const prevPct = Math.round(s * 100);
+    b.view = { x: 0, y: 0, scale: 1, fitted: true };
+    save();
+    render();
+    syncPageFrame();
+    syncStatusBar();
+    setStatus(`Baked ${prevPct}% view as the new 100% base — you can now zoom in another 800% or draw at this scale!`);
   }
 
   function resizeBoardBy(mult) {

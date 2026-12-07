@@ -24,7 +24,7 @@ import { SHAPE_PACKS, ALL_SHAPES, visioFlowPath } from './core/shapes.js?v=4';
 import { alignItems, distributeItems, matchSize } from './core/arrange.js?v=1';
 import { initStudioDock } from './core/studio-dock.js?v=2';
 import { initProTools } from './core/protools.js?v=2';
-import { initVisioStudio } from './visio-ui/visio-studio.js?v=21';
+import { initVisioStudio } from './visio-ui/visio-studio.js?v=22';
 
 const NOTE_W = 190;
 const NOTE_H = 150;
@@ -1937,7 +1937,7 @@ function zoomAt(clientX, clientY, factor) {
   const my = clientY - r.top;
   const wx = (mx - b.view.x) / b.view.scale;
   const wy = (my - b.view.y) / b.view.scale;
-  const next = clamp(b.view.scale * factor, 0.15, 4);
+  const next = clamp(b.view.scale * factor, 0.1, 8);
   b.view.scale = next;
   b.view.x = mx - wx * next;
   b.view.y = my - wy * next;
