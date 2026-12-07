@@ -76,8 +76,8 @@ body.visio-studio.vs-touch header.topbar select {
 body.visio-studio header.topbar .btn:hover {
   background: rgba(255, 255, 255, 0.22) !important;
 }
-body.visio-studio header.topbar .surface-field span {
-  display: none;
+body.visio-studio header.topbar .surface-field {
+  display: none !important;
 }
 body.visio-studio header.topbar select option {
   color: #201f1e;
@@ -984,6 +984,63 @@ body.visio-studio.vs-touch .tabbar .tab {
 body.visio-studio.vs-touch .tabbar .tab-add {
   width: 30px !important;
   height: 28px !important;
+}
+
+/* White / Black Board Surface Segmented Switch right next to Board on the bottom bar */
+#vs-surface-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: rgba(0, 0, 0, 0.06);
+  padding: 2px;
+  border-radius: 4px;
+  margin-right: 4px;
+}
+body[data-surface="black"] #vs-surface-toggle {
+  background: rgba(255, 255, 255, 0.08);
+}
+.vs-surf-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px !important;
+  min-height: 20px !important;
+  padding: 0 7px !important;
+  border-radius: 3px !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: #605e5c !important;
+  font-size: 10.5px !important;
+  font-weight: 600 !important;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+.vs-surf-btn .vs-surf-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+}
+.vs-surf-btn[data-surf="white"] .vs-surf-dot { background: #ffffff; }
+.vs-surf-btn[data-surf="black"] .vs-surf-dot { background: #1b1a19; border-color: rgba(255, 255, 255, 0.45); }
+.vs-surf-btn.on {
+  background: #ffffff !important;
+  color: var(--vs-blue) !important;
+  border-color: #d2d0ce !important;
+}
+body[data-surface="black"] .vs-surf-btn {
+  color: #a19f9d !important;
+}
+body[data-surface="black"] .vs-surf-btn.on {
+  background: #323130 !important;
+  color: #77b5fe !important;
+  border-color: #484644 !important;
+}
+body.visio-studio.vs-touch .vs-surf-btn {
+  height: 28px !important;
+  min-height: 28px !important;
+  padding: 0 9px !important;
+  font-size: 12px !important;
 }
 
 /* Sheet Overlay Switcher cleanly docked on the right side of the Page Tabs bar */

@@ -1358,7 +1358,26 @@ export function initVisioStudio(api) {
   const pageTabBar = document.querySelector('nav.tabbar');
   const statusBar = document.querySelector('.statusbar');
   const sheetGroup = statusBar?.querySelector('.sheet-group');
+  const surfWhiteBtn = el('button', {
+    type: 'button',
+    class: 'vs-surf-btn',
+    'data-surf': 'white',
+    'aria-pressed': 'true',
+    title: 'White board surface',
+    onclick: () => { setSurface('white'); syncStatusBar(); renderRibbon(); },
+  }, el('span', { class: 'vs-surf-dot', 'aria-hidden': 'true' }), el('span', { text: 'White' }));
+  const surfBlackBtn = el('button', {
+    type: 'button',
+    class: 'vs-surf-btn',
+    'data-surf': 'black',
+    'aria-pressed': 'false',
+    title: 'Black board surface',
+    onclick: () => { setSurface('black'); syncStatusBar(); renderRibbon(); },
+  }, el('span', { class: 'vs-surf-dot', 'aria-hidden': 'true' }), el('span', { text: 'Black' }));
+  const surfToggle = el('div', { id: 'vs-surface-toggle', role: 'group', 'aria-label': 'Board surface' }, surfWhiteBtn, surfBlackBtn);
+
   if (pageTabBar && sheetGroup) {
+    sheetGroup.insertBefore(surfToggle, sheetGroup.firstChild);
     pageTabBar.append(sheetGroup);
   }
 
@@ -1451,6 +1470,11 @@ export function initVisioStudio(api) {
     const pct = Math.round((b.view.scale || 1) * 100);
     zoomSlider.value = String(Math.max(25, Math.min(250, pct)));
     sbMapBtn.classList.toggle('on', ui.rightOpen && ui.rightTab === 'map');
+    const isBlack = b.surface === 'black';
+    surfWhiteBtn.classList.toggle('on', !isBlack);
+    surfWhiteBtn.setAttribute('aria-pressed', String(!isBlack));
+    surfBlackBtn.classList.toggle('on', isBlack);
+    surfBlackBtn.setAttribute('aria-pressed', String(isBlack));
     const statusEl = document.getElementById('status');
     if (statusEl && statusEl.textContent && statusEl.textContent.startsWith('Drag empty space to select')) {
       statusEl.textContent = 'Ready';
