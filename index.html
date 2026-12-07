@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>WBcraft — the idea board</title>
+    <title>FlowCraft — Visio Diagramming Studio</title>
     <meta name="description" content="A local-first idea board: write notes, circle them, drag them into boxes and link ideas together." />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#1a1c20" />
@@ -14,7 +14,7 @@
     <header class="topbar">
       <div class="brand">
         <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-        <h1>WBcraft</h1>
+        <h1>FlowCraft</h1>
       </div>
 
       <div class="tools" role="toolbar" aria-label="Tools">
@@ -98,6 +98,13 @@
             <svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3.8 6.4V3.8h2.6M13.6 3.8h2.6v2.6M16.2 13.6v2.6h-2.6M6.4 16.2H3.8v-2.6" stroke-dasharray="2 2"/><path d="M6.6 12.6h6.8"/></svg>
             <span class="tool-label">Trace</span>
           </button>
+          <button class="tool" data-arrange="align:left" data-tip="Align Left" aria-label="Align Left"><span class="tool-label">⫷ L</span></button>
+          <button class="tool" data-arrange="align:center" data-tip="Align Center" aria-label="Align Center"><span class="tool-label">⫿ C</span></button>
+          <button class="tool" data-arrange="align:top" data-tip="Align Top" aria-label="Align Top"><span class="tool-label">⊤ T</span></button>
+          <button class="tool" data-arrange="align:middle" data-tip="Align Middle" aria-label="Align Middle"><span class="tool-label">⊟ M</span></button>
+          <button class="tool" data-arrange="dist:h" data-tip="Distribute Horizontally (3+)" aria-label="Distribute Horizontally"><span class="tool-label">⇔ H</span></button>
+          <button class="tool" data-arrange="dist:v" data-tip="Distribute Vertically (3+)" aria-label="Distribute Vertically"><span class="tool-label">⇕ V</span></button>
+          <button class="tool" data-arrange="match:both" data-tip="Match Size to First Selected" aria-label="Match Size"><span class="tool-label">⊞ Size</span></button>
           <button class="tool danger" id="remove" data-tip="Delete selection (Del)" aria-label="Delete selection">
             <svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4.6 6.2h10.8M8 6.2V4.2h4v2M6.2 6.2l.7 9.6h6.2l.7-9.6M8.6 9v4M11.4 9v4"/></svg>
             <span class="tool-label">Delete</span>
@@ -167,6 +174,15 @@
     </div>
 
     <main id="stage">
+      <aside id="fc-stencil-dock" class="fc-stencil-dock" aria-label="Visio Shape Stencils">
+        <div class="fc-dock-head">
+          <span class="fc-dock-title">Shapes</span>
+          <input id="fc-dock-search" type="search" placeholder="Filter…" autocomplete="off" aria-label="Filter shapes" />
+          <button type="button" id="fc-dock-toggle" class="fc-dock-toggle" aria-expanded="true" title="Collapse or expand shape dock">◂</button>
+        </div>
+        <div id="fc-dock-tabs" class="fc-dock-tabs" role="tablist"></div>
+        <div id="fc-dock-grid" class="fc-dock-grid"></div>
+      </aside>
       <div id="world">
         <svg id="grid" aria-hidden="true">
           <defs>

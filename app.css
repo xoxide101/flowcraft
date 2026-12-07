@@ -1699,3 +1699,127 @@ body[data-tool="rule"] #stage { cursor: crosshair; }
   }
   .stencil-grid { max-height: none; }
 }
+
+/* FlowCraft Visio Stencil Dock & Connector Labels */
+.fc-stencil-dock {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  bottom: 10px;
+  width: 214px;
+  z-index: 18;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(32, 31, 30, 0.14);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  backdrop-filter: blur(8px);
+  color: #201f1e;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+body[data-surface="black"] .fc-stencil-dock {
+  background: rgba(27, 26, 25, 0.94);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #f3f2f1;
+}
+.fc-stencil-dock.collapsed {
+  width: auto;
+  bottom: auto;
+  padding: 4px 6px;
+}
+.fc-stencil-dock.collapsed .fc-dock-title,
+.fc-stencil-dock.collapsed #fc-dock-search,
+.fc-stencil-dock.collapsed .fc-dock-tabs,
+.fc-stencil-dock.collapsed .fc-dock-grid {
+  display: none;
+}
+.fc-dock-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.fc-dock-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+#fc-dock-search {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(128, 128, 128, 0.28);
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+}
+.fc-dock-toggle {
+  border: 1px solid rgba(128, 128, 128, 0.28);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  padding: 3px 7px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.fc-dock-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.fc-pack-tab {
+  border: 1px solid rgba(128, 128, 128, 0.25);
+  border-radius: 999px;
+  padding: 2px 7px;
+  background: transparent;
+  color: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.fc-pack-tab.on {
+  background: #0078d4;
+  border-color: #0078d4;
+  color: #ffffff;
+}
+.fc-dock-grid {
+  flex: 1;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 5px;
+  align-content: start;
+}
+.fc-dock-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 4px;
+  border-radius: 8px;
+  border: 1px solid rgba(128, 128, 128, 0.22);
+  background: rgba(128, 128, 128, 0.05);
+  color: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: grab;
+  text-align: center;
+}
+.fc-dock-tile:hover {
+  border-color: #0078d4;
+  background: rgba(0, 120, 212, 0.1);
+}
+.fc-dock-tile svg {
+  stroke: currentColor;
+  fill: rgba(0, 120, 212, 0.12);
+}
+@media (max-width: 780px) {
+  .fc-stencil-dock:not(.collapsed) {
+    width: 176px;
+  }
+}

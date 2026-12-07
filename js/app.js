@@ -14,11 +14,19 @@ import { startSync } from './sync.js?v=3';
 import { sampleBoard } from './samples.js?v=4';
 import { installCommands } from './commands.js?v=18';
 import { parseVisio } from './visio.js?v=2';
+import { BoardIndex } from './core/index.js?v=1';
+import { DeltaHistory, captureState, applyDelta } from './core/history.js?v=1';
+import { saveToIDB, loadFromIDB } from './core/storage.js?v=1';
+import {
+  shapePorts, portPoint, nearestPort, bestPortPair, routeOrthogonal, computeSnapGuides, itemRect,
+} from './core/geometry.js?v=1';
+import { SHAPE_PACKS, ALL_SHAPES, visioFlowPath } from './core/shapes.js?v=1';
+import { alignItems, distributeItems, matchSize } from './core/arrange.js?v=1';
 
 const NOTE_W = 190;
 const NOTE_H = 150;
 const GRID = 26; // the pin dots on the surface, and the snap points
-const STORE_KEY = 'wbcraft.v1';
+const STORE_KEY = 'flowcraft.v1';
 const MAX_UNDO = 80;
 const HAND_FONT = '"Segoe Print", "Bradley Hand", "Comic Sans MS", "Chalkboard SE", cursive';
 const UI_FONT = '600 12px "Inter", "Segoe UI", system-ui, sans-serif';
@@ -222,8 +230,8 @@ const menuEl = $('#menu');
 // ------------------------------------------------------------------- state
 
 let state;
-let undoStack = [];
-let redoStack = [];
+const history = new DeltaHistory(MAX_UNDO);
+const boardIndex = new BoardIndex();
 let tool = 'select';
 let noteColor = 'yellow';
 let selection = new Set();
@@ -258,7 +266,7 @@ function board() {
 const uid = () => Math.random().toString(36).slice(2, 10);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const centre = (it) => ({ x: it.x + (it.w || 0) / 2, y: it.y + (it.h || 0) / 2 });
-const itemById = (id) => board().items.find((i) => i.id === id);
+const itemById = (id) => boardIndex.get(board(), id);
 
 function escapeHtml(text) {
   return String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -363,6 +371,7 @@ let saveTimer = 0;
 let sync = null;
 
 function save() {
+  history.finalize((id) => state.boards.find((x) => x.id === id));
   clearTimeout(saveTimer);
   saveTimer = setTimeout(writeNow, 180);
   if (sync) sync.markDirty();
@@ -370,73 +379,84 @@ function save() {
 
 function writeNow() {
   clearTimeout(saveTimer);
+  saveToIDB(state.boards, state.active).catch(() => {});
   try {
-    localStorage.setItem(STORE_KEY, JSON.stringify({ boards: state.boards, active: state.active }));
+    const serialized = JSON.stringify({ boards: state.boards, active: state.active });
+    // Avoid blowing past localStorage's ~5 MB cap when large images/diagrams live in IndexedDB
+    if (serialized.length < 3_500_000) {
+      localStorage.setItem(STORE_KEY, serialized);
+    }
   } catch (err) {
-    console.warn('WBcraft: could not save the board', err);
-    setStatus('Could not save — this browser may be out of storage.');
+    console.warn('FlowCraft: localStorage fallback full (saved in IndexedDB)', err);
   }
 }
 
 // -------------------------------------------------------------------- undo
 
 function snapshot() {
-  return JSON.stringify(board().items);
+  return captureState(board().items);
 }
 
 // `made` is a board this step created (a torn-off sheet). Undo removes it and
 // redo puts it back, so the board list follows the same history as the items.
 function pushUndo(snap, made) {
-  undoStack.push({ boardId: board().id, snap: snap || snapshot(), ...(made ? { made } : {}) });
-  if (undoStack.length > MAX_UNDO) undoStack.shift();
-  redoStack.length = 0;
+  const getB = (id) => state.boards.find((x) => x.id === id);
+  history.finalize(getB);
+  const pre = snap && snap.map ? snap : (typeof snap === 'string' ? captureState(JSON.parse(snap)) : snapshot());
+  history.push(board().id, pre, made);
+  refreshHistory();
 }
 
 function undo() {
-  const entry = undoStack.pop();
+  const getB = (id) => state.boards.find((x) => x.id === id);
+  const entry = history.popUndo(getB);
   if (!entry) return setStatus('Nothing left to undo.');
-  const b = state.boards.find((x) => x.id === entry.boardId);
+  const b = getB(entry.boardId);
   if (!b) return;
-  redoStack.push({ boardId: b.id, snap: JSON.stringify(b.items), ...(entry.made ? { made: entry.made } : {}) });
   if (entry.made) {
     const gone = JSON.parse(entry.made);
     state.boards = state.boards.filter((x) => x.id !== gone.id);
     state.active = Math.max(0, state.boards.findIndex((x) => x.id === b.id));
   }
-  b.items = JSON.parse(entry.snap);
-  // An undo can put an item back on another sheet; rebuild its elements so it
-  // lands in the right world instead of staying where the change put it.
-  for (const it of b.items) forgetItem(it.id);
+  const { items, affected } = applyDelta(b.items, entry.delta, 'undo');
+  b.items = items;
+  boardIndex.invalidate();
+  // Only rebuild DOM for items actually touched by this undo step!
+  for (const id of affected) forgetItem(id);
   selection.clear();
   save();
   render();
+  refreshHistory();
   setStatus('Undone.');
 }
 
 function redo() {
-  const entry = redoStack.pop();
+  const getB = (id) => state.boards.find((x) => x.id === id);
+  const entry = history.popRedo(getB);
   if (!entry) return setStatus('Nothing to redo.');
-  const b = state.boards.find((x) => x.id === entry.boardId);
+  const b = getB(entry.boardId);
   if (!b) return;
-  undoStack.push({ boardId: b.id, snap: JSON.stringify(b.items), ...(entry.made ? { made: entry.made } : {}) });
   if (entry.made) {
     const back = JSON.parse(entry.made);
     if (!state.boards.some((x) => x.id === back.id)) state.boards.push(back);
     state.active = state.boards.findIndex((x) => x.id === back.id);
   }
-  b.items = JSON.parse(entry.snap);
-  for (const it of b.items) forgetItem(it.id);
+  const { items, affected } = applyDelta(b.items, entry.delta, 'redo');
+  b.items = items;
+  boardIndex.invalidate();
+  for (const id of affected) forgetItem(id);
   selection.clear();
   save();
   render();
+  refreshHistory();
   setStatus('Redone.');
 }
 
 function refreshHistory() {
   const undoBtn = $('#undo');
   const redoBtn = $('#redo');
-  if (undoBtn) undoBtn.disabled = !undoStack.length;
-  if (redoBtn) redoBtn.disabled = !redoStack.length;
+  if (undoBtn) undoBtn.disabled = !history.canUndo;
+  if (redoBtn) redoBtn.disabled = !history.canRedo;
 }
 
 // ---------------------------------------------------------------- geometry
@@ -501,20 +521,14 @@ function arrowShape(it, ends) {
   const head = Math.min(15, 8 + length * 0.06);
   let curve;
   let control;
+  let mid;
   if (style.line === 'routed' || style.line === 'orthogonal') {
-    // Keep Visio's waypoints when they exist; otherwise make the simple
-    // right-angle route Visio uses for a connector between two shapes.
+    // Keep Visio's waypoints when they exist; otherwise use the port-aware
+    // orthogonal router that exits perpendicular to glue ports and avoids shapes.
     const route = style.line === 'routed' && ends.route?.length
       ? ends.route
       : style.line === 'orthogonal'
-        ? (() => {
-          const mx = (ends.p1.x + ends.p2.x) / 2;
-          const my = (ends.p1.y + ends.p2.y) / 2;
-          if (Math.abs(ends.p1.x - ends.p2.x) < 4 || Math.abs(ends.p1.y - ends.p2.y) < 4) {
-            return [{ x: mx, y: my }];
-          }
-          return [{ x: mx, y: ends.p1.y }, { x: mx, y: ends.p2.y }];
-        })()
+        ? routeOrthogonal(ends.p1, ends.p2, ends.fromRect, ends.toRect)
         : [];
     const points = [ends.p1, ...route, ends.p2].filter((p, i, all) => (
       i === 0 || Math.hypot(p.x - all[i - 1].x, p.y - all[i - 1].y) > 0.5
@@ -522,13 +536,36 @@ function arrowShape(it, ends) {
     if (points.length < 2) points.push(ends.p2);
     curve = points.map((p, i) => `${i ? 'L' : 'M'}${round1(p.x)} ${round1(p.y)}`).join(' ');
     control = points[Math.max(0, points.length - 2)];
+    // True geometric midpoint along polyline segments for connector labels
+    let totalLen = 0;
+    const segs = [];
+    for (let i = 1; i < points.length; i += 1) {
+      const len = Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+      segs.push([points[i - 1], points[i], len]);
+      totalLen += len;
+    }
+    let half = totalLen / 2;
+    mid = points[0];
+    for (const [a, b, len] of segs) {
+      if (half <= len || len === 0) {
+        const t = len > 0 ? half / len : 0;
+        mid = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+        break;
+      }
+      half -= len;
+    }
   } else if (style.line === 'straight') {
     control = { x: (ends.p1.x + ends.p2.x) / 2, y: (ends.p1.y + ends.p2.y) / 2 };
+    mid = control;
     curve = `M${round1(ends.p1.x)} ${round1(ends.p1.y)} L${round1(ends.p2.x)} ${round1(ends.p2.y)}`;
   } else {
     const sketch = arrowSketch(ends.p1, ends.p2, it.id);
     curve = sketch.curve;
     control = sketch.control;
+    mid = {
+      x: 0.25 * ends.p1.x + 0.5 * control.x + 0.25 * ends.p2.x,
+      y: 0.25 * ends.p1.y + 0.5 * control.y + 0.25 * ends.p2.y,
+    };
   }
   const headAt = (from, to) => {
     const angle = Math.atan2(to.y - from.y, to.x - from.x);
@@ -543,6 +580,7 @@ function arrowShape(it, ends) {
     ...style,
     curve,
     heads,
+    mid,
     dot: style.ends === 'dot'
       ? { x: ends.p2.x, y: ends.p2.y, r: Math.max(2.5, head * 0.32) }
       : null,
@@ -557,14 +595,26 @@ function arrowEnds(a) {
     ? a.points.filter((p) => Number.isFinite(p?.x) && Number.isFinite(p?.y))
     : [];
   if (from && to) {
-    return { p1: edgePoint(from, route[0] || centre(to)), p2: edgePoint(to, route.at(-1) || centre(from)), route };
+    const fromRect = itemRect(from);
+    const toRect = itemRect(to);
+    const autoPorts = (!a.fromPort && !a.toPort && a.line === 'orthogonal' && !route.length)
+      ? bestPortPair(from, to)
+      : null;
+    const p1 = (a.fromPort && portPoint(from, a.fromPort))
+      || autoPorts?.p1
+      || edgePoint(from, route[0] || centre(to));
+    const p2 = (a.toPort && portPoint(to, a.toPort))
+      || autoPorts?.p2
+      || edgePoint(to, route.at(-1) || centre(from));
+    return { p1, p2, route, fromRect, toRect };
   }
   if (from) {
     const target = route.at(-1) || { x: a.x2, y: a.y2 };
-    return { p1: edgePoint(from, target), p2: target, route };
+    const p1 = (a.fromPort && portPoint(from, a.fromPort)) || edgePoint(from, target);
+    return { p1, p2: target, route, fromRect: itemRect(from), toRect: null };
   }
   if (Number.isFinite(a.x1) && Number.isFinite(a.y1)) {
-    return { p1: { x: a.x1, y: a.y1 }, p2: { x: a.x2, y: a.y2 }, route };
+    return { p1: { x: a.x1, y: a.y1 }, p2: { x: a.x2, y: a.y2 }, route, fromRect: null, toRect: null };
   }
   return null;
 }
@@ -752,7 +802,7 @@ function applyPositions(ids) {
     else if (it.type === 'text') applyTextPosition(it);
     else if (it.type === 'image') applyImagePosition(it);
   }
-  refreshLinkPositions();
+  refreshLinkPositions(ids);
 }
 
 // Selection is classes and one hidden path per box: no redraw while dragging a marquee.
@@ -941,9 +991,17 @@ function drawBoxes(b) {
     label.style.fontStyle = it.fontStyle || '';
     label.style.textDecoration = it.underline ? 'underline' : '';
     label.style.textAlign = it.align || '';
-    if (it.shape && !it.fontSize) fitFlowLabel(label);
     if (document.activeElement !== label && label.textContent !== (it.label || '')) {
       label.textContent = it.label || '';
+    }
+    if (it.shape && !it.fontSize) {
+      const fitKey = `${it.label || ''}|${it.w}|${it.h}`;
+      if (label.dataset.fitKey !== fitKey) {
+        fitFlowLabel(label);
+        label.dataset.fitKey = fitKey;
+      }
+    } else if (label.dataset.fitKey) {
+      delete label.dataset.fitKey;
     }
   }
   for (const [id, el] of boxEls) {
@@ -1079,6 +1137,7 @@ function inkFor(surface) {
 function drawTexts(b) {
   const live = new Set();
   const ink = inkFor(b.surface);
+  const toMeasure = [];
   for (const it of b.items) {
     if (it.type !== 'text') continue;
     live.add(it.id);
@@ -1105,7 +1164,15 @@ function drawTexts(b) {
     el.style.color = it.ink || ink;
     el.classList.toggle('selected', selection.has(it.id));
     if (document.activeElement !== el && el.textContent !== (it.text || '')) el.textContent = it.text || '';
-    // the writing measures itself once, so marquee, links and export know its size
+    const mKey = `${it.text || ''}|${it.size || ''}|${it.fontWeight || ''}|${it.fontStyle || ''}`;
+    if (el.dataset.mKey !== mKey || !it.w) {
+      el.dataset.mKey = mKey;
+      toMeasure.push([el, it]);
+    }
+  }
+  // Batch layout reads in a second pass after DOM writes to prevent layout thrashing
+  for (let i = 0; i < toMeasure.length; i += 1) {
+    const [el, it] = toMeasure[i];
     const w = Math.round(el.offsetWidth);
     const h = Math.round(el.offsetHeight);
     if (w && (it.w !== w || it.h !== h)) {
@@ -1216,11 +1283,17 @@ function drawInk(b) {
       sheetWorld(layerOf(it)).ink.appendChild(path);
       inkEls.set(it.id, path);
     }
-    path.setAttribute('d', strokePath(it.kind === 'line' ? lineRoute(it.line, it.points, it.id) : it.points));
+    const pts = it.points;
+    const last = pts[pts.length - 1];
+    const sig = `${pts.length}|${pts[0][0]},${pts[0][1]}|${last[0]},${last[1]}|${it.kind || ''}|${it.line || ''}|${it.color || ''}|${it.width || ''}|${it.opacity ?? ''}`;
+    if (path.dataset.sig !== sig) {
+      path.setAttribute('d', strokePath(it.kind === 'line' ? lineRoute(it.line, pts, it.id) : pts));
       path.setAttribute('stroke', it.color);
       path.setAttribute('stroke-width', it.width || 3);
       path.setAttribute('opacity', String(it.opacity ?? (it.kind === 'line' ? 1 : 0.9)));
       path.setAttribute('stroke-linecap', it.kind === 'highlighter' ? 'butt' : 'round');
+      path.dataset.sig = sig;
+    }
   }
   for (const [id, path] of inkEls) {
     if (!live.has(id)) {
@@ -1233,63 +1306,10 @@ function drawInk(b) {
 // Box outlines are drawn by hand into their own layer: two passes of a wobbly
 // line, so a box reads as a marker loop rather than a border.
 // One <g> per box, drawn at its own origin, so moving the box is a transform.
-const FLOW_SHAPES = {
-  process: 'Process',
-  decision: 'Decision',
-  terminator: 'Start / end',
-  data: 'Data',
-  document: 'Document',
-  database: 'Store',
-  hexagon: 'Prepare',
-  circle: 'Circle',
-  cloud: 'Cloud',
-  manualInput: 'Manual input',
-  delay: 'Delay',
-  display: 'Display',
-  internalStorage: 'Internal storage',
-  offPage: 'Off-page link',
-  subprocess: 'Subprocess',
-};
+const FLOW_SHAPES = ALL_SHAPES;
 
-// Flowchart outlines, in the box's own coordinates, drawn with the same marker
-// stroke as a hand-drawn box so a diagram sits on the board.
 function flowPath(shape, w, h) {
-  const r = Math.min(h / 2, 36);
-  switch (shape) {
-    case 'process':
-      return `M ${r} 0 H ${w - r} Q ${w} 0 ${w} ${r} V ${h - r} Q ${w} ${h} ${w - r} ${h} H ${r} Q 0 ${h} 0 ${h - r} V ${r} Q 0 0 ${r} 0 Z`;
-    case 'decision':
-      return `M ${w / 2} 0 L ${w} ${h / 2} L ${w / 2} ${h} L 0 ${h / 2} Z`;
-    case 'terminator':
-      return `M ${w / 2} 0 H ${w - h / 2} A ${h / 2} ${h / 2} 0 0 1 ${w - h / 2} ${h} H ${w / 2} A ${h / 2} ${h / 2} 0 0 1 ${w / 2} 0 Z`;
-    case 'data':
-      return `M ${w * 0.18} 0 H ${w} L ${w * 0.82} ${h} H 0 Z`;
-    case 'document':
-      return `M 0 0 H ${w} V ${h * 0.78} C ${w * 0.7} ${h * 1.02} ${w * 0.46} ${h * 0.6} ${w * 0.22} ${h * 0.86} S ${w * 0.06} ${h * 0.95} 0 ${h * 0.8} Z`;
-    case 'database':
-      return `M 0 ${h * 0.14} A ${w / 2} ${h * 0.14} 0 0 1 ${w} ${h * 0.14} V ${h * 0.86} A ${w / 2} ${h * 0.14} 0 0 1 0 ${h * 0.86} Z`
-        + ` M 0 ${h * 0.14} A ${w / 2} ${h * 0.14} 0 0 0 ${w} ${h * 0.14}`;
-    case 'hexagon':
-      return `M ${w * 0.24} 0 H ${w * 0.76} L ${w} ${h / 2} L ${w * 0.76} ${h} H ${w * 0.24} L 0 ${h / 2} Z`;
-    case 'circle':
-      return `M 0 ${h / 2} A ${w / 2} ${h / 2} 0 1 1 ${w} ${h / 2} A ${w / 2} ${h / 2} 0 1 1 0 ${h / 2} Z`;
-    case 'cloud':
-      return `M ${w * 0.24} ${h * 0.86} C ${w * 0.02} ${h * 0.8} ${w * 0.02} ${h * 0.48} ${w * 0.2} ${h * 0.44} C ${w * 0.18} ${h * 0.18} ${w * 0.44} ${h * 0.02} ${w * 0.58} ${h * 0.16} C ${w * 0.7} ${h * 0.02} ${w * 0.94} ${h * 0.12} ${w * 0.92} ${h * 0.34} C ${w * 1.06} ${h * 0.5} ${w * 0.98} ${h * 0.82} ${w * 0.78} ${h * 0.86} Z`;
-    case 'manualInput':
-      return `M 0 ${h * 0.18} L ${w} 0 V ${h} H 0 Z`;
-    case 'delay':
-      return `M 0 0 H ${w * 0.58} C ${w * 1.02} ${h * 0.12} ${w * 1.02} ${h * 0.88} ${w * 0.58} ${h} H 0 Z`;
-    case 'display':
-      return `M ${w * 0.16} 0 H ${w * 0.82} L ${w} ${h / 2} L ${w * 0.82} ${h} H ${w * 0.16} L 0 ${h / 2} Z`;
-    case 'internalStorage':
-      return `M 0 0 H ${w} V ${h} H 0 Z M 0 ${h * 0.2} H ${w} M 0 ${h * 0.8} H ${w}`;
-    case 'offPage':
-      return `M 0 0 H ${w} V ${h * 0.7} L ${w / 2} ${h} L 0 ${h * 0.7} Z`;
-    case 'subprocess':
-      return `M 0 0 H ${w} V ${h} H 0 Z M ${w * 0.12} 0 V ${h} M ${w * 0.88} 0 V ${h}`;
-    default:
-      return '';
-  }
+  return visioFlowPath(shape, w, h);
 }
 
 // The inside of a shape is smaller than its box, so shrink the label until the
@@ -1338,7 +1358,14 @@ function drawShapes(b) {
     g.setAttribute('transform', angle
       ? `translate(${it.x} ${it.y}) rotate(${angle} ${it.w / 2} ${it.h / 2})`
       : `translate(${it.x} ${it.y})`);
-    g.innerHTML = boxShapeMarkup(it, stroke);
+    const sig = `${it.shape || ''}|${it.w}|${it.h}|${it.fill || ''}|${it.color || ''}|${it.stroke || ''}|${it.strokeWidth || ''}|${it.fillOpacity ?? ''}|${it.container ? 1 : 0}|${stroke}`;
+    if (g.dataset.sig !== sig) {
+      g.innerHTML = boxShapeMarkup(it, stroke);
+      g.dataset.sig = sig;
+    } else {
+      const selPath = g.querySelector('.sel');
+      if (selPath) selPath.style.display = selection.has(it.id) ? '' : 'none';
+    }
   }
   for (const [id, g] of shapeEls) {
     if (!live.has(id)) {
@@ -1364,8 +1391,41 @@ function redrawBoxShape(it) {
     if (!g.parentNode) sheetWorld(layerOf(it)).shapes.appendChild(g);
 }
 
-// Links are two paths per arrow, kept in a map so a drag can rewrite just their
-// `d` attributes instead of re-parsing the whole layer.
+function editLinkLabel(id) {
+  const it = itemById(id);
+  if (!it || it.type !== 'arrow') return;
+  const next = window.prompt('Connector label (e.g. Yes, No, HTTPS):', it.label || '');
+  if (next === null) return;
+  const trimmed = next.trim();
+  if (trimmed === (it.label || '')) return;
+  pushUndo();
+  if (trimmed) it.label = trimmed;
+  else delete it.label;
+  save();
+  render();
+}
+
+function updateLinkLabelEl(parts, it, look) {
+  if (!parts.labelG) return;
+  const text = (it.label || '').trim();
+  if (!text || !look.mid) {
+    parts.labelG.style.display = 'none';
+    return;
+  }
+  const w = Math.max(28, text.length * 7.2 + 14);
+  const h = 20;
+  parts.labelG.style.display = '';
+  parts.labelG.setAttribute('transform', `translate(${round1(look.mid.x)} ${round1(look.mid.y)})`);
+  parts.labelBg.setAttribute('x', round1(-w / 2));
+  parts.labelBg.setAttribute('y', round1(-h / 2));
+  parts.labelBg.setAttribute('width', round1(w));
+  parts.labelBg.setAttribute('height', h);
+  parts.labelBg.setAttribute('stroke', look.color);
+  parts.labelTxt.textContent = text;
+}
+
+// Links are two paths per arrow + interactive hit target & optional label pill,
+// kept in a map so a drag can rewrite just their attributes without re-parsing.
 function drawLinks(b) {
   const live = new Set();
   for (const it of b.items) {
@@ -1389,7 +1449,39 @@ function drawLinks(b) {
       host.appendChild(head);
       const dot = document.createElementNS(SVG_NS, 'circle');
       host.appendChild(dot);
-      parts = { curve, head, dot };
+      const hit = document.createElementNS(SVG_NS, 'path');
+      hit.setAttribute('fill', 'none');
+      hit.setAttribute('stroke', 'transparent');
+      hit.setAttribute('stroke-width', '14');
+      hit.style.pointerEvents = 'stroke';
+      hit.style.cursor = 'pointer';
+      hit.addEventListener('dblclick', (ev) => {
+        ev.stopPropagation();
+        editLinkLabel(it.id);
+      });
+      host.appendChild(hit);
+      const labelG = document.createElementNS(SVG_NS, 'g');
+      labelG.setAttribute('class', 'link-label-g');
+      labelG.style.pointerEvents = 'all';
+      labelG.style.cursor = 'pointer';
+      const labelBg = document.createElementNS(SVG_NS, 'rect');
+      labelBg.setAttribute('rx', '6');
+      labelBg.setAttribute('fill', '#ffffff');
+      labelBg.setAttribute('stroke-width', '1.2');
+      const labelTxt = document.createElementNS(SVG_NS, 'text');
+      labelTxt.setAttribute('text-anchor', 'middle');
+      labelTxt.setAttribute('dominant-baseline', 'central');
+      labelTxt.setAttribute('font-size', '11');
+      labelTxt.setAttribute('font-weight', '600');
+      labelTxt.setAttribute('fill', '#201f1e');
+      labelG.appendChild(labelBg);
+      labelG.appendChild(labelTxt);
+      labelG.addEventListener('dblclick', (ev) => {
+        ev.stopPropagation();
+        editLinkLabel(it.id);
+      });
+      host.appendChild(labelG);
+      parts = { curve, head, dot, hit, labelG, labelBg, labelTxt };
       linkEls.set(it.id, parts);
     }
     const look = arrowShape(it, ends);
@@ -1397,6 +1489,7 @@ function drawLinks(b) {
     parts.curve.setAttribute('stroke-width', look.width);
     parts.curve.setAttribute('stroke-dasharray', look.dashArray);
     parts.curve.setAttribute('d', look.curve);
+    parts.hit.setAttribute('d', look.curve);
     parts.head.setAttribute('stroke', look.color);
     parts.head.setAttribute('stroke-width', look.width);
     parts.head.setAttribute('d', look.heads || '');
@@ -1409,19 +1502,24 @@ function drawLinks(b) {
     } else {
       parts.dot.style.display = 'none';
     }
+    updateLinkLabelEl(parts, it, look);
   }
   for (const [id, parts] of linkEls) {
     if (!live.has(id)) {
       parts.curve.remove();
       parts.head.remove();
       parts.dot.remove();
+      if (parts.hit) parts.hit.remove();
+      if (parts.labelG) parts.labelG.remove();
       linkEls.delete(id);
     }
   }
 }
 
-function refreshLinkPositions() {
-  for (const it of board().items) {
+function refreshLinkPositions(movedIds = null) {
+  const b = board();
+  const arrows = movedIds ? boardIndex.linksFor(b, movedIds) : b.items;
+  for (const it of arrows) {
     if (it.type !== 'arrow') continue;
     const parts = linkEls.get(it.id);
     if (!parts) continue;
@@ -1431,6 +1529,7 @@ function refreshLinkPositions() {
     parts.curve.setAttribute('d', look.curve);
     parts.curve.setAttribute('stroke-dasharray', look.dashArray);
     parts.curve.setAttribute('stroke-width', look.width);
+    if (parts.hit) parts.hit.setAttribute('d', look.curve);
     parts.head.setAttribute('d', look.heads || '');
     if (look.dot) {
       parts.dot.setAttribute('cx', look.dot.x);
@@ -1439,6 +1538,7 @@ function refreshLinkPositions() {
       parts.dot.setAttribute('fill', look.color);
       parts.dot.style.display = '';
     }
+    updateLinkLabelEl(parts, it, look);
   }
 }
 
@@ -2108,9 +2208,25 @@ function startMove(e) {
   };
   for (const id of ids) {
     const it = itemById(id);
-    if (it && it.type !== 'arrow' && it.type !== 'stroke') drag.origin.set(id, { x: it.x, y: it.y });
+    if (it && it.type !== 'arrow' && it.type !== 'stroke') {
+      drag.origin.set(id, { x: it.x, y: it.y, w: it.w || 0, h: it.h || 0 });
+    }
   }
   document.body.classList.add('dragging');
+}
+
+function drawSnapGuides(guides) {
+  if (!guides || !guides.length) {
+    previewSvg.innerHTML = '';
+    return;
+  }
+  const strokeW = Math.max(1, 1.4 / board().view.scale);
+  const dash = `${round1(5 / board().view.scale)} ${round1(4 / board().view.scale)}`;
+  previewSvg.innerHTML = guides.map((g) => (
+    g.axis === 'x'
+      ? `<line x1="${round1(g.pos)}" y1="${round1(g.start)}" x2="${round1(g.pos)}" y2="${round1(g.end)}" stroke="#0078d4" stroke-width="${strokeW}" stroke-dasharray="${dash}" opacity="0.85"/>`
+      : `<line x1="${round1(g.start)}" y1="${round1(g.pos)}" x2="${round1(g.end)}" y2="${round1(g.pos)}" stroke="#0078d4" stroke-width="${strokeW}" stroke-dasharray="${dash}" opacity="0.85"/>`
+  )).join('');
 }
 
 function moveDrag(e) {
@@ -2122,15 +2238,33 @@ function moveDrag(e) {
   let dx = p.x - drag.start.x;
   let dy = p.y - drag.start.y;
   if (Math.abs(dx) + Math.abs(dy) > 1) drag.moved = true;
-  // snap the note under the pointer to the nearest pin dot, and let the rest
-  // of a multi-selection keep its own spacing
+
+  // Smart alignment guides against neighbor edges/centers (hold Alt to free-place)
+  const threshold = 8 / board().view.scale;
+  let snappedX = false;
+  let snappedY = false;
+  if (!e.altKey) {
+    const snap = computeSnapGuides(drag.ids, drag.origin, dx, dy, board().items, layerOf, activeLayer(), threshold);
+    dx = snap.dx;
+    dy = snap.dy;
+    snappedX = snap.snappedX;
+    snappedY = snap.snappedY;
+    drawSnapGuides(snap.guides);
+  } else {
+    previewSvg.innerHTML = '';
+  }
+
+  // Fallback to pin-dot grid snap on axes that didn't align to a neighbor guide
   const first = drag.origin.values().next().value;
-  if (first) {
-    const threshold = 9 / board().view.scale;
-    const snapX = Math.round((first.x + dx) / GRID) * GRID;
-    if (Math.abs(snapX - (first.x + dx)) < threshold) dx = snapX - first.x;
-    const snapY = Math.round((first.y + dy) / GRID) * GRID;
-    if (Math.abs(snapY - (first.y + dy)) < threshold) dy = snapY - first.y;
+  if (first && !e.altKey) {
+    if (!snappedX) {
+      const snapX = Math.round((first.x + dx) / GRID) * GRID;
+      if (Math.abs(snapX - (first.x + dx)) < threshold) dx = snapX - first.x;
+    }
+    if (!snappedY) {
+      const snapY = Math.round((first.y + dy) / GRID) * GRID;
+      if (Math.abs(snapY - (first.y + dy)) < threshold) dy = snapY - first.y;
+    }
   }
   for (const [id, from] of drag.origin) {
     const it = itemById(id);
@@ -2138,7 +2272,7 @@ function moveDrag(e) {
     it.x = Math.round(from.x + dx);
     it.y = Math.round(from.y + dy);
   }
-  // only the notes being carried and the links touching them are touched
+  // only the items being carried and the links touching them are touched
   applyPositions(drag.ids);
 }
 
@@ -2312,6 +2446,9 @@ function forgetItem(id) {
   if (parts) {
     parts.curve.remove();
     parts.head.remove();
+    if (parts.dot) parts.dot.remove();
+    if (parts.hit) parts.hit.remove();
+    if (parts.labelG) parts.labelG.remove();
     linkEls.delete(id);
   }
 }
@@ -2429,29 +2566,82 @@ function marqueeMove(e) {
   applySelection();
 }
 
+function renderPortDots(it, activePortId) {
+  if (!it) return '';
+  const r = Math.max(4, 5 / board().view.scale);
+  return shapePorts(it).map((pt) => {
+    const on = pt.id === activePortId;
+    return `<circle cx="${round1(pt.x)}" cy="${round1(pt.y)}" r="${on ? round1(r * 1.35) : round1(r)}" fill="${on ? '#0078d4' : '#ffffff'}" stroke="#0078d4" stroke-width="${round1(Math.max(1.5, 1.8 / board().view.scale))}"/>`;
+  }).join('');
+}
+
 function startLink(e, itemEl) {
   const p = toWorld(e);
-  linking = { from: itemEl ? itemEl.dataset.id : null, fromPoint: p, to: p };
-  previewSvg.innerHTML = '';
+  const fromId = itemEl ? itemEl.dataset.id : null;
+  const fromItem = fromId ? itemById(fromId) : null;
+  const port = fromItem ? nearestPort(fromItem, p) : null;
+  linking = {
+    from: fromId,
+    fromPort: port ? port.id : null,
+    fromPoint: port || p,
+    to: p,
+    toId: null,
+    toPort: null,
+  };
+  previewSvg.innerHTML = renderPortDots(fromItem, linking.fromPort);
 }
 
 function linkingMove(e) {
   linking.to = toWorld(e);
   const from = linking.from ? itemById(linking.from) : null;
-  const start = from ? edgePoint(from, linking.to) : linking.fromPoint;
-  previewSvg.innerHTML = `<line x1="${round1(start.x)}" y1="${round1(start.y)}" x2="${round1(linking.to.x)}" y2="${round1(linking.to.y)}" stroke="#2f6bd8" stroke-width="2" stroke-dasharray="7 5"/>`;
+  const targetEl = document.elementFromPoint(e.clientX, e.clientY)?.closest('.note, .box, .loose');
+  const toId = targetEl && targetEl.dataset.id !== linking.from ? targetEl.dataset.id : null;
+  const toItem = toId ? itemById(toId) : null;
+  const toPort = toItem ? nearestPort(toItem, linking.to) : null;
+  linking.toId = toId;
+  linking.toPort = toPort ? toPort.id : null;
+
+  const start = (from && linking.fromPort && portPoint(from, linking.fromPort))
+    || (from ? edgePoint(from, toPort || linking.to) : linking.fromPoint);
+  const end = toPort || linking.to;
+  const isOrtho = Boolean(from?.shape || toItem?.shape);
+
+  let lineMarkup;
+  if (isOrtho && start && end) {
+    const mid = routeOrthogonal(start, end, itemRect(from), itemRect(toItem));
+    const pts = [start, ...mid, end];
+    const d = pts.map((pt, i) => `${i ? 'L' : 'M'}${round1(pt.x)} ${round1(pt.y)}`).join(' ');
+    lineMarkup = `<path d="${d}" fill="none" stroke="#0078d4" stroke-width="2.2" stroke-dasharray="7 5"/>`;
+  } else {
+    lineMarkup = `<line x1="${round1(start.x)}" y1="${round1(start.y)}" x2="${round1(end.x)}" y2="${round1(end.y)}" stroke="#0078d4" stroke-width="2" stroke-dasharray="7 5"/>`;
+  }
+  previewSvg.innerHTML = lineMarkup
+    + renderPortDots(from, linking.fromPort)
+    + renderPortDots(toItem, linking.toPort);
 }
 
 function finishLink(e) {
   const targetEl = document.elementFromPoint(e.clientX, e.clientY)?.closest('.note, .box, .loose');
-  const toId = targetEl?.dataset.id || null;
-  const { from, fromPoint, to } = linking;
+  const toId = targetEl?.dataset.id || linking.toId || null;
+  const { from, fromPort, fromPoint, to, toPort } = linking;
+  const fromItem = from ? itemById(from) : null;
+  const toItem = toId ? itemById(toId) : null;
+  const isOrtho = Boolean(fromItem?.shape || toItem?.shape);
   previewSvg.innerHTML = '';
   linking = null;
 
   if (toId && toId !== from) {
     pushUndo();
-    addItem({ id: uid(), type: 'arrow', from, to: toId });
+    const resolvedToPort = toPort || (toItem ? nearestPort(toItem, to)?.id : null);
+    addItem({
+      id: uid(),
+      type: 'arrow',
+      from,
+      to: toId,
+      ...(fromPort ? { fromPort } : {}),
+      ...(resolvedToPort ? { toPort: resolvedToPort } : {}),
+      ...(isOrtho ? { line: 'orthogonal' } : {}),
+    });
     save();
     render();
     return;
@@ -2459,7 +2649,13 @@ function finishLink(e) {
   if (from) {
     pushUndo();
     addItem({
-      id: uid(), type: 'arrow', from, x2: Math.round(to.x), y2: Math.round(to.y),
+      id: uid(),
+      type: 'arrow',
+      from,
+      ...(fromPort ? { fromPort } : {}),
+      ...(isOrtho ? { line: 'orthogonal' } : {}),
+      x2: Math.round(to.x),
+      y2: Math.round(to.y),
     });
     save();
     render();
@@ -2703,6 +2899,7 @@ function onUp(e) {
   if (drag) {
     const mode = drag.mode;
     if (mode === 'move') {
+      previewSvg.innerHTML = '';
       if (drag.moved) {
         const notesToCheck = drag.ids.filter((id) => !drag.carried.has(id));
         assignBoxes(notesToCheck);
@@ -3021,6 +3218,7 @@ function addItem(item) {
     item.origin = { board: board().id, at: new Date().toISOString(), by: authorName() };
   }
   board().items.push(item);
+  boardIndex.onAdd(board(), item);
   return item;
 }
 
@@ -3321,7 +3519,7 @@ function abortGesture() {
   if (drag) {
     if (drag.mode === 'pen') {
       b.items = b.items.filter((i) => i.id !== drag.stroke.id);
-      if (undoStack.length && undoStack[undoStack.length - 1].boardId === b.id) undoStack.pop();
+      if (history.undoStack.length && history.undoStack[history.undoStack.length - 1].boardId === b.id) history.undoStack.pop();
     } else if (drag.mode === 'box' && !drag.moved) {
       b.items = b.items.filter((i) => i.id !== drag.box.id);
     } else if (drag.mode === 'erase' && drag.pushed) {
@@ -4189,6 +4387,10 @@ function boardSvg(only = null) {
       out.push(`<path d="${look.curve}" fill="none" stroke="${look.color}" stroke-width="${look.width}" stroke-linecap="round" stroke-linejoin="round"${look.dashArray ? ` stroke-dasharray="${look.dashArray}"` : ''}/>`);
       if (look.heads) out.push(`<path d="${look.heads}" fill="none" stroke="${look.color}" stroke-width="${look.width}" stroke-linecap="round" stroke-linejoin="round"/>`);
       if (look.dot) out.push(`<circle cx="${look.dot.x}" cy="${look.dot.y}" r="${look.dot.r}" fill="${look.color}"/>`);
+      if (it.label && look.mid) {
+        const lw = Math.max(28, it.label.length * 7.2 + 14);
+        out.push(`<g transform="translate(${round1(look.mid.x)} ${round1(look.mid.y)})"><rect x="${round1(-lw / 2)}" y="-10" width="${round1(lw)}" height="20" rx="6" fill="#ffffff" stroke="${look.color}" stroke-width="1.2"/><text text-anchor="middle" dominant-baseline="central" font-family="Segoe UI, system-ui, sans-serif" font-size="11" font-weight="600" fill="#201f1e">${svgEscape(it.label)}</text></g>`);
+      }
     }
   }
   out.push('</svg>');
@@ -5306,6 +5508,92 @@ state = load();
 setTool('select');
 render();
 if (!board().view.fitted) fitView();
+
+// Wire Visio Arrange (Align / Distribute / Match Size) buttons
+function runArrange(kind, arg) {
+  const items = [...selection].map(itemById).filter((it) => it && it.type !== 'arrow' && it.type !== 'stroke');
+  if (items.length < 2) return setStatus('Select 2 or more shapes to arrange.');
+  pushUndo();
+  let changed = false;
+  if (kind === 'align') changed = alignItems(items, arg);
+  else if (kind === 'dist') changed = distributeItems(items, arg);
+  else if (kind === 'match') changed = matchSize(items, arg);
+  if (!changed) return setStatus(kind === 'dist' ? 'Select 3 or more shapes to distribute.' : 'Nothing to arrange.');
+  save();
+  render();
+  setStatus(`Arranged ${items.length} shapes.`);
+}
+for (const btn of document.querySelectorAll('[data-arrange]')) {
+  btn.addEventListener('click', () => {
+    const [kind, arg] = btn.dataset.arrange.split(':');
+    runArrange(kind, arg);
+  });
+}
+
+// Docked Collapsible Visio Stencil Sidebar
+(function initVisioDock() {
+  const dock = $('#fc-stencil-dock');
+  const toggle = $('#fc-dock-toggle');
+  const tabs = $('#fc-dock-tabs');
+  const grid = $('#fc-dock-grid');
+  const search = $('#fc-dock-search');
+  if (!dock || !tabs || !grid) return;
+
+  let activePack = 'all';
+  const renderDock = () => {
+    const q = (search?.value || '').trim().toLowerCase();
+    const packs = activePack === 'all' ? SHAPE_PACKS : SHAPE_PACKS.filter((p) => p.id === activePack);
+    grid.innerHTML = '';
+    for (const pack of packs) {
+      for (const [id, name] of pack.shapes) {
+        if (q && !name.toLowerCase().includes(q) && !pack.name.toLowerCase().includes(q)) continue;
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.className = 'fc-dock-tile';
+        tile.title = `${name} (${pack.name}) — click or drag onto canvas`;
+        tile.innerHTML = `${stencilPreview(id, 46, 28)}<span>${escapeHtml(name)}</span>`;
+        tile.addEventListener('pointerdown', (ev) => {
+          if (ev.button === 0) beginStencilDrag(ev, id);
+        });
+        tile.addEventListener('click', () => addFlow(id));
+        grid.appendChild(tile);
+      }
+    }
+  };
+
+  const packList = [{ id: 'all', name: 'All' }, ...SHAPE_PACKS];
+  for (const p of packList) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'fc-pack-tab' + (p.id === activePack ? ' on' : '');
+    b.textContent = p.name.replace(' & Infra', '').replace(' & Arch', '').replace(' & Basic', '');
+    b.addEventListener('click', () => {
+      activePack = p.id;
+      for (const el of tabs.children) el.classList.toggle('on', el === b);
+      renderDock();
+    });
+    tabs.appendChild(b);
+  }
+  if (search) search.addEventListener('input', renderDock);
+  if (toggle) {
+    toggle.addEventListener('click', () => {
+      const collapsed = dock.classList.toggle('collapsed');
+      toggle.setAttribute('aria-expanded', String(!collapsed));
+      toggle.textContent = collapsed ? '▸ Shapes' : '◂';
+    });
+  }
+  renderDock();
+})();
+
+// Hydrate from IndexedDB if newer/larger boards are stored there (non-blocking)
+loadFromIDB().then((idbData) => {
+  if (!idbData || !Array.isArray(idbData.boards) || !idbData.boards.length) return;
+  const boards = idbData.boards.map(normaliseBoard);
+  state = { boards, active: clamp(Number(idbData.active) || 0, 0, boards.length - 1) };
+  boardIndex.invalidate();
+  render();
+  if (!board().view.fitted) fitView();
+}).catch(() => {});
 
 sync = startSync({
   getBoards: () => state.boards,
