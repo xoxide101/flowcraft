@@ -87,7 +87,7 @@ export function visioFlowPath(shape, w, h) {
     case 'data':
       return `M ${w * 0.18} 0 H ${w} L ${w * 0.82} ${h} H 0 Z`;
     case 'document':
-      return `M 0 0 H ${w} V ${h * 0.78} C ${w * 0.7} ${h * 1.02} ${w * 0.46} ${h * 0.6} ${w * 0.22} ${h * 0.86} S ${w * 0.06} ${h * 0.95} 0 ${h * 0.8} Z`;
+      return `M 0 0 H ${w} V ${h * 0.84} Q ${w * 0.75} ${h * 0.72} ${w * 0.5} ${h * 0.86} T 0 ${h * 0.86} Z`;
     case 'database':
       return `M 0 ${h * 0.14} A ${w / 2} ${h * 0.14} 0 0 1 ${w} ${h * 0.14} V ${h * 0.86} A ${w / 2} ${h * 0.14} 0 0 1 0 ${h * 0.86} Z`
         + ` M 0 ${h * 0.14} A ${w / 2} ${h * 0.14} 0 0 0 ${w} ${h * 0.14}`;

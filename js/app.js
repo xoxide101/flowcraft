@@ -20,11 +20,11 @@ import { saveToIDB, loadFromIDB } from './core/storage.js?v=1';
 import {
   shapePorts, portPoint, nearestPort, bestPortPair, routeOrthogonal, computeSnapGuides, itemRect,
 } from './core/geometry.js?v=1';
-import { SHAPE_PACKS, ALL_SHAPES, visioFlowPath } from './core/shapes.js?v=3';
+import { SHAPE_PACKS, ALL_SHAPES, visioFlowPath } from './core/shapes.js?v=4';
 import { alignItems, distributeItems, matchSize } from './core/arrange.js?v=1';
 import { initStudioDock } from './core/studio-dock.js?v=2';
 import { initProTools } from './core/protools.js?v=2';
-import { initVisioStudio } from './visio-ui/visio-studio.js?v=18';
+import { initVisioStudio } from './visio-ui/visio-studio.js?v=19';
 
 const NOTE_W = 190;
 const NOTE_H = 150;
@@ -1948,27 +1948,40 @@ function zoomAt(clientX, clientY, factor) {
 function fitView() {
   const b = board();
   const r = stage.getBoundingClientRect();
+  const dockEl = $('#fc-stencil-dock');
+  const leftInset = (dockEl && !dockEl.hidden && !dockEl.classList.contains('collapsed') && !dockEl.dataset.floating && window.innerWidth > 640)
+    ? Math.round(dockEl.getBoundingClientRect().width + 24)
+    : 24;
+  const edgeEl = $('#fc-edge-sliders');
+  const rightInset = (edgeEl && !edgeEl.hidden && !edgeEl.classList.contains('collapsed') && window.innerWidth > 640) ? 58 : 16;
+  const topInset = 24;
+  const usableW = Math.max(180, r.width - leftInset - rightInset);
+  const usableH = Math.max(160, r.height - topInset);
   const bounds = contentBounds();
   if (!bounds) {
-    b.view = { x: r.width / 2, y: r.height / 2, scale: 1, fitted: true };
+    // Frame the default Visio page sheet cleanly in the usable canvas area at 100% (or fit if narrow)
+    const pageW = 1056;
+    const pageH = 816;
+    const sc = clamp(Math.min((usableW - 48) / pageW, (usableH - 48) / pageH), 0.35, 1);
+    b.view = {
+      x: Math.round(leftInset + Math.max(24, (usableW - pageW * sc) / 2)),
+      y: Math.round(topInset + Math.max(20, (usableH - pageH * sc) / 2)),
+      scale: Math.round(sc * 100) / 100,
+      fitted: true,
+    };
     render();
     save();
     return;
   }
-  const pad = 72;
-  const dockEl = $('#fc-stencil-dock');
-  const leftInset = (dockEl && !dockEl.hidden && !dockEl.classList.contains('collapsed') && !dockEl.dataset.floating && window.innerWidth > 640)
-    ? Math.round(dockEl.getBoundingClientRect().width + 18)
-    : 0;
-  const usableW = Math.max(160, r.width - leftInset);
+  const pad = 56;
   const scale = clamp(
-    Math.min((usableW - pad * 2) / Math.max(bounds.w, 1), (r.height - pad * 2) / Math.max(bounds.h, 1)),
+    Math.min((usableW - pad * 2) / Math.max(bounds.w, 1), (usableH - pad * 2) / Math.max(bounds.h, 1)),
     0.2,
-    1.25,
+    1.0,
   );
   b.view.scale = Math.round(scale * 100) / 100;
-  b.view.x = leftInset + (usableW - bounds.w * b.view.scale) / 2 - bounds.x * b.view.scale;
-  b.view.y = (r.height - bounds.h * b.view.scale) / 2 - bounds.y * b.view.scale;
+  b.view.x = Math.round(leftInset + (usableW - bounds.w * b.view.scale) / 2 - bounds.x * b.view.scale);
+  b.view.y = Math.round(topInset + (usableH - bounds.h * b.view.scale) / 2 - bounds.y * b.view.scale);
   b.view.fitted = true;
   render();
   save();

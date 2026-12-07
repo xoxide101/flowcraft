@@ -1924,10 +1924,32 @@ export function initVisioStudio(api) {
       return;
     }
     pageSheet.hidden = false;
-    const w = ui.landscape ? Math.max(spec.w, spec.h) : Math.min(spec.w, spec.h);
-    const h = ui.landscape ? Math.min(spec.w, spec.h) : Math.max(spec.w, spec.h);
-    pageSheet.style.width = `${w}px`;
-    pageSheet.style.height = `${h}px`;
+    const minW = ui.landscape ? Math.max(spec.w, spec.h) : Math.min(spec.w, spec.h);
+    const minH = ui.landscape ? Math.min(spec.w, spec.h) : Math.max(spec.w, spec.h);
+    let left = 0;
+    let top = 0;
+    let right = minW;
+    let bottom = minH;
+
+    // Visio Auto-Size Page: smoothly expand page sheet to enclose all visible board items with clean margin
+    const b = board();
+    if (b && Array.isArray(b.items)) {
+      const margin = 56;
+      for (const it of b.items) {
+        if (it.type === 'arrow' || it.type === 'stroke') continue;
+        if (it.x == null || it.y == null) continue;
+        const iw = it.w || 160;
+        const ih = it.h || 60;
+        if (it.x - margin < left) left = Math.floor(it.x - margin);
+        if (it.y - margin < top) top = Math.floor(it.y - margin);
+        if (it.x + iw + margin > right) right = Math.ceil(it.x + iw + margin);
+        if (it.y + ih + margin > bottom) bottom = Math.ceil(it.y + ih + margin);
+      }
+    }
+    pageSheet.style.left = `${left}px`;
+    pageSheet.style.top = `${top}px`;
+    pageSheet.style.width = `${Math.max(minW, right - left)}px`;
+    pageSheet.style.height = `${Math.max(minH, bottom - top)}px`;
   }
 
   function syncRulers() {
@@ -2682,6 +2704,7 @@ export function initVisioStudio(api) {
 
   return {
     syncView() {
+      syncPageFrame();
       syncRulers();
       syncStatusBar();
       syncAutoConnect();
