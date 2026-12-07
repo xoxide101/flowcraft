@@ -10,7 +10,7 @@
 import {
   round1, tiltOf, paperClip, roughRectPoints, pointsPath, arrowSketch,
 } from './vendor/sketch.js';
-import { startSync } from './sync.js?v=1';
+import { startSync } from './sync.js?v=2';
 import { sampleBoard } from './samples.js?v=3';
 
 const NOTE_W = 190;
@@ -191,7 +191,10 @@ function applyRemoteState(remote) {
   state.boards = boards;
   const at = boards.findIndex((b) => b.id === activeId);
   state.active = at >= 0 ? at : clamp(state.active, 0, boards.length - 1);
-  selection.clear();
+  // Keep the selection across a pull if the items are still there, so a step
+  // taken with the keyboard or a menu leaves the same things selected.
+  const alive = new Set((board()?.items || []).map((it) => it.id));
+  selection = new Set([...selection].filter((id) => alive.has(id)));
   render();
   writeNow();
 }
@@ -450,6 +453,7 @@ function render() {
   drawTexts(b);
   drawInk(b);
   drawLinks(b);
+  applyStackOrder(b);
   applyLayers();
   renderTabs();
   updateStatus();
@@ -1267,6 +1271,103 @@ function resizeSelection(factor) {
   setStatus(factor > 1 ? 'Made bigger — drag the corner for anything in between.' : 'Made smaller — drag the corner for anything in between.');
 }
 
+// ------------------------------------------------------------------- stack
+
+// Painting goes by kind — pictures, boxes, notes, writing, ink, links — so an
+// item can only be reordered among its own kind. That is the pile it sits in:
+// a note behind the other notes, a box under the notes it holds.
+const STACK_KINDS = ['image', 'box', 'note', 'text', 'stroke', 'arrow'];
+
+function restack(container, els) {
+  if (!container || !els.length) return;
+  const now = [...container.children];
+  if (now.length === els.length && now.every((el, i) => el === els[i])) return;
+  for (const el of els) container.appendChild(el);
+}
+
+function applyStackOrder(b) {
+  const order = (type, elsMap) => {
+    const base = [];
+    const sheet = [];
+    for (const it of b.items) {
+      if (it.type !== type) continue;
+      const el = elsMap.get(it.id);
+      if (!el) continue;
+      (layerOf(it) === 'base' ? base : sheet).push(el);
+    }
+    return { base, sheet };
+  };
+  const images = order('image', imageEls);
+  restack(imagesLayer, images.base);
+  restack(imagesSheetLayer, images.sheet);
+  const boxes = order('box', boxEls);
+  restack(boxesLayer, boxes.base);
+  restack(boxesSheetLayer, boxes.sheet);
+  const shapes = order('box', shapeEls);
+  restack(shapesSvg, shapes.base);
+  restack(shapesSheetSvg, shapes.sheet);
+  const notes = order('note', noteEls);
+  restack(notesLayer, notes.base);
+  restack(notesSheetLayer, notes.sheet);
+  const texts = order('text', textEls);
+  restack(textsLayer, texts.base);
+  restack(textsSheetLayer, texts.sheet);
+  const ink = order('stroke', inkEls);
+  restack(inkSvg, ink.base);
+  restack(inkSheetSvg, ink.sheet);
+  const links = { base: [], sheet: [] };
+  for (const it of b.items) {
+    if (it.type !== 'arrow') continue;
+    const parts = linkEls.get(it.id);
+    if (!parts) continue;
+    (layerOf(it) === 'base' ? links.base : links.sheet).push(parts.curve, parts.head);
+  }
+  restack(linksSvg, links.base);
+  restack(linksSheetSvg, links.sheet);
+}
+
+function reorderSelection(mode) {
+  const ids = new Set(selection);
+  const items = board().items;
+  if (!ids.size) return setStatus('Select something to move in the stack.');
+  if (!items.some((it) => ids.has(it.id))) return setStatus('Nothing here to restack.');
+  const nextItems = items.slice();
+  for (const type of STACK_KINDS) {
+    const slots = [];
+    items.forEach((it, i) => { if (it.type === type) slots.push(i); });
+    const seq = slots.map((i) => items[i]);
+    if (!seq.some((it) => ids.has(it.id))) continue;
+    const next = seq.slice();
+    if (mode === 'front' || mode === 'back') {
+      const picked = next.filter((it) => ids.has(it.id));
+      const rest = next.filter((it) => !ids.has(it.id));
+      next.splice(0, next.length, ...(mode === 'front' ? [...rest, ...picked] : [...picked, ...rest]));
+    } else if (mode === 'forward') {
+      for (let i = next.length - 2; i >= 0; i -= 1) {
+        if (ids.has(next[i].id) && !ids.has(next[i + 1].id)) [next[i], next[i + 1]] = [next[i + 1], next[i]];
+      }
+    } else {
+      for (let i = 1; i < next.length; i += 1) {
+        if (ids.has(next[i].id) && !ids.has(next[i - 1].id)) [next[i], next[i - 1]] = [next[i - 1], next[i]];
+      }
+    }
+    slots.forEach((slot, k) => { nextItems[slot] = next[k]; });
+  }
+  if (nextItems.every((it, i) => it === items[i])) {
+    return setStatus(mode === 'front' || mode === 'forward' ? 'Already at the front.' : 'Already at the back.');
+  }
+  pushUndo();
+  board().items = nextItems;
+  save();
+  render();
+  setStatus({
+    front: 'Brought to the front of its stack.',
+    forward: 'Brought forward one step.',
+    backward: 'Sent back one step.',
+    back: 'Sent to the back, just above the board.',
+  }[mode]);
+}
+
 function startBox(e) {
   const p = toWorld(e);
   pushUndo();
@@ -1774,7 +1875,6 @@ function addItem(item) {
 function applyLayers() {
   const b = board();
   if (!b) return;
-  const active = activeLayer();
   const maps = { note: noteEls, box: boxEls, text: textEls, image: imageEls, stroke: inkEls };
   for (const it of b.items) {
     const layer = layerOf(it);
@@ -1782,7 +1882,9 @@ function applyLayers() {
     const el = maps[it.type]?.get(it.id);
     if (el) {
       el.style.display = visible ? '' : 'none';
-      el.style.pointerEvents = layer === active ? '' : 'none';
+      // Anything you can see you can touch: a shown sheet is reachable from
+      // any sheet, so its notes can be moved, edited and restacked.
+      el.style.pointerEvents = visible ? '' : 'none';
     }
     if (it.type === 'box') {
       const g = shapeEls.get(it.id);
@@ -2345,6 +2447,12 @@ function menuGroupsAt(p, itemEl) {
   if (sel.some((it) => ['note', 'box', 'image'].includes(it.type))) {
     actions.push({ label: 'Make bigger', action: () => resizeSelection(1.12) });
     actions.push({ label: 'Make smaller', action: () => resizeSelection(1 / 1.12) });
+  }
+  if (sel.length) {
+    actions.push({ label: 'Bring to front', hint: 'Alt+⇧+]', action: () => reorderSelection('front') });
+    actions.push({ label: 'Bring forward', hint: 'Alt+]', action: () => reorderSelection('forward') });
+    actions.push({ label: 'Send backward', hint: 'Alt+[', action: () => reorderSelection('backward') });
+    actions.push({ label: 'Send to back', hint: 'Alt+⇧+[', action: () => reorderSelection('back') });
   }
   if (sel.length) actions.push({ label: 'Copy', hint: '⌘C', action: copySelection });
   if (clipboard.length) actions.push({ label: 'Paste here', hint: '⌘V', action: pasteClipboard });
@@ -3086,6 +3194,12 @@ window.addEventListener('keydown', (e) => {
   if (mod && e.key.toLowerCase() === 'v') {
     e.preventDefault();
     pasteClipboard();
+    return;
+  }
+  if (e.altKey && ['[', ']', '{', '}'].includes(e.key)) {
+    e.preventDefault();
+    const front = e.key === ']' || e.key === '}';
+    reorderSelection(front ? (e.shiftKey ? 'front' : 'forward') : (e.shiftKey ? 'back' : 'backward'));
     return;
   }
   if (e.key === 'Delete' || e.key === 'Backspace') {

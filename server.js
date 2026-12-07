@@ -208,7 +208,9 @@ function mergeItems(base, incoming, current) {
   const b0 = byId(base);
   const b1 = byId(incoming);
   const b2 = byId(current);
-  const order = [...b2.keys(), ...[...b1.keys()].filter((id) => !b2.has(id))];
+  // The client's order wins (that is how restacking persists); anything the
+  // server has that the client never saw is kept at the end.
+  const order = [...b1.keys(), ...[...b2.keys()].filter((id) => !b1.has(id))];
   const out = [];
   for (const id of order) {
     const i0 = b0.get(id);

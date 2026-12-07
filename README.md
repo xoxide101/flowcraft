@@ -6,8 +6,9 @@ step, no dependencies, no server — open it and start writing.
 
 ## Download
 
-The packaged build is [build/wbcraft-0.1.0.zip](build/wbcraft-0.1.0.zip) (60 KB,
-SHA-256 `c2edc77c0f4742759c14bb3d676654f8a3e2e3065c0b2059575d741c802b9bd4`).
+The current build is [build/wbcraft-latest.zip](build/wbcraft-latest.zip) (62 KB,
+SHA-256 `e1526ea0f316cf13ed85d57ed3f7bbddb7cccade0a7cc7bbff54a051ac6f43aa`), with earlier tagged builds beside it
+([0.1.0](build/wbcraft-0.1.0.zip)).
 Unzip it and open `index.html`, or run `node server.js` in the folder. Release
 notes live on the [Releases](https://github.com/xoxide101/wbcraft/releases) page.
 
@@ -91,6 +92,12 @@ Full endpoint table, item shapes, agent recipes and the merge rules:
   Ctrl/Cmd+V. Images come from the Image button, a URL, a drop, or a paste.
 - Every note, box and picture keeps its own size: drag the hatched corner to
   resize it, or right-click the selection for Make bigger / Make smaller.
+- Stacking is per kind — pictures, boxes, notes, writing, ink, links: right-click
+  a selection for Bring forward, Send backward, Bring to front and Send to back
+  (Alt+] / Alt+[, Shift goes all the way).
+- Anything on a showing sheet can be touched: notes on the tracing paper or the
+  film can be selected, dragged, resized and edited from any sheet; the Sheet
+  dropdown only decides where new marks land.
 - Write straight on the surface with W (no note), select the writing with the
   marquee or the pen, and right-click it to turn it into a note.
 - Right-click (or long-press on touch) anywhere for the menu: write here, add a

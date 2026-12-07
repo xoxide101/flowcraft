@@ -18,6 +18,7 @@ export function startSync({ getBoards, applyRemote, onStatus } = {}) {
   let lastRev = -1;
   let baseRev = 0;
   let dirty = false;
+  let changes = 0;
   let pushing = false;
   let pulling = false;
   let pushTimer = 0;
@@ -44,12 +45,14 @@ export function startSync({ getBoards, applyRemote, onStatus } = {}) {
 
   function markDirty() {
     dirty = true;
+    changes += 1;
     if (live) schedule();
   }
 
   async function push() {
     if (!live || pushing || disposed) return;
     pushing = true;
+    const sent = changes;
     try {
       const res = await request('/api/state', {
         method: 'PUT',
@@ -63,7 +66,10 @@ export function startSync({ getBoards, applyRemote, onStatus } = {}) {
         lastRev = rev;
         baseRev = rev;
       }
-      dirty = false;
+      // An edit made while this push was in flight was not in the body we
+      // sent: keep it dirty so the pull cannot overwrite it and push again.
+      if (changes === sent) dirty = false;
+      else schedule(0);
       setStatus('live');
       if (!pulling) pull(true);
     } catch {
@@ -81,6 +87,7 @@ export function startSync({ getBoards, applyRemote, onStatus } = {}) {
       return;
     }
     pulling = true;
+    const seen = changes;
     try {
       const res = await request('/api/state');
       if (!res.ok) throw new Error(`pull ${res.status}`);
@@ -90,7 +97,7 @@ export function startSync({ getBoards, applyRemote, onStatus } = {}) {
         lastRev = rev;
         baseRev = rev;
       }
-      if (!dirty) applyRemote?.(remote);
+      if (!dirty && changes === seen) applyRemote?.(remote);
       setStatus('live');
     } catch {
       setStatus('offline');
