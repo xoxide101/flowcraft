@@ -200,6 +200,7 @@ const inksEl = $('#inks');
 const colorPop = $('#color-pop');
 const colorBtn = $('#color-btn');
 const colorDot = $('#color-dot');
+const colorName = $('#color-name');
 const imageInput = $('#image-input');
 const boardInput = $('#board-input');
 const colorsEl = $('#colors');
@@ -1568,6 +1569,7 @@ function duplicate() {
 function applyColor(id) {
   noteColor = id;
   colorDot.style.background = palette(id).bg;
+  if (colorName) colorName.textContent = palette(id).name;
   closeColorPop();
   const notes = board().items.filter((i) => i.type === 'note' && selection.has(i.id));
   if (notes.length) {
@@ -2211,7 +2213,8 @@ function onDown(e) {
     return;
   }
 
-  if (spaceDown || e.button === 1) {
+  if (e.button === 1) return; // the middle button is the hand tool, on mouse events
+  if (spaceDown) {
     e.preventDefault();
     startPan(e);
     return;
@@ -2720,6 +2723,7 @@ function setInkColor(next) {
 
 function openColorPop() {
   closePenPop();
+  if (colorName) colorName.textContent = palette(noteColor).name;
   const r = colorBtn.getBoundingClientRect();
   colorPop.hidden = false;
   colorPop.style.left = `${Math.max(8, Math.min(r.left - 10, window.innerWidth - colorPop.offsetWidth - 8))}px`;
@@ -3960,8 +3964,13 @@ for (const p of PALETTE) {
   swatch.style.background = p.bg;
   swatch.setAttribute('aria-pressed', String(p.id === noteColor));
   swatch.addEventListener('click', () => applyColor(p.id));
+  swatch.addEventListener('mouseenter', () => { if (colorName) colorName.textContent = p.name; });
+  swatch.addEventListener('focus', () => { if (colorName) colorName.textContent = p.name; });
   colorsEl.appendChild(swatch);
 }
+colorsEl.addEventListener('mouseleave', () => {
+  if (colorName) colorName.textContent = palette(noteColor).name;
+});
 
 for (const btn of document.querySelectorAll('.tool[data-tool]')) {
   btn.addEventListener('click', () => setTool(btn.dataset.tool));
@@ -4323,14 +4332,53 @@ window.addEventListener('pointercancel', (e) => {
   if (pointers.size < 2) endPinch();
 }, true);
 
-// The middle button is the hand tool: suppress the browser's autoscroll and
-// middle-click paste so the whole gesture belongs to the board.
+// The middle button is the hand tool. Panning runs on plain mouse events so a
+// browser that starts its own autoscroll (or stops sending pointer events for
+// the middle button) cannot take the gesture away, and so a press that lands on
+// a note, a label or contenteditable text still pans.
+let middlePan = null;
+
+function moveMiddlePan(e) {
+  if (!middlePan) return;
+  const b = board();
+  if (!b) return;
+  b.view.x = middlePan.viewX + (e.clientX - middlePan.startX);
+  b.view.y = middlePan.viewY + (e.clientY - middlePan.startY);
+  applyView();
+  e.preventDefault();
+}
+
+function endMiddlePan(e) {
+  if (!middlePan) return;
+  middlePan = null;
+  document.body.classList.remove('panning');
+  save();
+  if (e) e.preventDefault();
+}
+
+document.addEventListener('mousedown', (e) => {
+  if (e.button !== 1 || middlePan || drag) return;
+  const target = e.target instanceof Element ? e.target : null;
+  if (!target || !target.closest('#stage') || target.closest('dialog, #menu')) return;
+  const b = board();
+  if (!b) return;
+  middlePan = { startX: e.clientX, startY: e.clientY, viewX: b.view.x, viewY: b.view.y };
+  document.body.classList.add('panning');
+  e.preventDefault();
+}, true);
+window.addEventListener('mousemove', moveMiddlePan, true);
+window.addEventListener('mouseup', endMiddlePan, true);
+window.addEventListener('blur', () => endMiddlePan(null));
+
 stage.addEventListener('mousedown', (e) => {
   if (e.button === 1) e.preventDefault();
 });
 stage.addEventListener('auxclick', (e) => {
   if (e.button === 1) e.preventDefault();
 });
+document.addEventListener('auxclick', (e) => {
+  if (e.button === 1) e.preventDefault();
+}, true);
 
 stage.addEventListener('pointerdown', onDown);
 

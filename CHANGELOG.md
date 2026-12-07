@@ -3,6 +3,19 @@
 The version lives here, in `CraftBoard.version` (`js/commands.js`), in the README
 and in the zip name. They should always say the same number.
 
+## 0.12.1
+
+- **Middle-button panning everywhere.** The hand tool now runs on plain mouse
+  events, so a press that starts on a note, a label or editable text pans the
+  board instead of being swallowed, and the browser cannot take the gesture for
+  its own autoscroll. Middle-click still never pastes or scrolls the page.
+- **A quieter, icon-first toolbar.** Every tool, selection action and top-bar
+  button is a compact icon; its name and shortcut appear on hover or keyboard
+  focus, so the top row stays small and still says what each control does.
+- **Office-style colour gallery.** The note colour menu is now a titled swatch
+  grid: the current colour is ticked, hovering names the colour, and the dot in
+  the toolbar keeps showing the colour that will be used.
+
 ## 0.12.0
 
 - **Visio fidelity.** The importer now reads `StyleSheets` and their

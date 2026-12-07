@@ -7,7 +7,7 @@
     <meta name="description" content="A local-first idea board: write notes, circle them, drag them into boxes and link ideas together." />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#1a1c20" />
-    <link rel="stylesheet" href="./app.css?v=40" />
+    <link rel="stylesheet" href="./app.css?v=41" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231a1c20'/%3E%3Crect x='7' y='7' width='8' height='8' fill='%23ffd166'/%3E%3Crect x='17' y='7' width='8' height='8' fill='%23ef6f6c'/%3E%3Crect x='7' y='17' width='8' height='8' fill='%236fb3ff'/%3E%3Crect x='17' y='17' width='8' height='8' fill='%238ad07a'/%3E%3C/svg%3E" />
   </head>
   <body data-surface="white" data-tool="select" data-sheet="base" data-tracing="0" data-film="0">
@@ -19,32 +19,82 @@
 
       <div class="tools" role="toolbar" aria-label="Tools">
         <div class="tool-group" role="group" aria-label="Tools">
-          <button class="tool" data-tool="select" title="Select (V)">Select <kbd>V</kbd></button>
-          <button class="tool" data-tool="note" title="New note (N)">Note <kbd>N</kbd></button>
-          <button class="tool" data-tool="write" title="Write on the board (W)">Write <kbd>W</kbd></button>
-          <button class="tool" data-tool="box" title="Draw a box (B)">Box <kbd>B</kbd></button>
-          <button class="tool" data-tool="link" title="Link two things (L)">Link <kbd>L</kbd></button>
+          <button class="tool" data-tool="select" data-tip="Select (V)" aria-label="Select (V)">
+            <svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M5.4 3.2 14.8 9.2l-4.1 1-2.1 3.9z"/></svg>
+            <span class="tool-label">Select</span>
+          </button>
+          <button class="tool" data-tool="note" data-tip="New note (N)" aria-label="New note (N)">
+            <svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4.5 4.5h7.6l3.4 3.4v7.6H4.5z"/><path d="M12.1 4.6v3.3h3.3"/></svg>
+            <span class="tool-label">Note</span>
+          </button>
+          <button class="tool" data-tool="write" data-tip="Write on the board (W)" aria-label="Write on the board (W)">
+            <svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M5 4.5h10M10 4.5v11M7.2 15.5h5.6"/></svg>
+            <span class="tool-label">Write</span>
+          </button>
+          <button class="tool" data-tool="box" data-tip="Draw a box (B)" aria-label="Draw a box (B)">
+            <svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3.8 5.2h12.4v9.6H3.8z"/></svg>
+            <span class="tool-label">Box</span>
+          </button>
+          <button class="tool" data-tool="link" data-tip="Link two things (L)" aria-label="Link two things (L)">
+            <svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M8.2 11.8 6.9 13.1a2.6 2.6 0 0 1-3.7-3.7l1.9-1.9M11.8 8.2l1.3-1.3a2.6 2.6 0 0 1 3.7 3.7l-1.9 1.9M7.4 12.6l5.2-5.2"/></svg>
+            <span class="tool-label">Link</span>
+          </button>
           <span class="split">
-            <button class="tool" data-tool="pen" title="Draw (P)">Pen <kbd>P</kbd></button>
-            <button class="tool caret" id="pen-caret" title="Pen type and ink" aria-haspopup="dialog" aria-expanded="false">▾</button>
+            <button class="tool" data-tool="pen" data-tip="Draw (P)" aria-label="Draw (P)">
+              <svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4 16l1.3-4.1 7-7 2.8 2.8-7 7z"/><path d="M11.4 5.7l2.9 2.9M5.3 11.9l2.8 2.8"/></svg>
+              <span class="tool-label">Pen</span>
+            </button>
+            <button class="tool caret" id="pen-caret" data-tip="Pen type and ink" aria-label="Pen type and ink" aria-haspopup="dialog" aria-expanded="false">▾</button>
           </span>
-          <button class="tool" data-tool="eraser" title="Erase ink (E)">Erase <kbd>E</kbd></button>
-          <button class="tool" data-tool="pan" title="Move the board (H)">Pan <kbd>H</kbd></button>
-          <button class="tool" id="flow-btn" title="Flowchart and brainstorming shapes">Shapes <span class="caret">▾</span></button>
-          <button class="tool" id="line-btn" title="Style the selected links">Line <span class="caret">▾</span></button>
+          <button class="tool" data-tool="eraser" data-tip="Erase ink (E)" aria-label="Erase ink (E)">
+            <svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M7.8 3.6 3.6 7.8a1.4 1.4 0 0 0 0 2l4.2 4.2h3.6l4.6-4.6a1.4 1.4 0 0 0 0-2l-4.2-4.2a1.4 1.4 0 0 0-2 0z"/><path d="M3.9 10.6h8.5"/></svg>
+            <span class="tool-label">Erase</span>
+          </button>
+          <button class="tool" data-tool="pan" data-tip="Move the board (H) — or hold the middle button" aria-label="Move the board (H)">
+            <svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M7.2 9.6V5.5a1.1 1.1 0 0 1 2.2 0V9M9.4 9V4.7a1.1 1.1 0 0 1 2.2 0V9M11.6 9V6.1a1.1 1.1 0 0 1 2.2 0v5.1c0 2.9-1.7 4.9-4.4 4.9-1.9 0-3-1-4-2.5l-1.1-1.8a1.1 1.1 0 0 1 1.8-1.2l1.3 1.5"/></svg>
+            <span class="tool-label">Pan</span>
+          </button>
+          <button class="tool" id="flow-btn" data-tip="Flowchart and brainstorming shapes" aria-label="Shapes" aria-haspopup="dialog" aria-expanded="false">
+            <svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3.6 4.2h5.2v5.2H3.6z"/><circle cx="13.2" cy="12.4" r="3"/></svg>
+            <span class="tool-label">Shapes</span><span class="caret">▾</span>
+          </button>
+          <button class="tool" id="line-btn" data-tip="Style the selected links" aria-label="Line style" aria-haspopup="menu" aria-expanded="false">
+            <svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4.6 15.4 15.4 4.6"/><circle cx="4.6" cy="15.4" r="1.6"/><circle cx="15.4" cy="4.6" r="1.6"/></svg>
+            <span class="tool-label">Line</span><span class="caret">▾</span>
+          </button>
         </div>
 
         <div class="tool-group" role="group" aria-label="Note colour">
-          <button class="tool" id="color-btn" title="Note colour" aria-haspopup="dialog" aria-expanded="false"><span class="color-dot" id="color-dot"></span> Colour <span class="caret">▾</span></button>
+          <button class="tool" id="color-btn" data-tip="Note colour" aria-label="Note colour" aria-haspopup="dialog" aria-expanded="false">
+            <span class="color-dot" id="color-dot"></span><span class="caret">▾</span>
+          </button>
         </div>
 
         <div class="tool-group actions" id="selection-tools" role="group" aria-label="Selection actions" hidden>
-          <button class="tool" id="combine" title="Put selected notes in one box (G)">Combine</button>
-          <button class="tool" id="uncombine" title="Take the notes out of their box (Shift+G)">Uncombine</button>
-          <button class="tool" id="tidy" title="Line up and sort notes (T)">Tidy</button>
-          <button class="tool" id="duplicate" title="Duplicate selection (Ctrl/Cmd+D)">Duplicate</button>
-          <button class="tool" id="trace" title="Make a live trace of the selection">Trace</button>
-          <button class="tool danger" id="remove" title="Delete selection (Del)">Delete</button>
+          <button class="tool" id="combine" data-tip="Put selected notes in one box (G)" aria-label="Combine selection">
+            <svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3.6 6.2h8.2v8.2H3.6z"/><path d="M6 6.2V3.6h8.2v8.2h-2.4"/></svg>
+            <span class="tool-label">Combine</span>
+          </button>
+          <button class="tool" id="uncombine" data-tip="Take the notes out of their box (Shift+G)" aria-label="Uncombine selection">
+            <svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3.6 6h8v8h-8z"/><path d="M12.4 8.6h4M14.4 6.9l1.9 1.7-1.9 1.7"/></svg>
+            <span class="tool-label">Uncombine</span>
+          </button>
+          <button class="tool" id="tidy" data-tip="Line up and sort notes (T)" aria-label="Tidy selection">
+            <svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4 5.2h12M4 10h7.4M4 14.8h10"/></svg>
+            <span class="tool-label">Tidy</span>
+          </button>
+          <button class="tool" id="duplicate" data-tip="Duplicate selection (Ctrl/Cmd+D)" aria-label="Duplicate selection">
+            <svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3.6 3.6h8.6v8.6H3.6z"/><path d="M7.8 7.8h8.6v8.6H7.8z"/></svg>
+            <span class="tool-label">Duplicate</span>
+          </button>
+          <button class="tool" id="trace" data-tip="Make a live trace of the selection" aria-label="Trace selection">
+            <svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3.8 6.4V3.8h2.6M13.6 3.8h2.6v2.6M16.2 13.6v2.6h-2.6M6.4 16.2H3.8v-2.6" stroke-dasharray="2 2"/><path d="M6.6 12.6h6.8"/></svg>
+            <span class="tool-label">Trace</span>
+          </button>
+          <button class="tool danger" id="remove" data-tip="Delete selection (Del)" aria-label="Delete selection">
+            <svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4.6 6.2h10.8M8 6.2V4.2h4v2M6.2 6.2l.7 9.6h6.2l.7-9.6M8.6 9v4M11.4 9v4"/></svg>
+            <span class="tool-label">Delete</span>
+          </button>
         </div>
       </div>
 
@@ -58,12 +108,12 @@
           </select>
         </label>
         <div class="history" role="group" aria-label="Undo and redo">
-          <button class="btn icon" id="undo" title="Undo (Ctrl/Cmd+Z)" aria-label="Undo" disabled><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M7.6 4.4 3.6 8.4l4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.9 8.4h7.2a4.3 4.3 0 0 1 4.3 4.3v1.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
-          <button class="btn icon" id="redo" title="Redo (Ctrl/Cmd+Shift+Z)" aria-label="Redo" disabled><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="m12.4 4.4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M16.1 8.4H8.9a4.3 4.3 0 0 0-4.3 4.3v1.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
+          <button class="btn icon" id="undo" data-tip="Undo (Ctrl/Cmd+Z)" aria-label="Undo" disabled><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M7.6 4.4 3.6 8.4l4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.9 8.4h7.2a4.3 4.3 0 0 1 4.3 4.3v1.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
+          <button class="btn icon" id="redo" data-tip="Redo (Ctrl/Cmd+Shift+Z)" aria-label="Redo" disabled><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="m12.4 4.4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M16.1 8.4H8.9a4.3 4.3 0 0 0-4.3 4.3v1.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
         </div>
-        <button class="btn" id="insert-image" title="Insert an image file, or drop one on the board">Image</button>
-        <button class="btn" id="export-png" title="Export the board as a PNG">Export</button>
-        <button class="btn icon" id="more" title="More: brain dump, link an image, help" aria-haspopup="menu" aria-expanded="false">⋯</button>
+        <button class="btn icon" id="insert-image" data-tip="Insert an image file, or drop one on the board" aria-label="Insert image"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3.6 4.8h12.8v10.4H3.6z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m4.6 13.2 3.5-3.7 2.7 2.5 2.2-2.2 2.4 2.9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12.9" cy="8" r="1.3" fill="currentColor"/></svg></button>
+        <button class="btn icon" id="export-png" data-tip="Export the board as a PNG" aria-label="Export board"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M10 3.4v8M6.7 8.4 10 11.7l3.3-3.3M4.2 12.4v3.4h11.6v-3.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button class="btn icon" id="more" data-tip="More: brain dump, link an image, help" aria-label="More actions" aria-haspopup="menu" aria-expanded="false">⋯</button>
       </div>
     </header>
 
@@ -77,6 +127,10 @@
     </div>
 
     <div id="color-pop" class="pen-pop color-pop" hidden>
+      <div class="color-head">
+        <span class="color-title">Note colour</span>
+        <output id="color-name" class="color-name">Yellow</output>
+      </div>
       <div class="color-grid" id="colors" role="group" aria-label="Note colour"></div>
     </div>
 
@@ -212,6 +266,6 @@
       </form>
     </dialog>
 
-    <script type="module" src="./js/app.js?v=78"></script>
+    <script type="module" src="./js/app.js?v=79"></script>
   </body>
 </html>

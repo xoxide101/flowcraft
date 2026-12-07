@@ -35,6 +35,8 @@ body {
 /* ---------------------------------------------------------------- top bar */
 
 .topbar {
+  position: relative;
+  z-index: 40;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -173,12 +175,76 @@ select {
 }
 .tool-group:last-child { border-right: 0; padding-right: 0; }
 
+/* Tools are small icon buttons; the name appears on hover or keyboard focus,
+   the way a ribbon spells out its icons. */
 .tool {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
+  justify-content: center;
+  gap: 3px;
+  min-width: 30px;
+  height: 29px;
+  padding: 0 5px;
   white-space: nowrap;
+}
+
+.ico {
+  width: 16px;
+  height: 16px;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tool .caret {
+  font-size: 8px;
+  line-height: 1;
+  opacity: 0.65;
+  margin-right: -1px;
+}
+
+/* Keep the name for screen readers, but let the icon lead. */
+.tool-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+[data-tip] { position: relative; }
+[data-tip]:hover::after,
+[data-tip]:focus-visible::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 7px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 80;
+  padding: 4px 8px;
+  border: 1px solid #3a3f48;
+  border-radius: 6px;
+  background: #0f1114;
+  color: #f2eee3;
+  font: 500 11.5px/1.25 var(--ui);
+  white-space: nowrap;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.38);
+  pointer-events: none;
+}
+.top-actions [data-tip]:hover::after,
+.top-actions [data-tip]:focus-visible::after {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+@media (hover: none) {
+  [data-tip]:hover::after,
+  [data-tip]:focus-visible::after { display: none; }
 }
 
 .tool kbd {
@@ -592,9 +658,10 @@ body.dragging .loose { will-change: transform; }
   background: transparent;
   border: 0;
 }
-.topbar .tool { padding: 5px 8px; font-size: 12px; }
+.topbar .tool { padding: 0 5px; }
 .topbar .tool-group { padding-right: 8px; }
 .topbar .btn { padding: 6px 10px; font-size: 12px; }
+.topbar .btn.icon { padding: 6px 7px; }
 .surface-field select { min-width: 92px; padding: 5px 24px 5px 8px; font-size: 12px; }
 .surface-field > span { font-size: 9px; }
 .split { display: inline-flex; align-items: center; }
@@ -604,20 +671,68 @@ body.dragging .loose { will-change: transform; }
 [hidden] { display: none !important; }
 
 .color-dot {
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
   border-radius: 4px;
   background: #ffe97a;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.25);
 }
 
+/* Office-style colour gallery: a titled grid, the current colour ticked, and
+   the name of whatever the pointer is over. */
+.color-pop {
+  width: min(260px, calc(100vw - 16px));
+  gap: 7px;
+}
+.color-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.color-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+.color-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
 .color-pop .color-grid {
   display: grid;
-  grid-template-columns: repeat(7, 26px);
+  grid-template-columns: repeat(7, 1fr);
   gap: 6px;
+  padding: 2px;
+}
+.color-pop .swatch {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  height: auto;
+  border-radius: 5px;
+  border: 1px solid rgba(0, 0, 0, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+.color-pop .swatch[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--accent), inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+  transform: none;
+}
+.color-pop .swatch[aria-pressed="true"]::after {
+  content: "✓";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 700 13px/1 var(--ui);
+  color: rgba(20, 17, 8, 0.65);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
+  pointer-events: none;
 }
 
-.color-pop .swatch { width: 26px; height: 26px; border-radius: 7px; }
 .swatch { width: 22px; height: 22px; border-radius: 6px; }
 
 /* ------------------------------------------------------------- sheet tabs */
@@ -1065,7 +1180,7 @@ dialog menu {
   .tab,
   .tab-add,
   select { min-height: 44px; }
-  .tool { padding: 9px 11px; }
+  .tool { padding: 0 8px; min-width: 44px; }
   .btn { padding: 9px 12px; }
   .tool kbd { display: none; }
   .swatch { width: 26px; height: 26px; }
@@ -1077,7 +1192,7 @@ dialog menu {
 
 @media (max-width: 1100px) {
   .tool kbd { display: none; }
-  .tool { padding: 8px 10px; }
+  .topbar .tool { padding: 0 5px; }
 }
 
 @media (max-width: 900px) {
