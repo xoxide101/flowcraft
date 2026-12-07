@@ -24,6 +24,7 @@ import { SHAPE_PACKS, ALL_SHAPES, visioFlowPath } from './core/shapes.js?v=1';
 import { alignItems, distributeItems, matchSize } from './core/arrange.js?v=1';
 import { initStudioDock } from './core/studio-dock.js?v=1';
 import { initProTools } from './core/protools.js?v=1';
+import { initVisioStudio } from './visio-ui/visio-studio.js?v=1';
 
 const NOTE_W = 190;
 const NOTE_H = 150;
@@ -286,6 +287,7 @@ let brushSize = 3;
 let brushOpacity = 1;
 let lasso = null;
 let proTools = null;
+let visioStudio = null;
 let ruleStyle = 'straight';
 let ruleInk = '#23262d';
 let ruleWidth = 2.6;
@@ -792,6 +794,7 @@ function applyView() {
   }
   const snapBtn = $('#sheet-snapshot');
   if (snapBtn) snapBtn.disabled = layer === 'base' || !layerBounds(layer);
+  if (visioStudio) visioStudio.syncView();
 }
 
 function render() {
@@ -869,6 +872,7 @@ function applySelection() {
     if (path) path.style.display = selection.has(id) ? '' : 'none';
   }
   $('#selection-tools').hidden = selection.size === 0;
+  if (visioStudio) visioStudio.syncSelection();
   updateStatus();
 }
 
@@ -3029,7 +3033,7 @@ function assignBoxes(ids) {
 }
 
 function onDown(e) {
-  if (e.target.closest('dialog, #fc-stencil-dock, #fc-edge-sliders, #fc-layers-pop, #fc-adjust-pop')) return;
+  if (e.target.closest('dialog, #fc-stencil-dock, #fc-edge-sliders, #fc-layers-pop, #fc-adjust-pop, #vs-right-pane')) return;
   if (e.target.isContentEditable) return;
   if (e.button === 2) return; // right-click opens the menu
   if (pointers.size >= 2) return; // a pinch owns the gesture
@@ -5716,7 +5720,7 @@ stage.addEventListener('contextmenu', (e) => {
     finishRule();
     return;
   }
-  if (e.target.closest('dialog, #fc-stencil-dock')) return;
+  if (e.target.closest('dialog, #fc-stencil-dock, #vs-right-pane')) return;
   const itemEl = e.target.closest('.note, .box, .loose');
   const ink = !itemEl ? strokeAtPoint(toWorld(e)) : null;
   if (itemEl && !selection.has(itemEl.dataset.id)) {
@@ -5782,7 +5786,7 @@ notesLayer.addEventListener('keydown', (e) => {
 });
 
 stage.addEventListener('dblclick', (e) => {
-  if (e.target.closest('#fc-stencil-dock')) return;
+  if (e.target.closest('#fc-stencil-dock, #vs-right-pane')) return;
   if (tool === 'rule') {
     if (ruleDraft) finishRule();
     return;
@@ -6300,6 +6304,39 @@ proTools = initProTools({
     if (studioDock) studioDock.openTab('colors');
   },
   toastStatus: setStatus,
+});
+
+visioStudio = initVisioStudio({
+  stage,
+  world,
+  getState: () => state,
+  board,
+  uid,
+  pushUndo,
+  undo,
+  redo,
+  save,
+  render,
+  fitView,
+  setTool,
+  setSurface,
+  addItem,
+  addFlow,
+  addMaterial,
+  runArrange,
+  getSelection: () => selection,
+  setSelection: selectIds,
+  itemById,
+  studioDock,
+  exportSvg,
+  exportPng,
+  openBoardFile: () => boardInput?.click(),
+  saveBoardJson,
+  newBoard,
+  setStatus,
+  duplicateSelection: duplicate,
+  deleteSelection,
+  reorderSelection,
 });
 
 // Hydrate from IndexedDB if newer/larger boards are stored there (non-blocking)
