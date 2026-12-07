@@ -1,7 +1,7 @@
 // FlowCraft Visio Studio Shell:
-// Authentic Microsoft Visio / Office Ribbon (7 tabs), Live Rulers, Page Sheet Frame,
-// Right Format Shape / Shape Data / Minimap Task Pane, Themes, Templates, Auto-Layout,
-// Process Validation, AutoConnect, and Real .vsdx Export — powered by WBCraft Core.
+// Authentic Microsoft Visio / Office Fluent Ribbon (crisp SVG Office icons, zero emojis),
+// Shape Styles gallery, Font controls, Live Rulers, Page Sheet Frame, Right Format/Data/Minimap Pane,
+// 6 Visio Themes, 5 Templates, Cycle-Safe Auto-Layout, Process Validator, AutoConnect, and Real .vsdx Export.
 
 import {
   VISIO_THEMES,
@@ -11,6 +11,63 @@ import {
   validateDiagram,
 } from './themes-templates.js?v=1';
 import { exportVsdxBytes } from './vsdx-export.js?v=1';
+
+// Crisp monochrome Microsoft Office Fluent SVG icon paths (20x20 viewBox)
+const ICO = {
+  pointer: '<path d="M5 3l10 6.5-4.3 1.1-2.2 4.4z"/>',
+  connector: '<path d="M4 5h5v10h7"/><path d="M13.5 12.5L16 15l-2.5 2.5"/>',
+  text: '<path d="M4 5h12M10 5v11M7 16h6"/>',
+  rect: '<rect x="3.5" y="5" width="13" height="10" rx="1.5"/>',
+  line: '<path d="M4 16L16 4"/><circle cx="4" cy="16" r="1.4"/><circle cx="16" cy="4" r="1.4"/>',
+  pen: '<path d="M4 16l1.4-4.2 7.2-7.2 2.8 2.8-7.2 7.2z"/>',
+  fill: '<path d="M4 11l6-6 5 5-6 6z"/><path d="M15.5 12.5c1 1.3 1.5 2.2 1.5 3a1.5 1.5 0 0 1-3 0c0-.8.5-1.7 1.5-3z"/>',
+  pan: '<path d="M7 10V5.5a1 1 0 0 1 2 0V9M9 9V4.8a1 1 0 0 1 2 0V9M11 9V6a1 1 0 0 1 2 0v5c0 3-1.7 5-4.4 5-1.8 0-3-1-4-2.5l-1-1.7a1 1 0 0 1 1.7-1.1l1.2 1.3"/>',
+  undo: '<path d="M7.5 4.5L3.5 8.5l4 4"/><path d="M4 8.5h7a4.5 4.5 0 0 1 4.5 4.5v2"/>',
+  redo: '<path d="M12.5 4.5l4 4-4 4"/><path d="M16 8.5H9A4.5 4.5 0 0 0 4.5 13v2"/>',
+  dup: '<rect x="3.5" y="3.5" width="8.5" height="8.5" rx="1"/><rect x="8" y="8" width="8.5" height="8.5" rx="1"/>',
+  del: '<path d="M4.5 6h11M8 6V4h4v2M6 6l.8 10h6.4L14 6"/>',
+  alignL: '<path d="M4 3.5v13M7 6h9v3H7zM7 11h6v3H7z"/>',
+  alignC: '<path d="M10 3.5v13M5 6h10v3H5zM6.5 11h7v3h-7z"/>',
+  alignT: '<path d="M3.5 4h13M6 7h3v9H6zM11 7h3v6h-3z"/>',
+  alignM: '<path d="M3.5 10h13M6 5h3v10H6zM11 6.5h3v7h-3z"/>',
+  distH: '<path d="M4 4v12M16 4v12M8.5 6.5h3v7h-3z"/>',
+  distV: '<path d="M4 4h12M4 16h12M6.5 8.5h7v3h-7z"/>',
+  size: '<rect x="3.5" y="4.5" width="6" height="5" rx="1"/><rect x="10.5" y="10.5" width="6" height="5" rx="1"/><path d="M9.5 7h4v3.5"/>',
+  front: '<rect x="8" y="3.5" width="8.5" height="8.5" rx="1"/><path d="M8 12H4.5V8.5"/>',
+  back: '<rect x="3.5" y="8" width="8.5" height="8.5" rx="1"/><path d="M12 8h3.5v3.5"/>',
+  format: '<rect x="3.5" y="3.5" width="13" height="13" rx="2"/><path d="M11 3.5v13"/>',
+  open: '<path d="M3 6.5h5l1.5 2H17v8H3z"/>',
+  save: '<path d="M4 3.5h9.5l3 3v10H4z"/><path d="M7 3.5v4.5h6V3.5M7 12h6v4.5H7z"/>',
+  svg: '<path d="M4 15L9 5l3 6 4-4v8z"/>',
+  png: '<rect x="3.5" y="4.5" width="13" height="11" rx="1.5"/><path d="M4.5 13l3.5-3.5 2.5 2.5 2.5-2.5 2.5 3.5"/>',
+  print: '<path d="M6 7V3.5h8V7M5 13.5H3.5v-5h13v5H15M6 11.5h8v5H6z"/>',
+  flow: '<rect x="3" y="3.5" width="6" height="4" rx="1"/><path d="M10 10l4 2.5-4 2.5-4-2.5z"/><path d="M6 7.5v5"/>',
+  swim: '<rect x="3" y="4" width="14" height="12" rx="1"/><path d="M3 8h14M3 12h14"/>',
+  net: '<circle cx="10" cy="5.5" r="2"/><circle cx="5" cy="14.5" r="2"/><circle cx="15" cy="14.5" r="2"/><path d="M9 7.2L6 12.8M11 7.2l3 5.6"/>',
+  org: '<rect x="7" y="3.5" width="6" height="3.5" rx="1"/><rect x="3" y="13" width="5" height="3.5" rx="1"/><rect x="12" y="13" width="5" height="3.5" rx="1"/><path d="M10 7v3M5.5 10h9M5.5 10v3M14.5 10v3"/>',
+  uml: '<rect x="4" y="3.5" width="12" height="13" rx="1"/><path d="M4 7.5h12M4 12h12"/>',
+  page: '<path d="M5 3.5h7l3.5 3.5v9.5H5z"/><path d="M12 3.5V7h3.5"/>',
+  layoutTB: '<rect x="7.5" y="3" width="5" height="3.5" rx="1"/><rect x="3" y="13.5" width="5" height="3.5" rx="1"/><rect x="12" y="13.5" width="5" height="3.5" rx="1"/><path d="M10 6.5v3.5M5.5 10h9M5.5 10v3.5M14.5 10v3.5"/>',
+  layoutLR: '<rect x="3" y="7.5" width="3.5" height="5" rx="1"/><rect x="13.5" y="3" width="3.5" height="5" rx="1"/><rect x="13.5" y="12" width="3.5" height="5" rx="1"/><path d="M6.5 10h3.5M10 5.5v9M10 5.5h3.5M10 14.5h3.5"/>',
+  data: '<ellipse cx="10" cy="5.5" rx="6" ry="2.2"/><path d="M4 5.5v9c0 1.2 2.7 2.2 6 2.2s6-1 6-2.2v-9M4 10c0 1.2 2.7 2.2 6 2.2s6-1 6-2.2"/>',
+  check: '<circle cx="10" cy="10" r="6.5"/><path d="M7 10.2l2.1 2.1 4-4.2"/>',
+  stepR: '<rect x="3" y="7" width="6" height="6" rx="1"/><path d="M9 10h7.5M14 7.5L16.5 10 14 12.5"/>',
+  stepD: '<rect x="7" y="3" width="6" height="6" rx="1"/><path d="M10 9v7.5M7.5 14L10 16.5 12.5 14"/>',
+  ruler: '<rect x="3.5" y="6.5" width="13" height="7" rx="1"/><path d="M6.5 6.5v3M9.5 6.5v2M12.5 6.5v3"/>',
+  fit: '<path d="M4 8V4h4M12 4h4v4M16 12v4h-4M8 16H4v-4"/>',
+  map: '<rect x="3.5" y="4.5" width="13" height="11" rx="1.5"/><rect x="6" y="7" width="5" height="4" rx="0.5"/>',
+  shapes: '<rect x="3.5" y="4" width="5.5" height="5.5" rx="1"/><circle cx="13.5" cy="13" r="3"/>',
+  star: '<path d="M10 3.5l2 4.2 4.5.6-3.3 3.2.8 4.5L10 13.8 6 16l.8-4.5-3.3-3.2 4.5-.6z"/>',
+  layers: '<path d="M10 3.5L16.5 7 10 10.5 3.5 7zM3.5 10.5L10 14l6.5-3.5M3.5 14L10 17.5 16.5 14"/>',
+  theme: '<circle cx="10" cy="10" r="6.5"/><path d="M10 3.5v13a6.5 6.5 0 0 0 0-13z" fill="currentColor"/>',
+};
+
+function svgIco(name) {
+  const d = ICO[name] || ICO.rect;
+  const wrap = document.createElement('span');
+  wrap.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">${d}</svg>`;
+  return wrap.firstChild;
+}
 
 function el(tag, attrs, ...kids) {
   const node = document.createElement(tag);
@@ -30,6 +87,15 @@ function el(tag, attrs, ...kids) {
   }
   return node;
 }
+
+const SHAPE_STYLES = [
+  { name: 'Classic Blue', fill: '#d9e2f3', stroke: '#2f5597', ink: '#1f2d4a' },
+  { name: 'Accent Blue', fill: '#3955a3', stroke: '#2b4182', ink: '#ffffff' },
+  { name: 'Soft Green', fill: '#e8f5e9', stroke: '#107c10', ink: '#1b3a1b' },
+  { name: 'Warm Amber', fill: '#fff2cc', stroke: '#bf9000', ink: '#3b2f05' },
+  { name: 'Coral Accent', fill: '#fbe5d6', stroke: '#c55a11', ink: '#3d1c00' },
+  { name: 'Outline Only', fill: 'transparent', stroke: '#2f5597', ink: '#1f2d4a' },
+];
 
 export function initVisioStudio(api) {
   const {
@@ -67,8 +133,8 @@ export function initVisioStudio(api) {
 
   const ui = {
     tab: 'home',
+    ribbonCollapsed: false,
     showRulers: true,
-    showGrid: true,
     showPageFrame: true,
     pageSize: 'letter',
     landscape: true,
@@ -76,12 +142,11 @@ export function initVisioStudio(api) {
     rightTab: 'format',
   };
 
-  // Mark document as Visio Studio mode
   document.body.classList.add('visio-studio');
 
-  // ------------------------------------------------------- 1. Visio Office Ribbon
+  // ------------------------------------------------------- 1. Office Menu Bar + Ribbon
   const ribbonShell = el('section', { id: 'vs-ribbon-shell', 'aria-label': 'Visio Ribbon' });
-  const tabBar = el('nav', { id: 'vs-tabbar', role: 'tablist', 'aria-label': 'Ribbon tabs' });
+  const tabBar = el('nav', { id: 'vs-tabbar', role: 'tablist', 'aria-label': 'Office menu tabs' });
   const ribbonBody = el('div', { id: 'vs-ribbon', role: 'toolbar', 'aria-label': 'Ribbon commands' });
 
   const TABS = [
@@ -114,6 +179,42 @@ export function initVisioStudio(api) {
     setStatus(`Applied Visio theme: ${theme.name}.`);
   }
 
+  function applyShapeStyle(st) {
+    const items = [...getSelection()].map(itemById).filter((i) => i && i.type === 'box');
+    if (!items.length) return setStatus('Select one or more shapes to apply a Visio style.');
+    pushUndo();
+    for (const it of items) {
+      it.fill = st.fill;
+      it.stroke = st.stroke;
+      it.ink = st.ink;
+      delete it.color;
+      delete it.material;
+    }
+    save();
+    render();
+    setStatus(`Applied style: ${st.name}.`);
+  }
+
+  function styleSelectedText(patch) {
+    const items = [...getSelection()].map(itemById).filter((i) => i && ['box', 'note', 'text'].includes(i.type));
+    if (!items.length) return setStatus('Select a shape or note to format its text.');
+    pushUndo();
+    for (const it of items) {
+      if (patch.toggleBold) it.fontWeight = it.fontWeight === 700 ? 400 : 700;
+      if (patch.toggleItalic) it.fontStyle = it.fontStyle === 'italic' ? '' : 'italic';
+      if (patch.toggleUnderline) it.underline = !it.underline;
+      if (patch.sizeDelta) {
+        const cur = Number(it.fontSize || it.size || 14);
+        const next = Math.max(9, Math.min(48, cur + patch.sizeDelta));
+        if (it.type === 'text') it.size = next;
+        else it.fontSize = next;
+      }
+      if (patch.align) it.align = patch.align;
+    }
+    save();
+    render();
+  }
+
   function loadTemplate(tplId) {
     const tpl = makeTemplateItems(tplId, uid);
     const b = board();
@@ -124,7 +225,7 @@ export function initVisioStudio(api) {
     save();
     render();
     fitView();
-    setStatus(`Loaded template: ${tpl.name}.`);
+    setStatus(`Loaded Visio template: ${tpl.name}.`);
   }
 
   function downloadVsdx() {
@@ -225,30 +326,46 @@ export function initVisioStudio(api) {
   function runValidate() {
     const issues = validateDiagram(board().items);
     if (!issues.length) {
-      setStatus('✓ Diagram check passed — all shapes connected and decision branches labelled.');
+      setStatus('Diagram check passed — all shapes connected and decision branches labelled.');
     } else {
-      setStatus(`⚠ ${issues.length} issue${issues.length > 1 ? 's' : ''}: ${issues[0]}`);
+      setStatus(`${issues.length} diagram issue${issues.length > 1 ? 's' : ''}: ${issues[0]}`);
       window.alert(`FlowCraft Diagram Check (${issues.length} issue${issues.length > 1 ? 's' : ''}):\n\n• ${issues.join('\n• ')}`);
     }
   }
 
-  function grp(title, ...buttons) {
+  function grp(title, ...items) {
     return el('div', { class: 'vs-group' },
-      el('div', { class: 'vs-group-btns' }, ...buttons),
+      el('div', { class: 'vs-group-btns' }, ...items),
       el('div', { class: 'vs-group-lbl', text: title }),
     );
   }
 
-  function rbtn(ico, lbl, onclick, opts = {}) {
+  function rbtn(icoName, lbl, onclick, opts = {}) {
     return el('button', {
       type: 'button',
       class: 'vs-rbtn' + (opts.on ? ' on' : '') + (opts.primary ? ' primary' : ''),
       title: opts.tip || lbl,
       onclick,
     },
-      el('span', { class: 'vs-rico', text: ico }),
+      svgIco(icoName),
       el('span', { class: 'vs-rlbl', text: lbl }),
     );
+  }
+
+  function sbtn(icoName, lbl, onclick, opts = {}) {
+    return el('button', {
+      type: 'button',
+      class: 'vs-sbtn' + (opts.on ? ' on' : ''),
+      title: opts.tip || lbl,
+      onclick,
+    },
+      icoName ? svgIco(icoName) : null,
+      el('span', { text: lbl }),
+    );
+  }
+
+  function stack(...btns) {
+    return el('div', { class: 'vs-stack' }, ...btns);
   }
 
   function renderRibbon() {
@@ -257,94 +374,152 @@ export function initVisioStudio(api) {
       tabBar.append(el('button', {
         type: 'button',
         role: 'tab',
-        'aria-selected': String(ui.tab === id),
-        class: 'vs-tab' + (id === 'file' ? ' is-file' : '') + (ui.tab === id ? ' on' : ''),
+        'aria-selected': String(ui.tab === id && !ui.ribbonCollapsed),
+        class: 'vs-tab' + (id === 'file' ? ' is-file' : '') + (ui.tab === id && !ui.ribbonCollapsed ? ' on' : ''),
         text: lbl,
-        onclick: () => { ui.tab = id; renderRibbon(); },
+        onclick: () => {
+          if (ui.tab === id && !ui.ribbonCollapsed) ui.ribbonCollapsed = true;
+          else { ui.tab = id; ui.ribbonCollapsed = false; }
+          renderRibbon();
+        },
       }));
     }
+    tabBar.append(
+      el('span', { class: 'vs-tab-spacer' }),
+      el('button', {
+        type: 'button',
+        class: 'vs-tab-collapse',
+        title: ui.ribbonCollapsed ? 'Expand Ribbon' : 'Collapse Ribbon',
+        text: ui.ribbonCollapsed ? '▾ Ribbon' : '▴',
+        onclick: () => { ui.ribbonCollapsed = !ui.ribbonCollapsed; renderRibbon(); },
+      }),
+    );
 
+    ribbonBody.hidden = ui.ribbonCollapsed;
     ribbonBody.innerHTML = '';
+    if (ui.ribbonCollapsed) return;
+
     if (ui.tab === 'file') {
       ribbonBody.append(
-        grp('Templates',
-          rbtn('🔀', 'Flowchart', () => loadTemplate('flowchart')),
-          rbtn('🏊', 'Swimlanes', () => loadTemplate('swimlane')),
-          rbtn('🌐', 'Network', () => loadTemplate('network')),
-          rbtn('👥', 'Org Chart', () => loadTemplate('orgchart')),
-          rbtn('🧩', 'UML Arch', () => loadTemplate('uml')),
+        grp('New from Template',
+          rbtn('flow', 'Flowchart', () => loadTemplate('flowchart')),
+          rbtn('swim', 'Swimlanes', () => loadTemplate('swimlane')),
+          rbtn('net', 'Network', () => loadTemplate('network')),
+          rbtn('org', 'Org Chart', () => loadTemplate('orgchart')),
+          rbtn('uml', 'UML Arch', () => loadTemplate('uml')),
         ),
         grp('Open & Save',
-          rbtn('📂', 'Open .vsdx', () => openBoardFile(), { tip: 'Open a Microsoft Visio (.vsdx) or JSON file' }),
-          rbtn('📘', 'Save .vsdx', downloadVsdx, { primary: true, tip: 'Export real Microsoft Visio (.vsdx) drawing' }),
-          rbtn('💾', 'Save JSON', () => saveBoardJson()),
+          rbtn('open', 'Open .vsdx', () => openBoardFile(), { tip: 'Open a Visio (.vsdx) or FlowCraft JSON file' }),
+          rbtn('save', 'Save .vsdx', downloadVsdx, { primary: true, tip: 'Export real Microsoft Visio (.vsdx) drawing' }),
+          rbtn('page', 'Save JSON', () => saveBoardJson()),
         ),
         grp('Export & Print',
-          rbtn('📐', 'SVG', () => exportSvg()),
-          rbtn('🖼', 'PNG', () => exportPng()),
-          rbtn('🖨', 'Print', () => window.print()),
+          rbtn('svg', 'Export SVG', () => exportSvg()),
+          rbtn('png', 'Export PNG', () => exportPng()),
+          rbtn('print', 'Print', () => window.print()),
         ),
       );
     } else if (ui.tab === 'home') {
+      const gallery = el('div', { class: 'vs-style-gallery', 'aria-label': 'Shape Styles' },
+        ...SHAPE_STYLES.map((st) => el('button', {
+          type: 'button',
+          class: 'vs-style-chip',
+          title: st.name,
+          text: st.fill === 'transparent' ? '∅' : 'Aa',
+          style: `background:${st.fill === 'transparent' ? 'transparent' : st.fill};border-color:${st.stroke};color:${st.ink}`,
+          onclick: () => applyShapeStyle(st),
+        })),
+      );
+
       ribbonBody.append(
-        grp('Tools',
-          rbtn('🖱', 'Pointer', () => setTool('select'), { tip: 'Select & Move (V)' }),
-          rbtn('🔗', 'Connector', () => setTool('link'), { tip: 'Visio Orthogonal Connector (L)' }),
-          rbtn('Aa', 'Text', () => setTool('write'), { tip: 'Write Text (W)' }),
-          rbtn('📏', 'Line', () => setTool('rule'), { tip: 'Draw Line' }),
-          rbtn('✏️', 'Pen', () => setTool('pen'), { tip: 'Freehand Pen (P)' }),
-          rbtn('🪣', 'Fill', () => setTool('fill'), { tip: 'Fill Bucket (K)' }),
-          rbtn('✋', 'Pan', () => setTool('pan'), { tip: 'Hand / Pan (H)' }),
-        ),
         grp('Clipboard',
-          rbtn('↶', 'Undo', () => undo()),
-          rbtn('↷', 'Redo', () => redo()),
-          rbtn('⧉', 'Duplicate', () => duplicateSelection()),
-          rbtn('🗑', 'Delete', () => deleteSelection()),
+          rbtn('undo', 'Undo', () => undo()),
+          rbtn('redo', 'Redo', () => redo()),
+          stack(
+            sbtn('dup', 'Duplicate', () => duplicateSelection()),
+            sbtn('del', 'Delete', () => deleteSelection()),
+          ),
         ),
-        grp('Shape Style',
-          rbtn('∅', 'Outline Only', () => {
-            const items = [...getSelection()].map(itemById).filter((i) => i && i.type === 'box');
-            if (!items.length) return setStatus('Select a shape first.');
-            pushUndo();
-            for (const i of items) { i.fill = 'transparent'; delete i.color; delete i.material; }
-            save(); render();
-          }),
-          rbtn('🎨', 'Format Pane', () => openRightPane('format'), { on: ui.rightOpen && ui.rightTab === 'format' }),
+        grp('Tools',
+          rbtn('pointer', 'Pointer', () => setTool('select'), { tip: 'Pointer Tool (V)' }),
+          rbtn('connector', 'Connector', () => setTool('link'), { tip: 'Visio Orthogonal Connector (L)' }),
+          rbtn('text', 'Text', () => setTool('write'), { tip: 'Text Tool (W)' }),
+          stack(
+            sbtn('line', 'Line', () => setTool('rule')),
+            sbtn('pen', 'Draw', () => setTool('pen')),
+          ),
+          stack(
+            sbtn('fill', 'Fill', () => setTool('fill')),
+            sbtn('pan', 'Pan', () => setTool('pan')),
+          ),
+        ),
+        grp('Font',
+          stack(
+            sbtn(null, 'B', () => styleSelectedText({ toggleBold: true }), { tip: 'Bold' }),
+            sbtn(null, 'I', () => styleSelectedText({ toggleItalic: true }), { tip: 'Italic' }),
+          ),
+          stack(
+            sbtn(null, 'A+', () => styleSelectedText({ sizeDelta: 2 }), { tip: 'Increase Font Size' }),
+            sbtn(null, 'A−', () => styleSelectedText({ sizeDelta: -2 }), { tip: 'Decrease Font Size' }),
+          ),
+          stack(
+            sbtn(null, 'U', () => styleSelectedText({ toggleUnderline: true }), { tip: 'Underline' }),
+            sbtn(null, 'Center', () => styleSelectedText({ align: 'center' }), { tip: 'Center Text' }),
+          ),
+        ),
+        grp('Shape Styles',
+          gallery,
+          rbtn('format', 'Format', () => openRightPane('format'), { on: ui.rightOpen && ui.rightTab === 'format' }),
         ),
         grp('Arrange',
-          rbtn('⫷', 'Align L', () => runArrange('align', 'left')),
-          rbtn('⫿', 'Align C', () => runArrange('align', 'center')),
-          rbtn('⊤', 'Align T', () => runArrange('align', 'top')),
-          rbtn('⊟', 'Align M', () => runArrange('align', 'middle')),
-          rbtn('⇔', 'Dist H', () => runArrange('dist', 'h')),
-          rbtn('⇕', 'Dist V', () => runArrange('dist', 'v')),
-          rbtn('⊞', 'Match Size', () => runArrange('match', 'both')),
-          rbtn('⬆', 'Front', () => reorderSelection('front')),
-          rbtn('⬇', 'Back', () => reorderSelection('back')),
+          stack(
+            sbtn('alignL', 'Align Left', () => runArrange('align', 'left')),
+            sbtn('alignC', 'Align Center', () => runArrange('align', 'center')),
+          ),
+          stack(
+            sbtn('alignT', 'Align Top', () => runArrange('align', 'top')),
+            sbtn('alignM', 'Align Middle', () => runArrange('align', 'middle')),
+          ),
+          stack(
+            sbtn('distH', 'Distribute H', () => runArrange('dist', 'h')),
+            sbtn('distV', 'Distribute V', () => runArrange('dist', 'v')),
+          ),
+          stack(
+            sbtn('size', 'Match Size', () => runArrange('match', 'both')),
+            sbtn('front', 'Bring Front', () => reorderSelection('front')),
+          ),
         ),
       );
     } else if (ui.tab === 'insert') {
       ribbonBody.append(
         grp('Diagram Parts',
-          rbtn('🏊', 'Swimlane', () => addFlow('swimlane')),
-          rbtn('📦', 'Container', () => addMaterial('frame')),
-          rbtn('🔷', 'Shapes', () => studioDock?.openTab('shapes')),
-          rbtn('⭐', 'Holder', () => studioDock?.openTab('holder')),
+          rbtn('swim', 'Swimlane', () => addFlow('swimlane')),
+          rbtn('rect', 'Container', () => addMaterial('frame')),
+          rbtn('shapes', 'Shapes', () => studioDock?.openTab('shapes')),
+          rbtn('star', 'My Holder', () => studioDock?.openTab('holder')),
         ),
         grp('Papers & Overlays',
-          rbtn('📄', 'Tracing Paper', () => addMaterial('tracing')),
-          rbtn('🎞', 'Clear Film', () => addMaterial('film')),
-          rbtn('🗂', 'Index Card', () => addMaterial('indexCard')),
-          rbtn('📝', 'Sticky Note', () => addMaterial('note')),
+          rbtn('page', 'Tracing', () => addMaterial('tracing')),
+          rbtn('layers', 'Clear Film', () => addMaterial('film')),
+          stack(
+            sbtn('page', 'Index Card', () => addMaterial('indexCard')),
+            sbtn('rect', 'Sticky Note', () => addMaterial('note')),
+          ),
         ),
-        grp('Pages',
-          rbtn('➕', 'New Page', () => newBoard()),
+        grp('Studio Trays',
+          stack(
+            sbtn('pen', 'Pens & Tools', () => studioDock?.openTab('pens')),
+            sbtn('fill', '32 Colors', () => studioDock?.openTab('colors')),
+          ),
+          stack(
+            sbtn('connector', 'Lines', () => studioDock?.openTab('lines')),
+            sbtn('page', 'New Page', () => newBoard()),
+          ),
         ),
       );
     } else if (ui.tab === 'design') {
       ribbonBody.append(
-        grp('Visio Themes',
+        grp('Themes',
           ...VISIO_THEMES.map((t) => el('button', {
             type: 'button',
             class: 'vs-theme-btn',
@@ -356,64 +531,76 @@ export function initVisioStudio(api) {
           )),
         ),
         grp('Page Setup',
-          rbtn('📄', PAGE_SIZES[ui.pageSize].name.split(' ')[0], () => {
+          rbtn('page', PAGE_SIZES[ui.pageSize].name.split(' ')[0], () => {
             const keys = Object.keys(PAGE_SIZES);
             ui.pageSize = keys[(keys.indexOf(ui.pageSize) + 1) % keys.length];
             syncPageFrame();
             renderRibbon();
             setStatus(`Page size: ${PAGE_SIZES[ui.pageSize].name}`);
           }),
-          rbtn('🔄', ui.landscape ? 'Landscape' : 'Portrait', () => {
-            ui.landscape = !ui.landscape;
-            syncPageFrame();
-            renderRibbon();
-          }),
-          rbtn('◐', board().surface === 'black' ? 'Dark Board' : 'White Board', () => {
-            setSurface(board().surface === 'black' ? 'white' : 'black');
-            renderRibbon();
-          }),
+          stack(
+            sbtn('rect', ui.landscape ? 'Landscape' : 'Portrait', () => {
+              ui.landscape = !ui.landscape;
+              syncPageFrame();
+              renderRibbon();
+            }),
+            sbtn('theme', board().surface === 'black' ? 'Dark Theme' : 'Light Theme', () => {
+              setSurface(board().surface === 'black' ? 'white' : 'black');
+              renderRibbon();
+            }),
+          ),
         ),
-        grp('Auto-Layout',
-          rbtn('⬇', 'Top-Down', () => runAutoLayout('TB')),
-          rbtn('➡', 'Left-Right', () => runAutoLayout('LR')),
+        grp('Layout',
+          rbtn('layoutTB', 'Top-Down', () => runAutoLayout('TB')),
+          rbtn('layoutLR', 'Left-Right', () => runAutoLayout('LR')),
         ),
       );
     } else if (ui.tab === 'data') {
       ribbonBody.append(
         grp('Shape Data',
-          rbtn('📊', 'Shape Data', () => openRightPane('data'), { on: ui.rightOpen && ui.rightTab === 'data' }),
-          rbtn('📥', 'Export CSV', exportShapeDataCsv),
+          rbtn('data', 'Data Pane', () => openRightPane('data'), { on: ui.rightOpen && ui.rightTab === 'data' }),
+          rbtn('save', 'Export CSV', exportShapeDataCsv),
         ),
-        grp('Quick Fields',
-          rbtn('🌐', '+ IP Field', () => addQuickProp('IP', '192.168.43.8')),
-          rbtn('👤', '+ Owner', () => addQuickProp('Owner', 'Team')),
-          rbtn('🏷', '+ Status', () => addQuickProp('Status', 'Active')),
+        grp('Quick Properties',
+          stack(
+            sbtn('net', '+ IP Address', () => addQuickProp('IP', '192.168.43.8')),
+            sbtn('org', '+ Owner', () => addQuickProp('Owner', 'Team')),
+          ),
+          stack(
+            sbtn('check', '+ Status', () => addQuickProp('Status', 'Active')),
+            sbtn('page', '+ Notes', () => addQuickProp('Notes', '')),
+          ),
         ),
       );
     } else if (ui.tab === 'process') {
       ribbonBody.append(
         grp('AutoConnect',
-          rbtn('➡', 'Add Step →', () => autoConnectNext('e', 'process')),
-          rbtn('⬇', 'Add Step ↓', () => autoConnectNext('s', 'process')),
-          rbtn('◆', 'Add Decision', () => autoConnectNext('s', 'decision')),
+          rbtn('stepR', 'Add Step →', () => autoConnectNext('e', 'process')),
+          rbtn('stepD', 'Add Step ↓', () => autoConnectNext('s', 'process')),
+          rbtn('flow', 'Decision ↓', () => autoConnectNext('s', 'decision')),
         ),
-        grp('Validation',
-          rbtn('✅', 'Check Diagram', runValidate, { primary: true }),
-          rbtn('🏊', 'Add Swimlane', () => addFlow('swimlane')),
+        grp('Diagram Validation',
+          rbtn('check', 'Check Diagram', runValidate, { primary: true }),
+          rbtn('swim', 'Swimlane', () => addFlow('swimlane')),
         ),
       );
     } else if (ui.tab === 'view') {
       ribbonBody.append(
         grp('Show',
-          rbtn('📏', 'Rulers', () => { ui.showRulers = !ui.showRulers; syncRulers(); renderRibbon(); }, { on: ui.showRulers }),
-          rbtn('▦', 'Page Sheet', () => { ui.showPageFrame = !ui.showPageFrame; syncPageFrame(); renderRibbon(); }, { on: ui.showPageFrame }),
-          rbtn('◧', 'Shapes Pane', () => studioDock?.openTab('shapes')),
-          rbtn('◨', 'Right Pane', () => { ui.rightOpen = !ui.rightOpen; syncRightPane(); renderRibbon(); }, { on: ui.rightOpen }),
+          rbtn('ruler', 'Rulers', () => { ui.showRulers = !ui.showRulers; syncRulers(); renderRibbon(); }, { on: ui.showRulers }),
+          rbtn('page', 'Page Sheet', () => { ui.showPageFrame = !ui.showPageFrame; syncPageFrame(); renderRibbon(); }, { on: ui.showPageFrame }),
+          stack(
+            sbtn('shapes', 'Shapes Pane', () => studioDock?.openTab('shapes')),
+            sbtn('format', 'Task Pane', () => { ui.rightOpen = !ui.rightOpen; syncRightPane(); renderRibbon(); }, { on: ui.rightOpen }),
+          ),
         ),
         grp('Zoom',
-          rbtn('⛶', 'Fit Window', () => fitView()),
-          rbtn('1:1', '100%', () => { board().view.scale = 1; render(); }),
-          rbtn('🗺', 'Minimap', () => openRightPane('map'), { on: ui.rightOpen && ui.rightTab === 'map' }),
+          rbtn('fit', 'Fit Window', () => fitView()),
+          rbtn('map', 'Pan & Zoom', () => openRightPane('map'), { on: ui.rightOpen && ui.rightTab === 'map' }),
+          stack(
+            sbtn(null, '100%', () => { board().view.scale = 1; render(); }),
+            sbtn(null, '75%', () => { board().view.scale = 0.75; render(); }),
+          ),
         ),
       );
     }
@@ -472,7 +659,6 @@ export function initVisioStudio(api) {
     const scale = b.view.scale || 1;
     const step = scale < 0.45 ? 200 : scale < 0.85 ? 100 : 50;
 
-    // Horizontal ruler
     const hw = Math.max(100, Math.round(sr.width - 20));
     if (rulerH.width !== hw) rulerH.width = hw;
     const hctx = rulerH.getContext('2d');
@@ -492,7 +678,6 @@ export function initVisioStudio(api) {
       hctx.fillText(String(wx), sx + 3, 9);
     }
 
-    // Vertical ruler
     const vh = Math.max(100, Math.round(sr.height - 20));
     if (rulerV.height !== vh) rulerV.height = vh;
     const vctx = rulerV.getContext('2d');
@@ -634,7 +819,6 @@ export function initVisioStudio(api) {
       return;
     }
 
-    // Shape Data tab
     if (!it.data || typeof it.data !== 'object') it.data = {};
     const list = el('div', { class: 'vs-data-list' });
     for (const [k, v] of Object.entries(it.data)) {
@@ -653,7 +837,7 @@ export function initVisioStudio(api) {
     const keyIn = el('input', { type: 'text', placeholder: 'Field (e.g. IP, Owner)', class: 'vs-num' });
     const newVal = el('input', { type: 'text', placeholder: 'Value', class: 'vs-num' });
     const addBtn = el('button', {
-      type: 'button', class: 'fc-action-btn primary', text: '＋ Add Property',
+      type: 'button', class: 'fc-action-btn primary', text: '+ Add Property',
       onclick: () => {
         const k = keyIn.value.trim();
         if (!k) return;
@@ -670,7 +854,6 @@ export function initVisioStudio(api) {
     );
   }
 
-  // Initial sync + observe resize
   renderRibbon();
   syncPageFrame();
   syncRulers();
