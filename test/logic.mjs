@@ -82,3 +82,23 @@ assert.equal(evaluateExpression('NOT A', { A: false }).display, 'YES');
   assert.equal(byLbl('IF A > B').data.Result, 'NO');
   console.log('ok   Core Formula & Boolean Logic parser (A+B, A-B, AxB, A/B, IF/AND/OR/XOR, graph propagation)');
 }
+
+import { buildTruthTable } from '../js/core/logic.js';
+
+// 6. Standard (NAND/NOR/XNOR) & Non-Standard Planning Logic (IMPLIES, IFF, MAJORITY, ATLEAST, BETWEEN, MAYBE, PCT, Truth Table)
+assert.equal(evaluateExpression('A NAND B', { A: true, B: true }).display, 'NO');
+assert.equal(evaluateExpression('A NOR B', { A: false, B: false }).display, 'YES');
+assert.equal(evaluateExpression('A XNOR B', { A: true, B: true }).display, 'YES');
+assert.equal(evaluateExpression('A IMPLIES B', { A: true, B: false }).display, 'NO');
+assert.equal(evaluateExpression('A -> B', { A: false, B: false }).display, 'YES');
+assert.equal(evaluateExpression('A <-> B', { A: true, B: true }).display, 'YES');
+assert.equal(evaluateExpression('MAJORITY(A, B, C)', { A: true, B: true, C: false }).display, 'YES');
+assert.equal(evaluateExpression('ATLEAST(2, A, B, C)', { A: true, B: false, C: false }).display, 'NO');
+assert.equal(evaluateExpression('BETWEEN(X, 10, 20)', { X: 15 }).display, 'YES');
+assert.equal(evaluateExpression('PCT(25, 200)', {}).value, 12.5);
+assert.equal(evaluateExpression('IF(Score >= 80, YES, IF(Score >= 50, MAYBE, NO))', { Score: 65 }).display, 'MAYBE');
+const tt = buildTruthTable('MAJORITY(A, B, C)');
+assert.equal(tt.vars.length, 3);
+assert.equal(tt.rows.length, 8);
+assert.equal(tt.rows.filter((r) => r.display === 'YES').length, 4);
+console.log('ok   Standard (NAND/NOR/XNOR) & Non-Standard Logic (IMPLIES/IFF/MAJORITY/ATLEAST/BETWEEN/MAYBE/TruthTable)');

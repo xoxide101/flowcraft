@@ -664,11 +664,30 @@ body[data-surface="black"] #vs-page-sheet {
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
 }
 
-/* Crisp Visio Vector Typography on Shapes (Segoe UI instead of handwriting) */
-body.visio-studio .box.flow .box-label {
+/* Crisp Visio Vector Typography & Exact Centering on Flow Shapes */
+body.visio-studio .box.flow:not(.container) .box-label {
   font-family: "Segoe UI", system-ui, -apple-system, sans-serif !important;
   font-weight: 500;
   letter-spacing: 0.005em;
+  box-sizing: border-box !important;
+  padding: 6px 14px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  line-height: 1.22 !important;
+}
+body.visio-studio .box.flow[data-shape="terminator"] .box-label {
+  padding: 6px 22px !important;
+}
+body.visio-studio .box.flow[data-shape="decision"] .box-label {
+  padding: 14px 26px !important;
+}
+body.visio-studio .box.flow[data-shape="data"] .box-label {
+  padding: 6px 24px !important;
+}
+body.visio-studio .box.flow[data-shape="database"] .box-label {
+  padding: 16px 12px 8px !important;
 }
 body.visio-studio #shapes path {
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.08));
@@ -1321,6 +1340,11 @@ body.visio-studio.vs-touch .vs-ac-btn {
   background: #fce8e6;
   border-color: #c53929;
   color: #4a1410;
+}
+.vs-dg-pill.is-maybe {
+  background: #fff4ce;
+  border-color: #bf9000;
+  color: #423500;
 }
 body[data-surface="black"] .vs-dg-pill {
   background: rgba(31, 30, 29, 0.94);

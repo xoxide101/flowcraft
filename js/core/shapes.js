@@ -80,8 +80,10 @@ export function visioFlowPath(shape, w, h) {
       return `M ${r} 0 H ${w - r} Q ${w} 0 ${w} ${r} V ${h - r} Q ${w} ${h} ${w - r} ${h} H ${r} Q 0 ${h} 0 ${h - r} V ${r} Q 0 0 ${r} 0 Z`;
     case 'decision':
       return `M ${w / 2} 0 L ${w} ${h / 2} L ${w / 2} ${h} L 0 ${h / 2} Z`;
-    case 'terminator':
-      return `M ${w / 2} 0 H ${w - h / 2} A ${h / 2} ${h / 2} 0 0 1 ${w - h / 2} ${h} H ${w / 2} A ${h / 2} ${h / 2} 0 0 1 ${w / 2} 0 Z`;
+    case 'terminator': {
+      const tr = Math.min(h / 2, w / 2);
+      return `M ${tr} 0 H ${w - tr} A ${tr} ${tr} 0 0 1 ${w - tr} ${h} H ${tr} A ${tr} ${tr} 0 0 1 ${tr} 0 Z`;
+    }
     case 'data':
       return `M ${w * 0.18} 0 H ${w} L ${w * 0.82} ${h} H 0 Z`;
     case 'document':

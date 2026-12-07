@@ -38,7 +38,8 @@ import {
 import {
   evaluateBoardLogic,
   makeFormulaLogicTemplate,
-} from '../core/logic.js?v=1';
+  buildTruthTable,
+} from '../core/logic.js?v=2';
 
 // Crisp monochrome Microsoft Office Fluent SVG icon paths (20x20 viewBox)
 const ICO = {
@@ -868,6 +869,65 @@ export function initVisioStudio(api) {
     setStatus(`Applied formula: ${expr.trim()}`);
   }
 
+  function openTruthTable() {
+    const sel = [...getSelection()].map(itemById).filter((i) => i && i.type === 'box');
+    const existing = sel[0]?.data?.Formula || sel[0]?.data?.Expr || '';
+    const expr = existing || window.prompt(
+      'Enter boolean expression for Truth Table (e.g. A AND B, A NAND B, A XOR B, A IMPLIES B, MAJORITY(A, B, C), ATLEAST(2, A, B, C)):',
+      'A XOR B',
+    );
+    if (!expr || !expr.trim()) return;
+    const tbl = buildTruthTable(expr.trim());
+    mmViewEl.hidden = false;
+    mmViewEl.innerHTML = '';
+    const bar = el('div', { class: 'vs-mm-bar' },
+      el('div', { class: 'vs-mm-title', text: `Truth Table — ${tbl.expr}` }),
+      el('div', { class: 'vs-mm-pills' },
+        ...['A AND B', 'A OR B', 'A NAND B', 'A NOR B', 'A XOR B', 'A XNOR B', 'A IMPLIES B', 'MAJORITY(A, B, C)'].map((preset) => el('button', {
+          type: 'button',
+          class: 'fc-pack-tab' + (tbl.expr === preset ? ' on' : ''),
+          text: preset,
+          onclick: () => {
+            setSelection([]);
+            renderTruthTableOverlay(preset);
+          },
+        })),
+        el('button', { type: 'button', class: 'fc-pack-tab on', text: '✕ Back to Map', onclick: () => { mmViewEl.hidden = true; } }),
+      ),
+    );
+    const renderTruthTableOverlay = (nextExpr) => {
+      const t = buildTruthTable(nextExpr);
+      const body = mmViewEl.querySelector('.vs-mm-body');
+      const titleEl = mmViewEl.querySelector('.vs-mm-title');
+      if (titleEl) titleEl.textContent = `Truth Table — ${t.expr}`;
+      if (!body) return;
+      body.innerHTML = '';
+      const table = el('table', { class: 'vs-gantt' },
+        el('thead', null, el('tr', null,
+          ...t.vars.map((v) => el('th', { text: v })),
+          el('th', { text: `Result (${t.expr})` }),
+        )),
+      );
+      const tbody = el('tbody');
+      for (const r of t.rows) {
+        const isYes = r.display === 'YES';
+        const isNo = r.display === 'NO';
+        tbody.append(el('tr', null,
+          ...t.vars.map((v) => el('td', { text: r.inputs[v] ? '1 (YES)' : '0 (NO)' })),
+          el('td', {
+            style: `font-weight:700;color:${isYes ? '#107c10' : isNo ? '#c53929' : '#bf9000'}`,
+            text: r.display,
+          }),
+        ));
+      }
+      table.append(tbody);
+      body.append(table);
+    };
+    const body = el('div', { class: 'vs-mm-body' });
+    mmViewEl.append(bar, body);
+    renderTruthTableOverlay(tbl.expr);
+  }
+
   function loadFormulaTemplate() {
     const tpl = makeFormulaLogicTemplate(uid);
     const b = board();
@@ -1179,9 +1239,10 @@ export function initVisioStudio(api) {
           rbtn('yesno', '+ YES / NO', runAddYesNo, { tip: 'Add a YES / NO decision diamond & color-coded branches from selected shape' }),
           rbtn('play', sim.active ? 'Stop Sim' : 'Simulate', () => (sim.active ? stopLogicSim() : startLogicSim()), { primary: !sim.active, on: sim.active, tip: 'Walk through YES / NO logic paths live step-by-step' }),
           stack(
-            sbtn('rules', '+ Formula', addFormulaNode, { tip: 'Add math (A+B, A-B, A×B, A/B) or boolean (IF, AND, OR, XOR) formula' }),
+            sbtn('rules', '+ Formula', addFormulaNode, { tip: 'Add math (A+B, A-B, A×B, A/B) or boolean (AND, OR, NAND, NOR, XOR, XNOR, IMPLIES, MAJORITY, ATLEAST, IF)' }),
             sbtn('check', 'Evaluate', runEvaluateBoardLogic, { tip: 'Recalculate all formula & boolean gate nodes on this page' }),
           ),
+          rbtn('outline', 'Truth Table', openTruthTable, { tip: 'Generate interactive Truth Table for standard & non-standard boolean logic' }),
         ),
         grp('Logic Templates',
           stack(
@@ -1390,6 +1451,7 @@ export function initVisioStudio(api) {
       { label: 'Start YES / NO Logic Simulator', cat: 'Logic', run: startLogicSim },
       { label: 'Add Formula / Logic Gate (A+B, IF, AND, OR)', cat: 'Logic', run: addFormulaNode },
       { label: 'Evaluate All Formulas & Logic Gates', cat: 'Logic', run: runEvaluateBoardLogic },
+      { label: 'Open Boolean Truth Table Generator', cat: 'Logic', run: openTruthTable },
       { label: 'Template: Formula & Boolean Logic Lab', cat: 'Logic', run: loadFormulaTemplate },
       { label: 'Template: Web Traffic Funnel (YES/NO)', cat: 'Logic', run: () => loadLogicTemplate('traffic') },
       { label: 'Template: Server Request Logic (YES/NO)', cat: 'Logic', run: () => loadLogicTemplate('server') },
@@ -2027,7 +2089,7 @@ export function initVisioStudio(api) {
       const summary = entries.slice(0, 2).map(([k, v]) => `${k}: ${v}`).join(' · ');
       const pillScale = Math.max(0.45, Math.min(1, sc));
       const resVal = String(it.data.Result || '').toUpperCase();
-      const resCls = resVal === 'YES' ? ' is-yes' : resVal === 'NO' ? ' is-no' : '';
+      const resCls = resVal === 'YES' ? ' is-yes' : resVal === 'NO' ? ' is-no' : resVal === 'MAYBE' ? ' is-maybe' : '';
       dgLayer.append(el('span', {
         class: `vs-dg-pill${resCls}`,
         text: summary,
