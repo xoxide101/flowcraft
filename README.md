@@ -8,9 +8,10 @@ step, no dependencies, no server — open it and start writing.
 
 **[Download wbcraft-latest.zip](https://github.com/xoxide101/wbcraft/raw/refs/heads/main/build/wbcraft-latest.zip)**
 — the newest build. This file is replaced on every release, so the link never
-changes; the current one is 0.11.7.
+changes; the current one is 0.11.8.
 
-Pin a version instead: [0.11.7](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.7.zip),
+Pin a version instead: [0.11.8](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.8.zip),
+[0.11.7](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.7.zip),
 [0.11.6](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.6.zip),
 [0.11.5](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.5.zip),
 [0.11.4](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.4.zip),
@@ -145,13 +146,15 @@ Full endpoint table, item shapes, agent recipes and the merge rules:
   Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z (or Ctrl+Y) redo, Ctrl/Cmd+C copy,
   Ctrl/Cmd+V paste. Undo and redo also have buttons in the top bar.
 - **Open a Visio drawing**: `⋯` → *Open board or Visio file…* (or drop a
-  `.vsdx` on the board). Page 1 becomes a new board: shapes keep their text,
-  position and size, connectors become straight links. See
+  `.vsdx` on the board). Every page becomes its own board: shapes keep their
+  text, position and size (sizes inherited from masters too), connectors become
+  straight links. See
   [docs/FORMAT.md](docs/FORMAT.md#visio-import-vsdx) for what is and is not
   carried over.
-- **Shapes** in the toolbar opens a small Visio-style set — Process, Decision,
-  Start / end, Data, Document, Store, Prepare, Circle, Cloud — dropped at the
-  centre of the view. They are boxes with an outline, so they move, resize,
+- **Shapes** in the toolbar opens a Visio-style stencil — Process, Decision,
+  Start / end, Data, Document, Store, Prepare, Circle, Cloud, Manual input,
+  Delay, Display, Internal storage, Off-page link and Subprocess — dropped at
+  the centre of the view. They are boxes with an outline, so they move, resize,
   restack, take a label (double-click) and link with arrows like anything else.
 - A box groups notes. **Combine** (G) puts the selected notes in one box;
   **Uncombine** (Shift+G) takes the notes back out as free items and removes the

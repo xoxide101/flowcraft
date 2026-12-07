@@ -3,6 +3,23 @@
 The version lives here, in `CraftBoard.version` (`js/commands.js`), in the README
 and in the zip name. They should always say the same number.
 
+## 0.11.8
+
+- **Visio importer hardened against real files.** Page names and page setup come
+  from `pages.xml`; missing `Width`/`Height` are resolved through
+  `masters.xml`, its relationships and the master shape; master-backed group
+  icons stay one item instead of exploding into their sub-shapes; `Comment`
+  becomes a fallback label; connectors can be recognised by their master; Topic
+  and Task map to circle/process.
+- **Every page imports**, as one board per page, named from the drawing.
+- **Shape stencil grows to 15**: Manual input, Delay, Display, Internal storage,
+  Off-page link and Subprocess join the existing nine, in the toolbar menu and
+  the `.vsdx` mapping.
+- Tested against four real Visio files (LibreOffice libvisio sample, BPMN In
+  Color, a PnP drawing, a marketing diagram): 4/5/3/12 shapes and 0/4/0/10
+  linked connectors respectively, no NaN geometry. The test suite grew to 19
+  checks, including masters, page names, multiple pages and master connectors.
+
 ## 0.11.7
 
 - **Import Visio drawings (.vsdx).** The More menu and drag-and-drop now take a

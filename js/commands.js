@@ -94,7 +94,7 @@ export function installCommands(host) {
       it.w = Math.max(20, round(it.w, 320));
       it.h = Math.max(20, round(it.h, 240));
       it.label = text(it.label, 'group');
-      if (['process', 'decision', 'terminator', 'data', 'document', 'database', 'hexagon', 'circle', 'cloud'].includes(it.shape)) {
+      if (['process', 'decision', 'terminator', 'data', 'document', 'database', 'hexagon', 'circle', 'cloud', 'manualInput', 'delay', 'display', 'internalStorage', 'offPage', 'subprocess'].includes(it.shape)) {
         it.shape = it.shape;
       } else {
         delete it.shape;
@@ -440,7 +440,7 @@ export function installCommands(host) {
   };
 
   const board = {
-    version: '0.11.7',
+    version: '0.11.8',
     commands: Object.keys(commands).sort(),
     run(name, args = {}) {
       const fn = commands[name];

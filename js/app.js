@@ -12,7 +12,7 @@ import {
 } from './vendor/wasm-sketch.js?v=1';
 import { startSync } from './sync.js?v=3';
 import { sampleBoard } from './samples.js?v=4';
-import { installCommands } from './commands.js?v=14';
+import { installCommands } from './commands.js?v=15';
 import { parseVisio } from './visio.js?v=1';
 
 const NOTE_W = 190;
@@ -1061,6 +1061,12 @@ const FLOW_SHAPES = {
   hexagon: 'Prepare',
   circle: 'Circle',
   cloud: 'Cloud',
+  manualInput: 'Manual input',
+  delay: 'Delay',
+  display: 'Display',
+  internalStorage: 'Internal storage',
+  offPage: 'Off-page link',
+  subprocess: 'Subprocess',
 };
 
 // Flowchart outlines, in the box's own coordinates, drawn with the same marker
@@ -1087,6 +1093,18 @@ function flowPath(shape, w, h) {
       return `M 0 ${h / 2} A ${w / 2} ${h / 2} 0 1 1 ${w} ${h / 2} A ${w / 2} ${h / 2} 0 1 1 0 ${h / 2} Z`;
     case 'cloud':
       return `M ${w * 0.24} ${h * 0.86} C ${w * 0.02} ${h * 0.8} ${w * 0.02} ${h * 0.48} ${w * 0.2} ${h * 0.44} C ${w * 0.18} ${h * 0.18} ${w * 0.44} ${h * 0.02} ${w * 0.58} ${h * 0.16} C ${w * 0.7} ${h * 0.02} ${w * 0.94} ${h * 0.12} ${w * 0.92} ${h * 0.34} C ${w * 1.06} ${h * 0.5} ${w * 0.98} ${h * 0.82} ${w * 0.78} ${h * 0.86} Z`;
+    case 'manualInput':
+      return `M 0 ${h * 0.18} L ${w} 0 V ${h} H 0 Z`;
+    case 'delay':
+      return `M 0 0 H ${w * 0.58} C ${w * 1.02} ${h * 0.12} ${w * 1.02} ${h * 0.88} ${w * 0.58} ${h} H 0 Z`;
+    case 'display':
+      return `M ${w * 0.16} 0 H ${w * 0.82} L ${w} ${h / 2} L ${w * 0.82} ${h} H ${w * 0.16} L 0 ${h / 2} Z`;
+    case 'internalStorage':
+      return `M 0 0 H ${w} V ${h} H 0 Z M 0 ${h * 0.2} H ${w} M 0 ${h * 0.8} H ${w}`;
+    case 'offPage':
+      return `M 0 0 H ${w} V ${h * 0.7} L ${w / 2} ${h} L 0 ${h * 0.7} Z`;
+    case 'subprocess':
+      return `M 0 0 H ${w} V ${h} H 0 Z M ${w * 0.12} 0 V ${h} M ${w * 0.88} 0 V ${h}`;
     default:
       return '';
   }
@@ -2361,11 +2379,17 @@ function shareSelection() {
 
 async function importVisioFile(file, at) {
   try {
-    const { board: raw, stats } = await parseVisio(await file.arrayBuffer());
-    if (!raw.items.length) return setStatus('That Visio page has no shapes to import.');
-    const loaded = addBoardFromJson(raw);
-    const page = stats.pages > 1 ? ` (page 1 of ${stats.pages})` : '';
-    setStatus(`Imported ${stats.shapes} Visio shape${stats.shapes === 1 ? '' : 's'} and ${stats.arrows} connector${stats.arrows === 1 ? '' : 's'}${page} into “${loaded.name}”.`);
+    const { boards, stats } = await parseVisio(await file.arrayBuffer());
+    if (!stats.shapes && !stats.arrows) return setStatus('That Visio file has no shapes to import.');
+    const start = state.boards.length;
+    for (const raw of boards) addBoardFromJson(raw);
+    // Land on the first imported page; the rest are tabs beside it.
+    state.active = start;
+    save();
+    render();
+    fitView();
+    const pages = boards.length === 1 ? '' : ` across ${boards.length} pages`;
+    setStatus(`Imported ${stats.shapes} Visio shape${stats.shapes === 1 ? '' : 's'} and ${stats.arrows} connector${stats.arrows === 1 ? '' : 's'}${pages} into ${boards.length === 1 ? `“${boards[0].name}”` : `${boards.length} boards`}.`);
     if (at) fitView();
   } catch (error) {
     setStatus(`Could not import that Visio file: ${error.message}`);

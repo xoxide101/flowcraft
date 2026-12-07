@@ -138,5 +138,45 @@ let refused = '';
 try { await parseVisio(Buffer.from('not a zip at all')); } catch (error) { refused = error.message; }
 check('a non-zip is refused', /zip|vsdx/.test(refused), refused);
 
+// ------------------------------------- masters, page names and every page
+
+const PAGES = `<Pages>
+  <Page ID="0" NameU="Overview"><PageSheet><Cell N="PageWidth" V="8.5"/><Cell N="PageHeight" V="11"/></PageSheet></Page>
+  <Page ID="1" NameU="Details"><PageSheet><Cell N="PageWidth" V="8.5"/><Cell N="PageHeight" V="11"/></PageSheet></Page>
+</Pages>`;
+const MASTERS = `<Masters><Master ID="7" NameU="Master Box"><Rel r:id="rId1"/></Master><Master ID="8" NameU="Dynamic connector"><Rel r:id="rId2"/></Master></Masters>`;
+const RELS = `<Relationships><Relationship Id="rId1" Target="master1.xml"/><Relationship Id="rId2" Target="master2.xml"/></Relationships>`;
+const MASTER_BOX = `<MasterContents><Shapes><Shape ID="1"><Cell N="Width" V="2"/><Cell N="Height" V="1"/></Shape></Shapes></MasterContents>`;
+const MASTER_CONNECTOR = `<MasterContents><Shapes><Shape ID="1"><Cell N="BeginX" V="0"/><Cell N="EndX" V="1"/></Shape></Shapes></MasterContents>`;
+const PAGE_ONE = `<PageContents><Page ID="0" NameU="Overview"><Shapes>
+  <Shape ID="1" NameU="Topic" Master="7"><Cell N="PinX" V="2"/><Cell N="PinY" V="9"/><Text>First</Text></Shape>
+  <Shape ID="2" NameU="Topic" Master="7"><Cell N="PinX" V="5"/><Cell N="PinY" V="6"/><Text>Second</Text></Shape>
+  <Shape ID="3" NameU="Dynamic connector" Master="8"><Cell N="BeginX" V="2"/><Cell N="BeginY" V="9"/><Cell N="EndX" V="5"/><Cell N="EndY" V="6"/></Shape>
+</Shapes><Connects>
+  <Connect FromSheet="3" FromCell="EndX" ToSheet="1"/>
+  <Connect FromSheet="3" FromCell="BeginX" ToSheet="2"/>
+</Connects></PageContents>`;
+const PAGE_TWO = `<PageContents><Page ID="1" NameU="Details"><Shapes>
+  <Shape ID="9" NameU="Rectangle"><Cell N="PinX" V="4"/><Cell N="PinY" V="7"/><Cell N="Width" V="1"/><Cell N="Height" V="1"/><Text>Detail</Text></Shape>
+</Shapes></PageContents>`;
+
+const multi = makeZip([
+  { name: 'visio/pages/pages.xml', data: PAGES },
+  { name: 'visio/pages/page1.xml', data: PAGE_ONE, deflate: true },
+  { name: 'visio/pages/page2.xml', data: PAGE_TWO, deflate: true },
+  { name: 'visio/masters/masters.xml', data: MASTERS },
+  { name: 'visio/masters/_rels/masters.xml.rels', data: RELS },
+  { name: 'visio/masters/master1.xml', data: MASTER_BOX },
+  { name: 'visio/masters/master2.xml', data: MASTER_CONNECTOR },
+]);
+const all = await parseVisio(multi);
+check('imports every page', all.boards.length === 2, String(all.boards.length));
+check('page names come from pages.xml', all.boards[0].name === 'Overview' && all.boards[1].name === 'Details', all.boards.map((b) => b.name).join(','));
+check('master sizes fill in missing Width/Height', all.boards[0].items[0].w === 192 && all.boards[0].items[0].h === 96, JSON.stringify(all.boards[0].items[0]));
+const multiArrow = all.boards[0].items.find((i) => i.type === 'arrow');
+check('master connectors link shapes', Boolean(multiArrow?.from && multiArrow?.to), JSON.stringify(multiArrow));
+check('the second page keeps its own items', all.boards[1].items.length === 1 && all.boards[1].items[0].label === 'Detail', JSON.stringify(all.boards[1].items));
+check('stats total every page', all.stats.pages === 2 && all.stats.boards === 2 && all.stats.shapes === 3 && all.stats.arrows === 1, JSON.stringify(all.stats));
+
 console.log(failures ? `\n${failures} failure(s)` : '\nall visio checks passed');
 process.exit(failures ? 1 : 0);
