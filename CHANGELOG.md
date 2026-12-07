@@ -3,6 +3,25 @@
 The version lives here, in `CraftBoard.version` (`js/commands.js`), in the README
 and in the zip name. They should always say the same number.
 
+## 0.11.10
+
+- **Touch-friendly menu.** On phones and foldables (and narrow windows) the
+  right-click/long-press menu is now a bottom sheet with a grab handle: 44px
+  rows, 48px and 15px type under a coarse pointer, hidden keyboard hints,
+  scrolling with overscroll containment, safe-area padding, a rise animation
+  that respects reduced motion, and a popover that flips above the pointer on
+  desktop.
+- **Menu accessibility.** `role="menu"`/`menuitem`, labels on separators, focus
+  moves to the first action, arrow/Home/End navigation, Escape closes, and focus
+  returns to where it was.
+- **Phone layout cleanup.** The tool strip and sheet tabs are swipeable strips
+  instead of overflowing the page, the status bar wraps without widening it,
+  touch controls are 44px, safe-area insets are respected, and the viewport no
+  longer disables page zoom.
+- Measured at 390×844, 700×900, 820×1180 and 1280×800: no horizontal page
+  overflow, the menu fits and scrolls, 22 actions reachable; coarse-pointer test
+  (touch context) gives 48px rows and long-press opens the sheet.
+
 ## 0.11.9
 
 - **Right-click → Make into tracing paper / Make into clear film.** The item's

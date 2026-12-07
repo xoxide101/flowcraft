@@ -2977,31 +2977,82 @@ function makeNotesFromSelection() {
   setStatus(`Made ${made.length} note${made.length === 1 ? '' : 's'} from the writing.`);
 }
 
+// Phones and foldables get the menu as a bottom sheet: full width, near the
+// thumb, with 48px rows. Larger screens keep a popover near the pointer.
+function sheetMenuWanted() {
+  const coarse = window.matchMedia?.('(pointer: coarse)').matches;
+  return window.innerWidth <= 820 || (coarse && window.innerWidth <= 1024);
+}
+
+let menuReturnFocus = null;
+
 function openMenu(clientX, clientY, groups, title) {
   const flat = [];
   const body = groups.filter((g) => g.length).map((group, gi) => {
     const buttons = group.map((item) => {
       flat.push(item);
-      return `<button type="button" data-m="${flat.length - 1}"${item.disabled ? ' disabled' : ''}>${escapeHtml(item.label)}${item.hint ? `<kbd>${escapeHtml(item.hint)}</kbd>` : ''}</button>`;
+      return `<button type="button" role="menuitem" data-m="${flat.length - 1}"${item.disabled ? ' disabled' : ''}>${escapeHtml(item.label)}${item.hint ? `<kbd>${escapeHtml(item.hint)}</kbd>` : ''}</button>`;
     }).join('');
-    return `${gi ? '<hr>' : ''}${buttons}`;
+    return `${gi ? '<hr role="separator">' : ''}${buttons}`;
   }).join('');
-  menuEl.innerHTML = `${title ? `<div class="menu-title">${escapeHtml(title)}</div>` : ''}${body}`;
+
+  const sheet = sheetMenuWanted();
+  menuEl.classList.toggle('menu-sheet', sheet);
+  menuEl.innerHTML = `${sheet ? '<span class="menu-grip" aria-hidden="true"></span>' : ''}${title ? `<div class="menu-title">${escapeHtml(title)}</div>` : ''}${body}`;
   menuEl._flat = flat;
+  menuEl.setAttribute('role', 'menu');
+  menuEl.setAttribute('aria-label', title || 'Actions');
   menuEl.hidden = false;
-  menuEl.style.left = '0px';
-  menuEl.style.top = '0px';
-  const r = menuEl.getBoundingClientRect();
-  menuEl.style.left = `${Math.max(8, Math.min(clientX, window.innerWidth - r.width - 8))}px`;
-  menuEl.style.top = `${Math.max(8, Math.min(clientY, window.innerHeight - r.height - 8))}px`;
+
+  if (sheet) {
+    menuEl.style.left = '';
+    menuEl.style.top = '';
+  } else {
+    menuEl.style.left = '0px';
+    menuEl.style.top = '0px';
+    const r = menuEl.getBoundingClientRect();
+    const margin = 12;
+    let left = clientX;
+    let top = clientY;
+    if (left + r.width > window.innerWidth - margin) left = window.innerWidth - r.width - margin;
+    if (top + r.height > window.innerHeight - margin) top = clientY - r.height;
+    menuEl.style.left = `${Math.max(margin, left)}px`;
+    menuEl.style.top = `${Math.max(margin, top)}px`;
+  }
+
+  menuReturnFocus = document.activeElement;
+  menuEl.querySelector('button:not([disabled])')?.focus({ preventScroll: true });
 }
 
 function closeMenu() {
   if (menuEl.hidden) return;
   menuEl.hidden = true;
+  menuEl.classList.remove('menu-sheet');
   menuEl.innerHTML = '';
   menuEl._flat = null;
+  if (menuReturnFocus && menuReturnFocus.isConnected) menuReturnFocus.focus({ preventScroll: true });
+  menuReturnFocus = null;
 }
+
+menuEl.addEventListener('keydown', (e) => {
+  const buttons = [...menuEl.querySelectorAll('button:not([disabled])')];
+  if (!buttons.length) return;
+  const at = buttons.indexOf(document.activeElement);
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    e.stopPropagation();
+    closeMenu();
+  } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    e.stopPropagation();
+    const step = e.key === 'ArrowDown' ? 1 : -1;
+    buttons[(at + step + buttons.length) % buttons.length].focus();
+  } else if (e.key === 'Home' || e.key === 'End') {
+    e.preventDefault();
+    e.stopPropagation();
+    buttons[e.key === 'Home' ? 0 : buttons.length - 1].focus();
+  }
+});
 
 function menuGroupsAt(p, itemEl) {
   const sel = [...selection].map(itemById).filter(Boolean);

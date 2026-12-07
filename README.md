@@ -8,9 +8,10 @@ step, no dependencies, no server — open it and start writing.
 
 **[Download wbcraft-latest.zip](https://github.com/xoxide101/wbcraft/raw/refs/heads/main/build/wbcraft-latest.zip)**
 — the newest build. This file is replaced on every release, so the link never
-changes; the current one is 0.11.9.
+changes; the current one is 0.11.10.
 
-Pin a version instead: [0.11.9](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.9.zip),
+Pin a version instead: [0.11.10](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.10.zip),
+[0.11.9](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.9.zip),
 [0.11.8](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.8.zip),
 [0.11.7](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.7.zip),
 [0.11.6](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.6.zip),
@@ -146,6 +147,11 @@ Full endpoint table, item shapes, agent recipes and the merge rules:
   H pan, G combine, Shift+G uncombine, T tidy, F fit, Delete remove,
   Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z (or Ctrl+Y) redo, Ctrl/Cmd+C copy,
   Ctrl/Cmd+V paste. Undo and redo also have buttons in the top bar.
+- **On phones, foldables and tablets** the right-click/long-press menu becomes a
+  bottom sheet: thumb-reachable, scrollable, 44px rows (48px on touch) with
+  larger text and hidden keyboard hints. The tool strip and the sheet tabs swipe
+  sideways, the status bar wraps, and the layout respects safe-area insets. Pinch
+  zoom is no longer blocked by the page viewport.
 - **Right-click a note** for *Make into tracing paper* or *Make into clear
   film*: the item moves to that sheet, and the sheet is switched on so it stays
   visible. While an item is on a sheet, the menu offers *Put back on the board*.

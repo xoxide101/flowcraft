@@ -2,12 +2,12 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>WBcraft — the idea board</title>
     <meta name="description" content="A local-first idea board: write notes, circle them, drag them into boxes and link ideas together." />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#1a1c20" />
-    <link rel="stylesheet" href="./app.css?v=34" />
+    <link rel="stylesheet" href="./app.css?v=38" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231a1c20'/%3E%3Crect x='7' y='7' width='8' height='8' fill='%23ffd166'/%3E%3Crect x='17' y='7' width='8' height='8' fill='%23ef6f6c'/%3E%3Crect x='7' y='17' width='8' height='8' fill='%236fb3ff'/%3E%3Crect x='17' y='17' width='8' height='8' fill='%238ad07a'/%3E%3C/svg%3E" />
   </head>
   <body data-surface="white" data-tool="select" data-sheet="base" data-tracing="0" data-film="0">
@@ -130,7 +130,7 @@
       </div>
     </footer>
 
-    <div id="menu" class="menu" role="menu" hidden></div>
+    <div id="menu" class="menu" role="menu" aria-label="Actions" hidden></div>
     <input id="image-input" type="file" accept="image/*" hidden />
     <input id="board-input" type="file" accept="application/json,.json,.vsdx,application/vnd.ms-visio.drawing" hidden />
 
@@ -189,6 +189,6 @@
       </form>
     </dialog>
 
-    <script type="module" src="./js/app.js?v=73"></script>
+    <script type="module" src="./js/app.js?v=74"></script>
   </body>
 </html>
