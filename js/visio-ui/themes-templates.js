@@ -65,8 +65,195 @@ export const PAGE_SIZES = {
   infinite: { name: 'Infinite Canvas', w: 0, h: 0 },
 };
 
+export const TEMPLATE_CATALOG = [
+  { id: 'concept', name: 'Concept Map', cat: 'Concepts & Strategy', desc: 'Central concept linked to drivers, insights & open questions', kind: 'visio' },
+  { id: 'crm', name: 'CRM Sales Pipeline', cat: 'Business & CRM', desc: 'Lead intake, qualification gate, demo, proposal & closed won', kind: 'visio' },
+  { id: 'company', name: 'Company Hierarchy', cat: 'Business & CRM', desc: 'Executive C-Suite, VPs, Directors & department headcount', kind: 'visio' },
+  { id: 'swot', name: 'SWOT Strategy Matrix', cat: 'Concepts & Strategy', desc: '4-quadrant Strengths, Weaknesses, Opportunities & Threats', kind: 'visio' },
+  { id: 'journey', name: 'Customer Journey', cat: 'Business & CRM', desc: '5-stage Awareness -> Advocacy funnel with conversion metrics', kind: 'visio' },
+  { id: 'cloud', name: 'Cloud Microservices', cat: 'IT & Architecture', desc: 'CDN, API Gateway, Pods, Msg Queue, SQL & Security Shield', kind: 'visio' },
+  { id: 'er', name: 'Database Schema (ER)', cat: 'IT & Architecture', desc: 'Accounts, Contacts, Deals & Invoices with 1:N relations', kind: 'visio' },
+  { id: 'floorplan', name: 'Office Floorplan', cat: 'Concepts & Strategy', desc: 'Reception, Conference, Dev Bullpen, Server Room & doors', kind: 'visio' },
+  { id: 'flowchart', name: 'Basic Flowchart', cat: 'Process & Visio', desc: 'Start, approval decision loop, subprocess & completion', kind: 'visio' },
+  { id: 'swimlane', name: 'Cross-Functional Swimlanes', cat: 'Process & Visio', desc: 'Customer, Operations & Engineering handoff lanes', kind: 'visio' },
+  { id: 'network', name: 'Network Topology', cat: 'IT & Architecture', desc: 'ISP, Firewall, Core Switch, Servers, AI Node & SQL', kind: 'visio' },
+  { id: 'orgchart', name: 'Organization Chart', cat: 'Business & CRM', desc: 'Clean compact executive & engineering org chart', kind: 'visio' },
+  { id: 'uml', name: 'UML Architecture', cat: 'IT & Architecture', desc: 'Actor, Controller class, Router component & Store', kind: 'visio' },
+  { id: 'project', name: 'Enterprise Project Map', cat: 'Mind Maps', desc: 'Radial MindManager plan with tasks, costs, dates & roll-ups', kind: 'mindmap' },
+  { id: 'roadmap', name: 'Product Roadmap', cat: 'Mind Maps', desc: 'Quarterly right-tree roadmap synced to Kanban & Gantt', kind: 'mindmap' },
+  { id: 'fishbone', name: 'Fishbone Root Cause', cat: 'Mind Maps', desc: 'Ishikawa People / Process / Tech / Data analysis', kind: 'mindmap' },
+  { id: 'traffic', name: 'Web Traffic Funnel', cat: 'Boolean Logic', desc: 'SEO vs Paid split with interactive YES/NO conversion sim', kind: 'logic' },
+  { id: 'server', name: 'Server Request Logic', cat: 'Boolean Logic', desc: 'Rate Limit -> Auth -> Cache Hit YES/NO simulator', kind: 'logic' },
+  { id: 'planner', name: 'Project Go / No-Go', cat: 'Boolean Logic', desc: '3-gate Strategic Fit, Budget & Risk decision planner', kind: 'logic' },
+  { id: 'formula', name: 'Formula & Boolean Lab', cat: 'Boolean Logic', desc: 'Live A/B interactive +/- inputs with A+B, AxB, A/B & IF', kind: 'formula' },
+];
+
 export function makeTemplateItems(templateId, uid) {
   const id = () => uid();
+
+  if (templateId === 'concept') {
+    const core = id(), d1 = id(), d2 = id(), d3 = id(), d4 = id(), n1 = id(), n2 = id();
+    return {
+      name: 'Concept Map',
+      items: [
+        { id: core, type: 'box', shape: 'terminator', x: 370, y: 230, w: 200, h: 68, label: 'Core Concept\n(Central Idea)', fill: '#3955a3', stroke: '#2b4182', ink: '#ffffff', data: { Domain: 'Strategy' } },
+        { id: d1, type: 'box', shape: 'process', x: 80, y: 70, w: 185, h: 64, label: 'Problem / Driver\nWhy it matters', fill: '#fbe5d6', stroke: '#c55a11', ink: '#3d1c00' },
+        { id: d2, type: 'box', shape: 'process', x: 670, y: 70, w: 185, h: 64, label: 'Key Capabilities\nWhat it unlocks', fill: '#e8f5e9', stroke: '#107c10', ink: '#143d18' },
+        { id: d3, type: 'box', shape: 'process', x: 80, y: 390, w: 185, h: 64, label: 'Evidence & Data\nMetrics / Proof', fill: '#deecf9', stroke: '#0078d4', ink: '#062640' },
+        { id: d4, type: 'box', shape: 'thoughtBubble', x: 660, y: 375, w: 205, h: 100, label: 'Open Questions\nNext experiments?', fill: '#fff2cc', stroke: '#bf9000', ink: '#3b2f05' },
+        { id: n1, type: 'box', shape: 'callout', x: 380, y: 60, w: 180, h: 68, label: 'Target Audience\nWho benefits most', fill: '#f3e8fd', stroke: '#7719aa', ink: '#310b47' },
+        { id: n2, type: 'box', shape: 'document', x: 380, y: 400, w: 180, h: 72, label: 'Decision Brief\nSummary & Next Step', fill: '#edf2fa', stroke: '#2f5597', ink: '#1f2d4a' },
+        { id: id(), type: 'arrow', from: d1, fromPort: 'e', to: core, toPort: 'w', line: 'curved', label: 'motivates', color: '#c55a11' },
+        { id: id(), type: 'arrow', from: core, fromPort: 'e', to: d2, toPort: 'w', line: 'curved', label: 'enables', color: '#107c10' },
+        { id: id(), type: 'arrow', from: d3, fromPort: 'e', to: core, toPort: 'w', line: 'curved', label: 'validates', color: '#0078d4' },
+        { id: id(), type: 'arrow', from: core, fromPort: 'e', to: d4, toPort: 'w', line: 'curved', label: 'raises', color: '#bf9000' },
+        { id: id(), type: 'arrow', from: n1, fromPort: 's', to: core, toPort: 'n', line: 'orthogonal', label: 'shapes', color: '#7719aa' },
+        { id: id(), type: 'arrow', from: core, fromPort: 's', to: n2, toPort: 'n', line: 'orthogonal', label: 'produces', color: '#2f5597' },
+      ],
+    };
+  }
+
+  if (templateId === 'crm') {
+    const l1 = id(), d1 = id(), s2 = id(), s3 = id(), d2 = id(), won = id(), nur = id(), lost = id();
+    return {
+      name: 'CRM Sales Pipeline',
+      items: [
+        { id: l1, type: 'box', shape: 'terminator', x: 60, y: 170, w: 165, h: 58, label: 'Inbound / Outbound\nLead Capture', fill: '#d9e2f3', stroke: '#2f5597', ink: '#1f2d4a', data: { Leads: '240 / mo' } },
+        { id: d1, type: 'box', shape: 'decision', x: 280, y: 152, w: 150, h: 94, label: 'Qualified\n(BANT)?', fill: '#fff2cc', stroke: '#bf9000', ink: '#3b2f05', data: { Rate: '42%' } },
+        { id: nur, type: 'box', shape: 'process', x: 272, y: 320, w: 166, h: 60, label: 'Marketing Nurture\nDrip Sequence', fill: '#f3e8fd', stroke: '#7719aa', ink: '#310b47', data: { Stage: 'Nurture' } },
+        { id: s2, type: 'box', shape: 'process', x: 495, y: 166, w: 165, h: 66, label: 'Discovery Call\n& Live Demo', fill: '#deecf9', stroke: '#0078d4', ink: '#062640', data: { Owner: 'AE Team' } },
+        { id: s3, type: 'box', shape: 'document', x: 715, y: 162, w: 165, h: 74, label: 'Proposal &\nQuote Sent', fill: '#edf2fa', stroke: '#2f5597', ink: '#1f2d4a', data: { AvgDeal: '$18,500' } },
+        { id: d2, type: 'box', shape: 'decision', x: 722, y: 304, w: 150, h: 94, label: 'Contract\nSigned?', fill: '#fff2cc', stroke: '#bf9000', ink: '#3b2f05', data: { WinRate: '34%' } },
+        { id: won, type: 'box', shape: 'terminator', x: 940, y: 322, w: 165, h: 58, label: 'Closed Won\n-> Onboarding', fill: '#e6f4ea', stroke: '#107c10', ink: '#143d18', data: { Status: 'Won' } },
+        { id: lost, type: 'box', shape: 'terminator', x: 500, y: 322, w: 160, h: 58, label: 'Closed Lost\nLog Reason', fill: '#fce8e6', stroke: '#c53929', ink: '#4a1410', data: { Status: 'Lost' } },
+        { id: id(), type: 'arrow', from: l1, fromPort: 'e', to: d1, toPort: 'w', line: 'orthogonal', color: '#2f5597' },
+        { id: id(), type: 'arrow', from: d1, fromPort: 's', to: nur, toPort: 'n', line: 'orthogonal', label: 'NO', color: '#7719aa' },
+        { id: id(), type: 'arrow', from: d1, fromPort: 'e', to: s2, toPort: 'w', line: 'orthogonal', label: 'YES', color: '#107c10' },
+        { id: id(), type: 'arrow', from: s2, fromPort: 'e', to: s3, toPort: 'w', line: 'orthogonal', color: '#0078d4' },
+        { id: id(), type: 'arrow', from: s3, fromPort: 's', to: d2, toPort: 'n', line: 'orthogonal', color: '#2f5597' },
+        { id: id(), type: 'arrow', from: d2, fromPort: 'e', to: won, toPort: 'w', line: 'orthogonal', label: 'YES', color: '#107c10' },
+        { id: id(), type: 'arrow', from: d2, fromPort: 'w', to: lost, toPort: 'e', line: 'orthogonal', label: 'NO', color: '#c53929' },
+      ],
+    };
+  }
+
+  if (templateId === 'company') {
+    const ceo = id(), cto = id(), vps = id(), vpo = id(), cfo = id();
+    const eng = id(), qa = id(), ent = id(), cs = id(), fin = id();
+    return {
+      name: 'Company Hierarchy',
+      items: [
+        { id: ceo, type: 'box', shape: 'orgRole', x: 455, y: 40, w: 200, h: 72, label: 'Chief Executive Officer\nExecutive Office', fill: '#3955a3', stroke: '#2b4182', ink: '#ffffff', data: { Headcount: '142', Role: 'CEO' } },
+        { id: cto, type: 'box', shape: 'orgRole', x: 90, y: 185, w: 185, h: 70, label: 'CTO\nTechnology & R&D', fill: '#deecf9', stroke: '#0078d4', ink: '#062640', data: { Team: '58' } },
+        { id: vps, type: 'box', shape: 'orgRole', x: 335, y: 185, w: 185, h: 70, label: 'VP Sales & CRM\nRevenue', fill: '#e6f4ea', stroke: '#107c10', ink: '#143d18', data: { Team: '34' } },
+        { id: vpo, type: 'box', shape: 'orgRole', x: 580, y: 185, w: 185, h: 70, label: 'VP Operations\nDelivery & IT', fill: '#fff2cc', stroke: '#bf9000', ink: '#3b2f05', data: { Team: '32' } },
+        { id: cfo, type: 'box', shape: 'orgRole', x: 825, y: 185, w: 185, h: 70, label: 'CFO\nFinance & Legal', fill: '#f3e8fd', stroke: '#7719aa', ink: '#310b47', data: { Team: '18' } },
+        { id: eng, type: 'box', shape: 'orgRole', x: 40, y: 335, w: 150, h: 64, label: 'Core Engineering', fill: '#edf2fa', stroke: '#0078d4' },
+        { id: qa, type: 'box', shape: 'orgRole', x: 210, y: 335, w: 150, h: 64, label: 'QA & Security', fill: '#edf2fa', stroke: '#0078d4' },
+        { id: ent, type: 'box', shape: 'orgRole', x: 380, y: 335, w: 150, h: 64, label: 'Enterprise Sales', fill: '#e6f4ea', stroke: '#107c10' },
+        { id: cs, type: 'box', shape: 'orgRole', x: 595, y: 335, w: 155, h: 64, label: 'Customer Success', fill: '#fff9e6', stroke: '#bf9000' },
+        { id: fin, type: 'box', shape: 'orgRole', x: 840, y: 335, w: 155, h: 64, label: 'Accounting & FP&A', fill: '#f3e8fd', stroke: '#7719aa' },
+        { id: id(), type: 'arrow', from: ceo, fromPort: 's', to: cto, toPort: 'n', line: 'orthogonal', ends: 'none', color: '#2f5597' },
+        { id: id(), type: 'arrow', from: ceo, fromPort: 's', to: vps, toPort: 'n', line: 'orthogonal', ends: 'none', color: '#2f5597' },
+        { id: id(), type: 'arrow', from: ceo, fromPort: 's', to: vpo, toPort: 'n', line: 'orthogonal', ends: 'none', color: '#2f5597' },
+        { id: id(), type: 'arrow', from: ceo, fromPort: 's', to: cfo, toPort: 'n', line: 'orthogonal', ends: 'none', color: '#2f5597' },
+        { id: id(), type: 'arrow', from: cto, fromPort: 's', to: eng, toPort: 'n', line: 'orthogonal', ends: 'none', color: '#0078d4' },
+        { id: id(), type: 'arrow', from: cto, fromPort: 's', to: qa, toPort: 'n', line: 'orthogonal', ends: 'none', color: '#0078d4' },
+        { id: id(), type: 'arrow', from: vps, fromPort: 's', to: ent, toPort: 'n', line: 'orthogonal', ends: 'none', color: '#107c10' },
+        { id: id(), type: 'arrow', from: vpo, fromPort: 's', to: cs, toPort: 'n', line: 'orthogonal', ends: 'none', color: '#bf9000' },
+        { id: id(), type: 'arrow', from: cfo, fromPort: 's', to: fin, toPort: 'n', line: 'orthogonal', ends: 'none', color: '#7719aa' },
+      ],
+    };
+  }
+
+  if (templateId === 'swot') {
+    const s = id(), w = id(), o = id(), t = id();
+    return {
+      name: 'SWOT Strategy Matrix',
+      items: [
+        { id: s, type: 'box', shape: 'process', container: true, x: 80, y: 70, w: 390, h: 240, label: 'Strengths (Internal +)', fill: '#e6f4ea', stroke: '#107c10', ink: '#143d18' },
+        { id: w, type: 'box', shape: 'process', container: true, x: 495, y: 70, w: 390, h: 240, label: 'Weaknesses (Internal −)', fill: '#fce8e6', stroke: '#c53929', ink: '#4a1410' },
+        { id: o, type: 'box', shape: 'process', container: true, x: 80, y: 340, w: 390, h: 240, label: 'Opportunities (External +)', fill: '#deecf9', stroke: '#0078d4', ink: '#062640' },
+        { id: t, type: 'box', shape: 'process', container: true, x: 495, y: 340, w: 390, h: 240, label: 'Threats (External −)', fill: '#fff2cc', stroke: '#bf9000', ink: '#3b2f05' },
+        { id: id(), type: 'box', shape: 'process', x: 105, y: 108, w: 340, h: 56, label: 'Fast local-first engine, zero dependencies', fill: '#ffffff', stroke: '#107c10' },
+        { id: id(), type: 'box', shape: 'process', x: 105, y: 180, w: 340, h: 56, label: 'Deep Visio + MindManager + AI integration', fill: '#ffffff', stroke: '#107c10' },
+        { id: id(), type: 'box', shape: 'process', x: 520, y: 108, w: 340, h: 56, label: 'Needs team sync & cloud backup onboarding', fill: '#ffffff', stroke: '#c53929' },
+        { id: id(), type: 'box', shape: 'process', x: 105, y: 378, w: 340, h: 56, label: 'Cross-app Craft suite adoption & templates', fill: '#ffffff', stroke: '#0078d4' },
+        { id: id(), type: 'box', shape: 'process', x: 520, y: 378, w: 340, h: 56, label: 'Incumbent SaaS lock-in & pricing', fill: '#ffffff', stroke: '#bf9000' },
+      ],
+    };
+  }
+
+  if (templateId === 'journey') {
+    const c1 = id(), c2 = id(), c3 = id(), c4 = id(), c5 = id();
+    return {
+      name: 'Customer Journey Map',
+      items: [
+        { id: c1, type: 'box', shape: 'chevron', x: 60, y: 140, w: 175, h: 72, label: '1. Awareness\nSearch / Social', fill: '#deecf9', stroke: '#0078d4', data: { Reach: '50k' } },
+        { id: c2, type: 'box', shape: 'chevron', x: 255, y: 140, w: 175, h: 72, label: '2. Consideration\nDemo / Docs', fill: '#d9e2f3', stroke: '#2f5597', data: { CTR: '18%' } },
+        { id: c3, type: 'box', shape: 'chevron', x: 450, y: 140, w: 175, h: 72, label: '3. Purchase\nCheckout / PO', fill: '#fff2cc', stroke: '#bf9000', data: { Conv: '6.4%' } },
+        { id: c4, type: 'box', shape: 'chevron', x: 645, y: 140, w: 175, h: 72, label: '4. Onboarding\nFirst Success', fill: '#e6f4ea', stroke: '#107c10', data: { Active: '82%' } },
+        { id: c5, type: 'box', shape: 'chevron', x: 840, y: 140, w: 175, h: 72, label: '5. Advocacy\nReferrals', fill: '#f3e8fd', stroke: '#7719aa', data: { NPS: '+64' } },
+        { id: id(), type: 'arrow', from: c1, fromPort: 'e', to: c2, toPort: 'w', line: 'straight', color: '#2f5597' },
+        { id: id(), type: 'arrow', from: c2, fromPort: 'e', to: c3, toPort: 'w', line: 'straight', color: '#2f5597' },
+        { id: id(), type: 'arrow', from: c3, fromPort: 'e', to: c4, toPort: 'w', line: 'straight', color: '#107c10' },
+        { id: id(), type: 'arrow', from: c4, fromPort: 'e', to: c5, toPort: 'w', line: 'straight', color: '#7719aa' },
+      ],
+    };
+  }
+
+  if (templateId === 'cloud') {
+    const cdn = id(), gw = id(), sh = id(), p1 = id(), p2 = id(), q = id(), db = id();
+    return {
+      name: 'Cloud Microservices',
+      items: [
+        { id: cdn, type: 'box', shape: 'cloud', x: 60, y: 170, w: 155, h: 80, label: 'Edge CDN\nTLS 1.3', fill: '#deecf9', stroke: '#0078d4' },
+        { id: gw, type: 'box', shape: 'apiGateway', x: 270, y: 172, w: 155, h: 76, label: 'API Gateway\nRate Limit', fill: '#d9e2f3', stroke: '#2f5597' },
+        { id: sh, type: 'box', shape: 'shield', x: 282, y: 40, w: 130, h: 82, label: 'Auth / WAF\nZero Trust', fill: '#fbe5d6', stroke: '#c55a11' },
+        { id: p1, type: 'box', shape: 'pod', x: 490, y: 90, w: 155, h: 74, label: 'Core API Pod\nAuto-Scale', fill: '#e6f4ea', stroke: '#107c10' },
+        { id: p2, type: 'box', shape: 'pod', x: 490, y: 245, w: 155, h: 74, label: 'Worker Pod\nAsync Jobs', fill: '#e6f4ea', stroke: '#107c10' },
+        { id: q, type: 'box', shape: 'queue', x: 705, y: 250, w: 155, h: 64, label: 'Event Queue\nPub / Sub', fill: '#f3e8fd', stroke: '#7719aa' },
+        { id: db, type: 'box', shape: 'database', x: 715, y: 80, w: 140, h: 88, label: 'Primary SQL\nReplicated', fill: '#fff2cc', stroke: '#bf9000' },
+        { id: id(), type: 'arrow', from: cdn, fromPort: 'e', to: gw, toPort: 'w', line: 'orthogonal', label: 'HTTPS', color: '#0078d4' },
+        { id: id(), type: 'arrow', from: sh, fromPort: 's', to: gw, toPort: 'n', line: 'orthogonal', label: 'JWT', color: '#c55a11' },
+        { id: id(), type: 'arrow', from: gw, fromPort: 'e', to: p1, toPort: 'w', line: 'orthogonal', color: '#107c10' },
+        { id: id(), type: 'arrow', from: gw, fromPort: 'e', to: p2, toPort: 'w', line: 'orthogonal', color: '#107c10' },
+        { id: id(), type: 'arrow', from: p1, fromPort: 'e', to: db, toPort: 'w', line: 'orthogonal', label: 'SQL', color: '#bf9000' },
+        { id: id(), type: 'arrow', from: p2, fromPort: 'e', to: q, toPort: 'w', line: 'orthogonal', label: 'Events', color: '#7719aa' },
+      ],
+    };
+  }
+
+  if (templateId === 'er') {
+    const acc = id(), con = id(), deal = id(), inv = id();
+    return {
+      name: 'Database Schema (ER)',
+      items: [
+        { id: acc, type: 'box', shape: 'umlClass', x: 80, y: 120, w: 205, h: 140, label: 'Accounts\nPK id\nname · industry\ncreated_at', fill: '#d9e2f3', stroke: '#2f5597' },
+        { id: con, type: 'box', shape: 'umlClass', x: 375, y: 60, w: 205, h: 130, label: 'Contacts\nPK id · FK account_id\nfull_name · email', fill: '#e6f4ea', stroke: '#107c10' },
+        { id: deal, type: 'box', shape: 'umlClass', x: 375, y: 245, w: 205, h: 136, label: 'Deals\nPK id · FK account_id\nstage · amount · close', fill: '#fff2cc', stroke: '#bf9000' },
+        { id: inv, type: 'box', shape: 'umlClass', x: 670, y: 245, w: 205, h: 136, label: 'Invoices\nPK id · FK deal_id\ntotal · paid_at', fill: '#f3e8fd', stroke: '#7719aa' },
+        { id: id(), type: 'arrow', from: acc, fromPort: 'e', to: con, toPort: 'w', line: 'orthogonal', label: '1 : N', color: '#107c10' },
+        { id: id(), type: 'arrow', from: acc, fromPort: 'e', to: deal, toPort: 'w', line: 'orthogonal', label: '1 : N', color: '#bf9000' },
+        { id: id(), type: 'arrow', from: deal, fromPort: 'e', to: inv, toPort: 'w', line: 'orthogonal', label: '1 : N', color: '#7719aa' },
+      ],
+    };
+  }
+
+  if (templateId === 'floorplan') {
+    return {
+      name: 'Office Floorplan',
+      items: [
+        { id: id(), type: 'box', shape: 'room', x: 80, y: 80, w: 280, h: 200, label: 'Reception & Lobby', fill: '#faf9f8', stroke: '#323130' },
+        { id: id(), type: 'box', shape: 'room', x: 360, y: 80, w: 320, h: 200, label: 'Main Conference Room', fill: '#deecf9', stroke: '#0078d4' },
+        { id: id(), type: 'box', shape: 'room', x: 80, y: 280, w: 420, h: 230, label: 'Engineering & Design Studio', fill: '#e6f4ea', stroke: '#107c10' },
+        { id: id(), type: 'box', shape: 'room', x: 500, y: 280, w: 180, h: 230, label: 'Server & Lab Closet', fill: '#fbe5d6', stroke: '#c55a11' },
+        { id: id(), type: 'box', shape: 'door', x: 195, y: 256, w: 48, h: 48, label: '', fill: 'transparent', stroke: '#323130' },
+        { id: id(), type: 'box', shape: 'door', x: 476, y: 360, w: 48, h: 48, label: '', fill: 'transparent', stroke: '#c55a11' },
+      ],
+    };
+  }
+
   if (templateId === 'flowchart') {
     const s1 = id(), s2 = id(), s3 = id(), s4 = id(), s5 = id(), s6 = id();
     return {

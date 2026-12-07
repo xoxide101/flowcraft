@@ -6,10 +6,11 @@
 import {
   VISIO_THEMES,
   PAGE_SIZES,
+  TEMPLATE_CATALOG,
   makeTemplateItems,
   autoLayoutItems,
   validateDiagram,
-} from './themes-templates.js?v=1';
+} from './themes-templates.js?v=2';
 import { exportVsdxBytes } from './vsdx-export.js?v=1';
 import {
   MM_STATUSES,
@@ -1163,6 +1164,50 @@ export function initVisioStudio(api) {
     return el('div', { class: 'vs-stack' }, ...btns);
   }
 
+  function launchCatalogTemplate(entry) {
+    mmViewEl.hidden = true;
+    ui.mmView = 'map';
+    if (entry.kind === 'mindmap') loadMindMapTemplate(entry.id);
+    else if (entry.kind === 'logic') loadLogicTemplate(entry.id);
+    else if (entry.kind === 'formula') loadFormulaTemplate();
+    else loadTemplate(entry.id);
+  }
+
+  function openTemplateGallery(initialCat = 'All') {
+    let activeCat = initialCat;
+    const cats = ['All', ...new Set(TEMPLATE_CATALOG.map((t) => t.cat))];
+    mmViewEl.hidden = false;
+    const draw = () => {
+      mmViewEl.innerHTML = '';
+      const bar = el('div', { class: 'vs-mm-bar' },
+        el('div', { class: 'vs-mm-title', text: `Visio & Office Template Gallery (${TEMPLATE_CATALOG.length} Templates)` }),
+        el('div', { class: 'vs-mm-pills' },
+          ...cats.map((c) => el('button', {
+            type: 'button',
+            class: 'fc-pack-tab' + (activeCat === c ? ' on' : ''),
+            text: c,
+            onclick: () => { activeCat = c; draw(); },
+          })),
+          el('button', { type: 'button', class: 'fc-pack-tab on', text: '✕ Visio View', onclick: () => { mmViewEl.hidden = true; } }),
+        ),
+      );
+      const list = activeCat === 'All' ? TEMPLATE_CATALOG : TEMPLATE_CATALOG.filter((t) => t.cat === activeCat);
+      const grid = el('div', { class: 'vs-tpl-grid' },
+        ...list.map((t) => el('button', {
+          type: 'button',
+          class: 'vs-tpl-card',
+          onclick: () => launchCatalogTemplate(t),
+        },
+          el('span', { class: 'vs-tpl-cat', text: t.cat }),
+          el('strong', { class: 'vs-tpl-name', text: t.name }),
+          el('span', { class: 'vs-tpl-desc', text: t.desc }),
+        )),
+      );
+      mmViewEl.append(bar, el('div', { class: 'vs-mm-body' }, grid));
+    };
+    draw();
+  }
+
   function renderRibbon() {
     tabBar.innerHTML = '';
     for (const [id, lbl] of TABS) {
@@ -1200,11 +1245,19 @@ export function initVisioStudio(api) {
     if (ui.tab === 'file') {
       ribbonBody.append(
         grp('New from Template',
-          rbtn('flow', 'Flowchart', () => loadTemplate('flowchart')),
-          rbtn('swim', 'Swimlanes', () => loadTemplate('swimlane')),
-          rbtn('net', 'Network', () => loadTemplate('network')),
-          rbtn('org', 'Org Chart', () => loadTemplate('orgchart')),
-          rbtn('uml', 'UML Arch', () => loadTemplate('uml')),
+          rbtn('shapes', 'All 20 Templates', () => openTemplateGallery('All'), { primary: true, tip: 'Browse all 20 Visio, Office, CRM, Concept, MindManager & Logic templates' }),
+          stack(
+            sbtn('mindmap', 'Concept Map', () => loadTemplate('concept')),
+            sbtn('flow', 'CRM Pipeline', () => loadTemplate('crm')),
+          ),
+          stack(
+            sbtn('org', 'Company Org', () => loadTemplate('company')),
+            sbtn('swim', 'SWOT Matrix', () => loadTemplate('swot')),
+          ),
+          stack(
+            sbtn('flow', 'Flowchart', () => loadTemplate('flowchart')),
+            sbtn('net', 'Cloud / Net', () => loadTemplate('cloud')),
+          ),
         ),
         grp('Open & Save',
           rbtn('open', 'Open .vsdx', () => openBoardFile(), { tip: 'Open a Visio (.vsdx) or FlowCraft JSON file' }),
@@ -1663,6 +1716,12 @@ export function initVisioStudio(api) {
       { label: 'Template: Network Diagram', cat: 'Template', run: () => loadTemplate('network') },
       { label: 'Template: Org Chart', cat: 'Template', run: () => loadTemplate('orgchart') },
       { label: 'Template: UML Architecture', cat: 'Template', run: () => loadTemplate('uml') },
+      { label: 'Browse All 20 Templates (Gallery)', cat: 'Template', run: () => openTemplateGallery('All') },
+      ...TEMPLATE_CATALOG.filter((t) => t.kind === 'visio' && !['flowchart', 'swimlane', 'network', 'orgchart', 'uml'].includes(t.id)).map((t) => ({
+        label: `Template: ${t.name}`,
+        cat: t.cat,
+        run: () => launchCatalogTemplate(t),
+      })),
       { label: 'Mind Map: Enterprise Project Plan', cat: 'MindMap', run: () => loadMindMapTemplate('project') },
       { label: 'Mind Map: Product Roadmap', cat: 'MindMap', run: () => loadMindMapTemplate('roadmap') },
       { label: 'Mind Map: Fishbone Root Cause', cat: 'MindMap', run: () => loadMindMapTemplate('fishbone') },

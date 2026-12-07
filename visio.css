@@ -1744,6 +1744,60 @@ body[data-surface="black"] .vs-ol-row:hover {
   cursor: pointer;
 }
 
+/* Visio & Office Template Gallery Grid */
+.vs-tpl-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+  max-width: 1180px;
+  margin: 0 auto;
+}
+.vs-tpl-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 13px 14px;
+  border-radius: 6px;
+  border: 1px solid var(--vs-line);
+  border-top: 3px solid var(--vs-blue);
+  background: #ffffff;
+  color: #201f1e;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+  transition: transform 0.1s, border-color 0.1s, box-shadow 0.1s;
+}
+.vs-tpl-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--vs-accent);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.1);
+}
+body[data-surface="black"] .vs-tpl-card {
+  background: #252423;
+  border-color: #3b3a39;
+  border-top-color: #77b5fe;
+  color: #f3f2f1;
+}
+.vs-tpl-cat {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--vs-blue);
+}
+body[data-surface="black"] .vs-tpl-cat { color: #77b5fe; }
+.vs-tpl-name {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.vs-tpl-desc {
+  font-size: 11.5px;
+  color: var(--vs-muted);
+  line-height: 1.35;
+}
+body[data-surface="black"] .vs-tpl-desc { color: #c8c6c4; }
+
 /* 10b. Interactive YES / NO Boolean Logic Simulator Bar & Live Step Highlight */
 #vs-logic-bar {
   position: absolute;
