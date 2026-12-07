@@ -1861,13 +1861,18 @@ function fitView() {
     return;
   }
   const pad = 72;
+  const dockEl = $('#fc-stencil-dock');
+  const leftInset = (dockEl && !dockEl.hidden && !dockEl.classList.contains('collapsed') && !dockEl.dataset.floating && window.innerWidth > 640)
+    ? Math.round(dockEl.getBoundingClientRect().width + 18)
+    : 0;
+  const usableW = Math.max(160, r.width - leftInset);
   const scale = clamp(
-    Math.min((r.width - pad * 2) / Math.max(bounds.w, 1), (r.height - pad * 2) / Math.max(bounds.h, 1)),
+    Math.min((usableW - pad * 2) / Math.max(bounds.w, 1), (r.height - pad * 2) / Math.max(bounds.h, 1)),
     0.2,
     1.25,
   );
   b.view.scale = Math.round(scale * 100) / 100;
-  b.view.x = (r.width - bounds.w * b.view.scale) / 2 - bounds.x * b.view.scale;
+  b.view.x = leftInset + (usableW - bounds.w * b.view.scale) / 2 - bounds.x * b.view.scale;
   b.view.y = (r.height - bounds.h * b.view.scale) / 2 - bounds.y * b.view.scale;
   b.view.fitted = true;
   render();

@@ -102,6 +102,7 @@ export function initStudioDock(ctx) {
         if (id === 'holder') {
           const lbl = btn.querySelector('.tool-label');
           if (lbl) lbl.textContent = holder.length ? `Holder (${holder.length})` : 'Holder';
+          btn.setAttribute('aria-label', holder.length ? `Custom Shape Holder (${holder.length})` : 'Custom Shape Holder');
         }
       }
     }
