@@ -11,6 +11,7 @@ import {
   round1, tiltOf, paperClip, roughRectPoints, pointsPath, arrowSketch,
 } from './vendor/sketch.js';
 import { startSync } from './sync.js?v=1';
+import { sampleBoard } from './samples.js?v=3';
 
 const NOTE_W = 190;
 const NOTE_H = 150;
@@ -93,6 +94,7 @@ const colorPop = $('#color-pop');
 const colorBtn = $('#color-btn');
 const colorDot = $('#color-dot');
 const imageInput = $('#image-input');
+const boardInput = $('#board-input');
 const colorsEl = $('#colors');
 const dumpDialog = $('#dump-dialog');
 const dumpText = $('#dump-text');
@@ -1679,6 +1681,82 @@ function duplicateBoard(index) {
   setStatus(`Copied the board to “${copy.name}”.`);
 }
 
+// ------------------------------------------------------- sample and files
+
+function loadSample() {
+  const fresh = sampleBoard();
+  const boardDoc = normaliseBoard({ ...fresh, id: uid(), name: fresh.name || 'Sample' });
+  state.boards.push(boardDoc);
+  state.active = state.boards.length - 1;
+  selection.clear();
+  save();
+  render();
+  fitView();
+  setStatus('Sample loaded — build on it, save it as JSON, or clear it.');
+}
+
+function clearBoard() {
+  const b = board();
+  if (!b.items.length) return setStatus('This board is already clear.');
+  pushUndo();
+  b.items = [];
+  selection.clear();
+  save();
+  render();
+  setStatus('Board cleared — Ctrl/Cmd+Z brings it back.');
+}
+
+// One board is the file format: see docs/FORMAT.md for every item shape.
+function saveBoardFile() {
+  const b = board();
+  const doc = { format: 'wbcraft.board', version: 1, savedAt: new Date().toISOString(), board: b };
+  const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `wbcraft-${slug(b.name)}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  setStatus(`Saved “${b.name}” as JSON.`);
+}
+
+function openBoardFile(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    let doc;
+    try {
+      doc = JSON.parse(String(reader.result));
+    } catch {
+      return setStatus('That file is not JSON.');
+    }
+    const raw = doc?.board || (Array.isArray(doc?.boards) ? doc.boards[0] : doc);
+    if (!raw || !Array.isArray(raw.items)) return setStatus('That JSON does not hold a WBCraft board.');
+    const known = new Set(['note', 'text', 'box', 'image', 'stroke', 'arrow']);
+    const items = raw.items.filter((it) => {
+      if (!it || typeof it !== 'object' || !known.has(it.type) || typeof it.id !== 'string') return false;
+      if (it.type === 'stroke') return Array.isArray(it.points) && it.points.length >= 2;
+      if (it.type === 'image') return typeof it.src === 'string' && it.src;
+      if (it.type === 'arrow') return Boolean(it.from || it.to) || (Number.isFinite(it.x1) && Number.isFinite(it.y1));
+      return true;
+    });
+    const loaded = normaliseBoard({
+      ...raw,
+      id: uid(),
+      name: String(raw.name || 'Imported board').slice(0, 80),
+      items,
+    });
+    state.boards.push(loaded);
+    state.active = state.boards.length - 1;
+    selection.clear();
+    save();
+    render();
+    fitView();
+    setStatus(`Loaded “${loaded.name}” with ${loaded.items.length} item${loaded.items.length === 1 ? '' : 's'}.`);
+  };
+  reader.onerror = () => setStatus('Could not read that file.');
+  reader.readAsText(file);
+}
+
 const layerOf = (it) => it.layer || 'base';
 const activeLayer = () => board()?.sheet || 'base';
 const sheetShown = (layer) => layer === 'base' || Boolean(board()?.sheets?.[layer]?.shown);
@@ -2769,6 +2847,12 @@ $('#insert-image').addEventListener('click', () => {
   imageInput.value = '';
   imageInput.click();
 });
+boardInput.addEventListener('change', () => {
+  const file = boardInput.files?.[0];
+  if (file) openBoardFile(file);
+  boardInput.value = '';
+});
+
 imageInput.addEventListener('change', () => {
   const file = imageInput.files?.[0];
   if (file) insertImageFile(file);
@@ -2782,6 +2866,12 @@ $('#more').addEventListener('click', () => {
       { label: 'Brain dump…', action: () => { dumpText.value = ''; dumpDialog.showModal(); dumpText.focus(); } },
       { label: 'Insert image…', action: () => { imageInput.value = ''; imageInput.click(); } },
       { label: 'Link an image…', action: linkImage },
+    ],
+    [
+      { label: 'Load sample board', action: loadSample },
+      { label: 'Save board as JSON…', action: saveBoardFile },
+      { label: 'Open board file…', action: () => { boardInput.value = ''; boardInput.click(); } },
+      { label: 'Clear this board', action: clearBoard },
     ],
     [
       { label: 'Rename board…', action: renameBoard },

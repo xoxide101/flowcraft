@@ -73,6 +73,10 @@ Full endpoint table, item shapes, agent recipes and the merge rules:
   and makes it a board of its own, ready to show and add to.
 - Board tabs sit above the status bar: click to switch, `+` to add, right-click
   (or long-press) a tab to rename, duplicate or close it.
+- Boards travel as JSON: the `⋯` menu can **load a sample board**, **save the
+  board as JSON…**, **open a board file…** and **clear this board**. The file
+  format is documented in [docs/FORMAT.md](docs/FORMAT.md), and the built-in
+  sample (`js/samples.js`) is a working example of every item type and sheet.
 - Copy a selection with Ctrl/Cmd+C, switch board, paste it there with
   Ctrl/Cmd+V. Images come from the Image button, a URL, a drop, or a paste.
 - Every note, box and picture keeps its own size: drag the hatched corner to

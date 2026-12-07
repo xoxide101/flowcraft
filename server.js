@@ -76,6 +76,7 @@ function normItem(raw, layerOverride) {
       it.h = clampNum(raw.h, 70, 4000, NOTE_H);
       it.text = str(raw.text, '');
       it.color = PALETTE.has(raw.color) ? raw.color : 'yellow';
+      it.rot = clampNum(raw.rot, -30, 30, 0);
       if (raw.boxId) it.boxId = String(raw.boxId).slice(0, 80);
       break;
     case 'text':
