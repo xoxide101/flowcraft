@@ -22,9 +22,9 @@ import {
 } from './core/geometry.js?v=1';
 import { SHAPE_PACKS, ALL_SHAPES, visioFlowPath } from './core/shapes.js?v=2';
 import { alignItems, distributeItems, matchSize } from './core/arrange.js?v=1';
-import { initStudioDock } from './core/studio-dock.js?v=1';
+import { initStudioDock } from './core/studio-dock.js?v=2';
 import { initProTools } from './core/protools.js?v=1';
-import { initVisioStudio } from './visio-ui/visio-studio.js?v=3';
+import { initVisioStudio } from './visio-ui/visio-studio.js?v=4';
 
 const NOTE_W = 190;
 const NOTE_H = 150;

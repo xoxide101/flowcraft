@@ -904,14 +904,109 @@ export function initVisioStudio(api) {
     }
   });
 
-  // Live Cursor X, Y Coordinate Readout in Statusbar
-  const coordsEl = el('span', { id: 'vs-coords', text: 'X: 0  Y: 0', 'aria-label': 'Cursor coordinates' });
+  // ------------------------------------------------------- 1b. Streamlined Microsoft Office Bottom Bar
+  const pageTabBar = document.querySelector('nav.tabbar');
   const statusBar = document.querySelector('.statusbar');
-  if (statusBar) {
-    const zoomGroup = statusBar.querySelector('.zoom');
-    if (zoomGroup) statusBar.insertBefore(coordsEl, zoomGroup);
-    else statusBar.append(coordsEl);
+  const sheetGroup = statusBar?.querySelector('.sheet-group');
+  if (pageTabBar && sheetGroup) {
+    pageTabBar.append(sheetGroup);
   }
+
+  const pageCountEl = el('span', { id: 'vs-page-count', class: 'vs-sb-pill', text: 'Page 1 of 1' });
+  const selInfoEl = el('span', { id: 'vs-sel-info', class: 'vs-sb-pill', text: '0 shapes' });
+  const coordsEl = el('span', { id: 'vs-coords', text: 'X: 0  Y: 0', 'aria-label': 'Cursor coordinates' });
+  const sbMapBtn = el('button', {
+    type: 'button',
+    id: 'vs-sb-map',
+    class: 'vs-sb-btn',
+    title: 'Toggle Pan & Zoom Minimap',
+    text: 'Minimap',
+    onclick: () => {
+      if (ui.rightOpen && ui.rightTab === 'map') {
+        ui.rightOpen = false;
+        syncRightPane();
+        renderRibbon();
+      } else {
+        openRightPane('map');
+      }
+      syncStatusBar();
+    },
+  });
+  const zoomSlider = el('input', {
+    id: 'vs-zoom-slider',
+    type: 'range',
+    min: '25',
+    max: '250',
+    step: '5',
+    value: '100',
+    title: 'Zoom level',
+    'aria-label': 'Zoom slider',
+  });
+  zoomSlider.addEventListener('input', () => {
+    const b = board();
+    if (!b) return;
+    const nextScale = Number(zoomSlider.value) / 100;
+    const sr = stage.getBoundingClientRect();
+    const cx = sr.width / 2;
+    const cy = sr.height / 2;
+    const prev = b.view.scale || 1;
+    const wx = (cx - b.view.x) / prev;
+    const wy = (cy - b.view.y) / prev;
+    b.view.scale = nextScale;
+    b.view.x = cx - wx * nextScale;
+    b.view.y = cy - wy * nextScale;
+    render();
+  });
+
+  if (statusBar) {
+    statusBar.insertBefore(selInfoEl, statusBar.firstChild);
+    statusBar.insertBefore(pageCountEl, statusBar.firstChild);
+    const zoomGroup = statusBar.querySelector('.zoom-group');
+    if (zoomGroup) {
+      statusBar.insertBefore(coordsEl, zoomGroup);
+      statusBar.insertBefore(sbMapBtn, zoomGroup);
+      const zoomIn = zoomGroup.querySelector('#zoom-in');
+      const zoomLbl = zoomGroup.querySelector('#zoom-label');
+      if (zoomIn) zoomGroup.insertBefore(zoomSlider, zoomIn);
+      if (zoomLbl) {
+        zoomLbl.title = 'Click to reset zoom to 100%';
+        zoomLbl.addEventListener('click', () => {
+          const b = board();
+          if (!b) return;
+          b.view.scale = 1;
+          render();
+          setStatus('Zoom reset to 100%.');
+        });
+      }
+    } else {
+      statusBar.append(coordsEl, sbMapBtn);
+    }
+  }
+
+  function syncStatusBar() {
+    const st = getState();
+    const b = board();
+    if (!b || !st) return;
+    pageCountEl.textContent = `Page ${(st.active || 0) + 1} of ${st.boards.length}`;
+    const sel = [...getSelection()].map(itemById).filter(Boolean);
+    if (sel.length === 1 && sel[0].w != null && sel[0].h != null) {
+      selInfoEl.textContent = `${Math.round(sel[0].w)} × ${Math.round(sel[0].h)} px`;
+    } else if (sel.length > 1) {
+      selInfoEl.textContent = `${sel.length} selected`;
+    } else {
+      const shapes = b.items.filter((i) => i.type === 'box' || i.type === 'note').length;
+      const links = b.items.filter((i) => i.type === 'arrow').length;
+      selInfoEl.textContent = `${shapes} shape${shapes === 1 ? '' : 's'} · ${links} link${links === 1 ? '' : 's'}`;
+    }
+    const pct = Math.round((b.view.scale || 1) * 100);
+    zoomSlider.value = String(Math.max(25, Math.min(250, pct)));
+    sbMapBtn.classList.toggle('on', ui.rightOpen && ui.rightTab === 'map');
+    const statusEl = document.getElementById('status');
+    if (statusEl && statusEl.textContent && statusEl.textContent.startsWith('Drag empty space to select')) {
+      statusEl.textContent = 'Ready';
+    }
+  }
+
   stage.addEventListener('pointermove', (e) => {
     const b = board();
     if (!b) return;
@@ -1154,6 +1249,7 @@ export function initVisioStudio(api) {
   renderRibbon();
   syncPageFrame();
   syncRulers();
+  syncStatusBar();
   if (typeof ResizeObserver !== 'undefined') {
     new ResizeObserver(() => syncRulers()).observe(stage);
   }
@@ -1161,9 +1257,11 @@ export function initVisioStudio(api) {
   return {
     syncView() {
       syncRulers();
+      syncStatusBar();
       if (ui.rightOpen && ui.rightTab === 'map') renderRightBody();
     },
     syncSelection() {
+      syncStatusBar();
       if (ui.rightOpen) renderRightBody();
     },
     downloadVsdx,

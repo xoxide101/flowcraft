@@ -138,7 +138,8 @@ export function initStudioDock(ctx) {
     const inp = document.createElement('input');
     inp.type = 'search';
     inp.id = 'fc-dock-search';
-    inp.placeholder = 'Search 31 shapes…';
+    const totalShapes = SHAPE_PACKS.reduce((n, p) => n + p.shapes.length, 0);
+    inp.placeholder = `Search ${totalShapes} shapes…`;
     inp.value = searchQ;
     inp.setAttribute('aria-label', 'Filter shapes');
     searchWrap.appendChild(inp);
