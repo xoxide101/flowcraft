@@ -9,7 +9,7 @@
 
 import {
   round1, tiltOf, paperClip, roughRectPoints, pointsPath, arrowSketch,
-} from './vendor/sketch.js';
+} from './vendor/wasm-sketch.js?v=1';
 import { startSync } from './sync.js?v=3';
 import { sampleBoard } from './samples.js?v=4';
 import { installCommands } from './commands.js?v=14';
@@ -4053,6 +4053,9 @@ installCommands({
   try {
     const { loadEngine } = await import('../wasm/dist/engine.js');
     wasmEngine = await loadEngine();
+    const { attachWasmEngine } = await import('./vendor/wasm-sketch.js?v=1');
+    attachWasmEngine(wasmEngine);
+    render();
     document.documentElement.dataset.engine = 'wasm';
     console.info(`wbcraft: wasm engine ${wasmEngine.version} ready`);
   } catch (error) {

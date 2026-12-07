@@ -8,9 +8,10 @@ step, no dependencies, no server — open it and start writing.
 
 **[Download wbcraft-latest.zip](https://github.com/xoxide101/wbcraft/raw/refs/heads/main/build/wbcraft-latest.zip)**
 — the newest build. This file is replaced on every release, so the link never
-changes; the current one is 0.11.5.
+changes; the current one is 0.11.6.
 
-Pin a version instead: [0.11.5](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.5.zip),
+Pin a version instead: [0.11.6](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.6.zip),
+[0.11.5](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.5.zip),
 [0.11.4](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.4.zip),
 [0.11.3](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.3.zip),
 [0.11.2](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.2.zip),
@@ -48,6 +49,8 @@ geometry compiled to WebAssembly, for embedding in other apps. It is an alpha
 separate from the app; the renderer stays JS. Opt in to the read-only bridge with
 `?engine=wasm`, then `CraftBoard.run('engine', { cmd: 'scene' })` answers from
 Rust, and without the flag (or if the wasm fails) the app runs entirely on JS.
+With the flag the renderer also takes its rough rects, paper clips, arrow curves
+and tilts from wasm (`js/vendor/wasm-sketch.js`), falling back per call.
 
 - [wasm/README.md](wasm/README.md) — API, build and limits
 - [wasm/example.html](wasm/example.html) — canvas demo (needs HTTP, not `file://`)
@@ -57,6 +60,11 @@ Rust, and without the flag (or if the wasm fails) the app runs entirely on JS.
 
 Build with `wasm/build.sh` (Rust + `wasm32-unknown-unknown`). Licensed MIT inside
 `wasm/`; the app's own license is unchanged.
+
+**Publishing the package:** `.github/workflows/npm-publish.yml` runs the tests,
+packs `wasm/`, and publishes under the `alpha` tag when an `engine-v*` tag is
+pushed (or from the Actions tab). It needs a repository secret `NPM_TOKEN` with
+an npm automation token; npm is not published yet.
 
 ## Run it
 

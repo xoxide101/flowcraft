@@ -3,6 +3,16 @@
 The version lives here, in `CraftBoard.version` (`js/commands.js`), in the README
 and in the zip name. They should always say the same number.
 
+## 0.11.6
+
+- **The app renders its hand-drawn geometry through wasm** when `?engine=wasm`
+  is set. `js/vendor/wasm-sketch.js` routes rough rects, paper clips, arrow
+  curves and tilts to the engine and falls back to the JS kit per call if wasm
+  is absent or errors. Verified identical output to the JS kit for all four.
+- **npm publish workflow**: `.github/workflows/npm-publish.yml` tests and packs
+  `wasm/` on `engine-v*` tags or by hand, then publishes with the repo's
+  `NPM_TOKEN` secret under the `alpha` tag.
+
 ## 0.11.5
 
 - **Traces resolve in the engine's `scene()`.** `scene().traces` now carries the
