@@ -1296,9 +1296,27 @@ body[data-tool="rule"] #stage { cursor: crosshair; }
 }
 #edit-text:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
+.inline-rte {
+  position: fixed;
+  z-index: 70;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  max-width: calc(100vw - 16px);
+  padding: 4px;
+  border: 1px solid #343941;
+  border-radius: 9px;
+  background: #1b1e23;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
+}
+.inline-rte[hidden] { display: none; }
+.inline-rte .rte-btn { min-width: 28px; height: 28px; }
+
 @media (pointer: coarse) {
   .rte-btn { min-width: 38px; height: 38px; }
   .rte-ink { width: 26px; height: 26px; }
+  .inline-rte .rte-btn { min-width: 36px; height: 36px; }
 }
 
 /* ------------------------------------------------------------------ images */

@@ -3,6 +3,20 @@
 The version lives here, in `CraftBoard.version` (`js/commands.js`), in the README
 and in the zip name. They should always say the same number.
 
+## 0.12.4
+
+- **Restyle a line after it is drawn.** Click a line with the select tool (or
+  catch it with the marquee/pen loop), then open the **▾** beside the line tool
+  or right-click and choose **Line style…**. Straight, squiggle, round, elbow,
+  ink and width apply to the selected lines at once, as one undo step each, and
+  the menu opens showing that line's current look. With nothing selected the
+  same choices set the next line.
+- **The mini editor has the same basics as the dialog.** Double-clicking a note,
+  a shape label or writing now shows a small formatting bar above it: bold,
+  italic, underline, left/centre/right and the six inks. Ctrl/Cmd+B, I and U work
+  while typing, Esc throws the edit away, and the look is saved on the item, so
+  it matches what **Edit in dialog…** shows.
+
 ## 0.12.3
 
 - **Edit in dialog.** Right-click a note, shape, box or piece of writing and

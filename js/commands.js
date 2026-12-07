@@ -451,7 +451,7 @@ export function installCommands(host) {
   };
 
   const board = {
-    version: '0.12.3',
+    version: '0.12.4',
     commands: Object.keys(commands).sort(),
     run(name, args = {}) {
       const fn = commands[name];

@@ -212,6 +212,8 @@ const editText = $('#edit-text');
 const editWhat = $('#edit-what');
 const rteSize = $('#rte-size');
 const rteInks = $('#rte-inks');
+const inlineRte = $('#inline-rte');
+const inlineInks = $('#inline-inks');
 const dumpDialog = $('#dump-dialog');
 const dumpText = $('#dump-text');
 const helpDialog = $('#help-dialog');
@@ -237,6 +239,7 @@ let ruleInk = '#23262d';
 let ruleWidth = 2.6;
 let ruleDraft = null;
 let editTarget = null;
+let inlineEdit = null;
 let clipboard = [];
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -1776,18 +1779,115 @@ function beginEdit(el, item) {
   textEl.focus();
   placeCaretEnd(textEl);
   textEl.addEventListener('blur', endEdit, { once: true });
+  textEl.addEventListener('keydown', inlineEditKeys);
+  showInlineRte(item, textEl, item.text || '');
 }
 
 function endEdit() {
   if (!editState) return;
   const { item, el, before, snap } = editState;
   editState = null;
+  hideInlineRte();
   el.contentEditable = 'false';
   const text = el.textContent.replace(/\u00a0/g, ' ').trim();
   item.text = text;
   if (text !== before) pushUndo(snap);
   save();
   render();
+}
+
+// ------------------------------------------------- formatting where you type
+// Double-clicking text opens the same basics the dialog offers, right above
+// the words: bold, italic, underline, alignment and ink.
+
+function inlineItem() {
+  return inlineEdit ? board().items.find((i) => i.id === inlineEdit.item.id) || null : null;
+}
+
+function syncInlineRte(item) {
+  if (!inlineRte || !item) return;
+  for (const btn of inlineRte.querySelectorAll('[data-inline]')) {
+    const on = btn.dataset.inline === 'bold' ? Number(item.fontWeight) >= 600
+      : btn.dataset.inline === 'italic' ? item.fontStyle === 'italic'
+        : Boolean(item.underline);
+    btn.setAttribute('aria-pressed', String(on));
+  }
+  const align = ['left', 'center', 'right'].includes(item.align) ? item.align : 'left';
+  for (const btn of inlineRte.querySelectorAll('[data-inline-align]')) {
+    btn.setAttribute('aria-pressed', String(btn.dataset.inlineAlign === align));
+  }
+  for (const btn of inlineRte.querySelectorAll('.rte-ink')) {
+    btn.setAttribute('aria-pressed', String((btn.dataset.ink || '') === (item.ink || '')));
+  }
+}
+
+function positionInlineRte() {
+  if (!inlineRte || inlineRte.hidden || !inlineEdit) return;
+  const r = inlineEdit.el.getBoundingClientRect();
+  const w = inlineRte.offsetWidth;
+  const h = inlineRte.offsetHeight;
+  let left = r.left + r.width / 2 - w / 2;
+  let top = r.top - h - 8;
+  if (top < 8) top = r.bottom + 8;
+  if (top + h > window.innerHeight - 8) top = Math.max(8, window.innerHeight - h - 8);
+  inlineRte.style.left = `${Math.max(8, Math.min(left, window.innerWidth - w - 8))}px`;
+  inlineRte.style.top = `${top}px`;
+}
+
+function showInlineRte(item, el, before) {
+  if (!inlineRte || !el || !item) return;
+  inlineEdit = { item, el, before };
+  inlineRte.hidden = false;
+  syncInlineRte(item);
+  positionInlineRte();
+}
+
+function hideInlineRte() {
+  inlineEdit = null;
+  if (inlineRte) inlineRte.hidden = true;
+}
+
+function applyInlineFormat(kind, value) {
+  const item = inlineItem();
+  if (!item || !inlineEdit) return;
+  const patch = {};
+  if (kind === 'bold') patch.fontWeight = Number(item.fontWeight) >= 600 ? null : 700;
+  else if (kind === 'italic') patch.fontStyle = item.fontStyle === 'italic' ? null : 'italic';
+  else if (kind === 'underline') patch.underline = item.underline ? null : true;
+  else if (kind === 'align') patch.align = value === 'left' ? null : value;
+  else if (kind === 'ink') patch.ink = value || null;
+  pushUndo();
+  for (const [key, next] of Object.entries(patch)) setItemField(item, key, next);
+  const el = inlineEdit.el;
+  if ('fontWeight' in patch) el.style.fontWeight = patch.fontWeight ? '700' : '';
+  if ('fontStyle' in patch) el.style.fontStyle = patch.fontStyle || '';
+  if ('underline' in patch) el.style.textDecoration = patch.underline ? 'underline' : '';
+  if ('align' in patch) el.style.textAlign = patch.align || 'left';
+  if ('ink' in patch) el.style.color = patch.ink || '';
+  save();
+  syncInlineRte(item);
+  positionInlineRte();
+}
+
+function inlineFormatKeys(e) {
+  if (!(e.metaKey || e.ctrlKey)) return false;
+  const key = e.key.toLowerCase();
+  if (key !== 'b' && key !== 'i' && key !== 'u') return false;
+  e.preventDefault();
+  e.stopPropagation();
+  applyInlineFormat(key === 'b' ? 'bold' : key === 'i' ? 'italic' : 'underline');
+  return true;
+}
+
+function inlineEditKeys(e) {
+  if (inlineFormatKeys(e)) return;
+  if (e.key === 'Escape' && inlineEdit) {
+    e.preventDefault();
+    e.stopPropagation();
+    const { el, before } = inlineEdit;
+    el.textContent = before;
+    el.blur();
+  }
 }
 
 // ------------------------------------------------------------ edit dialog
@@ -1928,7 +2028,9 @@ function beginLabelEdit(el, item) {
   label.contentEditable = 'true';
   label.focus();
   placeCaretEnd(label);
+  showInlineRte(item, label, before);
   const done = () => {
+    hideInlineRte();
     label.contentEditable = 'false';
     // The board can go away while a label is being edited; don't render it back.
     if (!board().items.some((x) => x.id === item.id)) return;
@@ -1941,8 +2043,10 @@ function beginLabelEdit(el, item) {
   label.addEventListener('blur', done, { once: true });
   label.addEventListener('keydown', (ev) => {
     ev.stopPropagation();
+    if (inlineFormatKeys(ev)) return;
     if (ev.key === 'Enter' || ev.key === 'Escape') {
       ev.preventDefault();
+      if (ev.key === 'Escape') label.textContent = before;
       label.blur();
     }
   });
@@ -2531,9 +2635,45 @@ function onDown(e) {
     case 'rule':
       startRulePoint(e);
       return;
-    default:
+    default: {
+      // Ink layers ignore pointer events, so hit-test the drawn paths: a click
+      // near a stroke selects it, which lets a drawn line be restyled.
+      const ink = !itemEl ? strokeAtPoint(toWorld(e)) : null;
+      if (ink) {
+        if (e.shiftKey) selection.add(ink.id);
+        else selection = new Set([ink.id]);
+        applySelection();
+        setStatus(ink.kind === 'line'
+          ? 'Line selected — open the ▾ beside the line tool to change its style, ink or width.'
+          : 'Ink selected — Delete lifts it.');
+        return;
+      }
       selectDown(e, itemEl);
+    }
   }
+}
+
+function strokeAtPoint(p) {
+  const slack = 9 / board().view.scale;
+  let best = null;
+  let bestDist = Infinity;
+  for (const [id, path] of inkEls) {
+    const it = itemById(id);
+    if (!it || layerOf(it) !== activeLayer()) continue;
+    const reach = slack + (Number(it.width) || 3) / 2;
+    const total = path.getTotalLength ? path.getTotalLength() : 0;
+    if (!total) continue;
+    const step = Math.max(1, total / 160);
+    for (let at = 0; at <= total; at += step) {
+      const q = path.getPointAtLength(at);
+      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      if (d <= reach && d < bestDist) {
+        bestDist = d;
+        best = it;
+      }
+    }
+  }
+  return best;
 }
 
 function onMove(e) {
@@ -3359,12 +3499,15 @@ function beginLooseEdit(el, item) {
   el.focus();
   placeCaretEnd(el);
   el.addEventListener('blur', endLooseEdit, { once: true });
+  el.addEventListener('keydown', inlineEditKeys);
+  showInlineRte(item, el, item.text || '');
 }
 
 function endLooseEdit() {
   if (!editState || !editState.loose) return;
   const { item, el, before, snap } = editState;
   editState = null;
+  hideInlineRte();
   el.contentEditable = 'false';
   const text = el.textContent.replace(/\u00a0/g, ' ').replace(/[ \t]+$/gm, '').trim();
   item.text = text;
@@ -3527,6 +3670,12 @@ function menuGroupsAt(p, itemEl) {
   if (notes.length >= 2) actions.push({ label: `Combine ${notes.length} notes into a box`, hint: 'G', action: combine });
   if (boxedNotes().length) actions.push({ label: 'Uncombine into free notes', hint: '⇧G', action: uncombine });
   if (notes.length >= 2) actions.push({ label: 'Tidy selection', hint: 'T', action: tidy });
+  if (sel.some((it) => it.kind === 'line')) {
+    const box = stage.getBoundingClientRect();
+    const view = board().view;
+    const at = { x: box.left + view.x + p.x * view.scale, y: box.top + view.y + p.y * view.scale };
+    actions.push({ label: 'Line style…', action: () => { closeMenu(); openRulePop(at); } });
+  }
   if (target?.type !== 'note' && target?.type !== 'box' && sel.some((it) => it.type === 'note' || it.type === 'box')) {
     actions.push({ label: 'Colour…', hint: colourHint(), action: openColourForSelection });
   }
@@ -4408,15 +4557,42 @@ function cancelRule() {
   setStatus('Line cancelled.');
 }
 
+function selectedLineItems() {
+  return [...selection].map(itemById).filter((it) => it && it.kind === 'line');
+}
+
+// Picking a style, ink or width while lines are selected restyles them in
+// place; with nothing selected the choice applies to the next line instead.
+function restyleSelectedLines(patch) {
+  const lines = selectedLineItems();
+  if (!lines.length) return 0;
+  pushUndo();
+  for (const it of lines) {
+    if ('line' in patch) setItemField(it, 'line', patch.line === 'straight' ? null : patch.line);
+    if ('color' in patch) it.color = patch.color;
+    if ('width' in patch) it.width = patch.width;
+  }
+  save();
+  render();
+  return lines.length;
+}
+
 function syncRuleMenu() {
   for (const btn of document.querySelectorAll('.rule-style')) btn.setAttribute('aria-pressed', String(btn.dataset.style === ruleStyle));
   for (const btn of document.querySelectorAll('[data-rule-width]')) btn.setAttribute('aria-pressed', String(Number(btn.dataset.ruleWidth) === ruleWidth));
   for (const btn of document.querySelectorAll('.rule-ink')) btn.setAttribute('aria-pressed', String(btn.dataset.ink === ruleInk));
 }
 
-function openRulePop() {
+function openRulePop(at) {
   if (!rulePop) return;
-  const r = $('#rule-caret').getBoundingClientRect();
+  const lines = selectedLineItems();
+  if (lines.length && !ruleDraft) {
+    const first = lines[0];
+    ruleStyle = first.line || 'straight';
+    if (first.color) ruleInk = first.color;
+    if (Number(first.width)) ruleWidth = Number(first.width);
+  }
+  const r = at ? { left: at.x, bottom: at.y } : $('#rule-caret').getBoundingClientRect();
   rulePop.hidden = false;
   rulePop.style.left = `${Math.max(8, Math.min(r.left - 40, window.innerWidth - rulePop.offsetWidth - 8))}px`;
   rulePop.style.top = `${Math.max(8, Math.min(r.bottom + 6, window.innerHeight - rulePop.offsetHeight - 8))}px`;
@@ -4651,15 +4827,19 @@ $('#rule-caret').addEventListener('click', (e) => {
 for (const btn of document.querySelectorAll('.rule-style')) {
   btn.addEventListener('click', () => {
     ruleStyle = btn.dataset.style;
+    const n = restyleSelectedLines({ line: ruleStyle });
     syncRuleMenu();
     drawRulePreview();
+    if (n) setStatus(`${RULE_STYLES[ruleStyle] || 'Straight'} line${n > 1 ? 's' : ''} restyled.`);
   });
 }
 for (const btn of document.querySelectorAll('[data-rule-width]')) {
   btn.addEventListener('click', () => {
     ruleWidth = Number(btn.dataset.ruleWidth) || 2.6;
+    const n = restyleSelectedLines({ width: ruleWidth });
     syncRuleMenu();
     drawRulePreview();
+    if (n) setStatus(`Line width set on ${n} line${n > 1 ? 's' : ''}.`);
   });
 }
 for (const ink of INKS) {
@@ -4671,12 +4851,51 @@ for (const ink of INKS) {
   btn.style.background = ink.color;
   btn.addEventListener('click', () => {
     ruleInk = ink.color;
+    const n = restyleSelectedLines({ color: ink.color });
     syncRuleMenu();
     drawRulePreview();
+    if (n) setStatus(`Line ink updated on ${n} line${n > 1 ? 's' : ''}.`);
   });
   ruleInksEl?.appendChild(btn);
 }
 syncRuleMenu();
+
+// The inline bar sits above text while it is being edited. Its buttons must
+// not take focus, or the editor would blur and close on the first click.
+if (inlineRte) {
+  // Delegated so the ink swatches built below keep the editor's focus too.
+  inlineRte.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button')) e.preventDefault();
+  });
+  for (const btn of inlineRte.querySelectorAll('[data-inline]')) {
+    btn.addEventListener('click', () => applyInlineFormat(btn.dataset.inline));
+  }
+  for (const btn of inlineRte.querySelectorAll('[data-inline-align]')) {
+    btn.addEventListener('click', () => applyInlineFormat('align', btn.dataset.inlineAlign));
+  }
+  if (inlineInks) {
+    const auto = document.createElement('button');
+    auto.type = 'button';
+    auto.className = 'rte-ink auto';
+    auto.dataset.ink = '';
+    auto.textContent = 'Auto';
+    auto.title = 'Use the paper\u2019s own ink';
+    auto.addEventListener('click', () => applyInlineFormat('ink', ''));
+    inlineInks.appendChild(auto);
+    for (const ink of INKS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'rte-ink';
+      btn.dataset.ink = ink.color;
+      btn.title = ink.name;
+      btn.style.background = ink.color;
+      btn.addEventListener('click', () => applyInlineFormat('ink', ink.color));
+      inlineInks.appendChild(btn);
+    }
+  }
+  window.addEventListener('scroll', positionInlineRte, { passive: true });
+  window.addEventListener('resize', positionInlineRte);
+}
 
 colorBtn.addEventListener('click', (e) => {
   e.stopPropagation();
@@ -4860,8 +5079,12 @@ stage.addEventListener('contextmenu', (e) => {
   }
   if (e.target.closest('dialog')) return;
   const itemEl = e.target.closest('.note, .box, .loose');
+  const ink = !itemEl ? strokeAtPoint(toWorld(e)) : null;
   if (itemEl && !selection.has(itemEl.dataset.id)) {
     selection = new Set([itemEl.dataset.id]);
+    applySelection();
+  } else if (ink) {
+    if (!selection.has(ink.id)) selection = new Set([ink.id]);
     applySelection();
   } else if (!itemEl && selection.size) {
     selection.clear();
