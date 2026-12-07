@@ -3,6 +3,21 @@
 The version lives here, in `CraftBoard.version` (`js/commands.js`), in the README
 and in the zip name. They should always say the same number.
 
+## 0.10.1
+
+- **Trace from the toolbar.** Select anything and press **Trace** in the
+  selection actions: each source gets a live trace placed just below it, the
+  traces become the selection, and the status line says the original is what
+  you edit. Duplicate now keeps traces too, and `resize` accepts them.
+- **Trace text fits.** A trace shrinks its words from 17px down to 7px to stay
+  inside its card — a 110×90 trace of a 95-character note is readable without
+  clipping.
+- **Traces export.** The PNG painter draws trace cards (dashed edge, paper
+  colour, current words, "trace" tag), and traces count towards the export
+  bounds, so exporting a trace on its own no longer comes back empty.
+- Follow-ups now plan **connection types**: line shapes, none/one/both arrow
+  ends, solid/dashed/dotted, width and colour stored on the arrow.
+
 ## 0.10.0
 
 - **Traces.** `{ "type": "trace", "of": { "board", "item" }, "x", "y", "w", "h" }`

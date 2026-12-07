@@ -185,13 +185,13 @@ export function installCommands(host) {
 
     resize(args = {}) {
       const it = itemFor(args.id);
-      if (!['note', 'box', 'image'].includes(it.type)) throw new Error('only notes, boxes and pictures resize');
+      if (!['note', 'box', 'image', 'trace'].includes(it.type)) throw new Error('only notes, boxes, pictures and traces resize');
       host.pushUndo();
       const factor = isNum(args.factor) ? Number(args.factor) : 1;
       const w = isNum(args.w) ? Number(args.w) : it.w * factor;
       const h = isNum(args.h) ? Number(args.h) : it.h * factor;
-      it.w = Math.max(it.type === 'note' ? 110 : 48, Math.round(w));
-      it.h = Math.max(it.type === 'note' ? 80 : 48, Math.round(h));
+      it.w = Math.max(it.type === 'note' || it.type === 'trace' ? 110 : 48, Math.round(w));
+      it.h = Math.max(it.type === 'note' || it.type === 'trace' ? 80 : 48, Math.round(h));
       changed('resize');
       return { item: { ...it } };
     },
@@ -412,7 +412,7 @@ export function installCommands(host) {
   };
 
   const board = {
-    version: '0.10.0',
+    version: '0.10.1',
     commands: Object.keys(commands).sort(),
     run(name, args = {}) {
       const fn = commands[name];

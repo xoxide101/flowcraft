@@ -12,7 +12,7 @@ import {
 } from './vendor/sketch.js';
 import { startSync } from './sync.js?v=3';
 import { sampleBoard } from './samples.js?v=4';
-import { installCommands } from './commands.js?v=12';
+import { installCommands } from './commands.js?v=13';
 
 const NOTE_W = 190;
 const NOTE_H = 150;
@@ -481,7 +481,7 @@ function contentBounds(only = null) {
   for (const it of board().items) {
     if (only && !only.has(it.id)) continue;
     if (!sheetShown(layerOf(it))) continue;
-    if (it.type === 'note' || it.type === 'box' || it.type === 'text' || it.type === 'image') {
+    if (it.type === 'note' || it.type === 'box' || it.type === 'text' || it.type === 'image' || it.type === 'trace') {
       grow(it.x, it.y);
       grow(it.x + it.w, it.y + it.h);
     } else if (it.type === 'stroke') {
@@ -514,7 +514,7 @@ function layerBounds(layer) {
   for (const it of board().items) {
     if (layerOf(it) !== layer) continue;
     found = true;
-    if (it.type === 'note' || it.type === 'box' || it.type === 'text' || it.type === 'image') {
+    if (it.type === 'note' || it.type === 'box' || it.type === 'text' || it.type === 'image' || it.type === 'trace') {
       grow(it.x, it.y);
       grow(it.x + it.w, it.y + it.h);
     } else if (it.type === 'stroke') {
@@ -859,11 +859,22 @@ function drawNotes(b) {
     }
     el.classList.toggle('selected', selection.has(it.id));
     const textEl = el.querySelector('.note-text');
+    if (isTrace) textEl.style.fontSize = '';
     const shown = isTrace
       ? (src ? src.text ?? src.label ?? '' : 'source gone')
       : it.text || '';
     if (document.activeElement !== textEl && textEl.textContent !== shown) {
       textEl.textContent = shown;
+    }
+    if (isTrace) {
+      let size = 17;
+      textEl.style.fontSize = `${size}px`;
+      let guard = 0;
+      while (textEl.scrollHeight > textEl.clientHeight + 1 && size > 7 && guard < 22) {
+        size -= 1;
+        textEl.style.fontSize = `${size}px`;
+        guard += 1;
+      }
     }
   }
   for (const [id, el] of noteEls) {
@@ -1276,6 +1287,31 @@ function tidy() {
   setStatus(`Sorted and lined up ${notes.length} notes.`);
 }
 
+function traceSelection() {
+  const sources = [...selection].map(itemById).filter(Boolean);
+  if (!sources.length) return setStatus('Select something to trace.');
+  pushUndo();
+  const made = [];
+  for (const src of sources) {
+    const w = Math.max(80, src.w || 190);
+    const h = Math.max(70, src.h || 150);
+    const trace = addItem({
+      id: uid(),
+      type: 'trace',
+      of: { board: board().id, item: src.id },
+      x: Math.round(src.x || 0),
+      y: Math.round((src.y || 0) + (src.h || h) + 20),
+      w,
+      h,
+    });
+    made.push(trace);
+  }
+  selection = new Set(made.map((t) => t.id));
+  save();
+  render();
+  setStatus(made.length === 1 ? 'Tracing it — edit the original and this follows.' : `Tracing ${made.length} items.`);
+}
+
 function duplicate() {
   if (!selection.size) return setStatus('Nothing selected to copy.');
   pushUndo();
@@ -1283,7 +1319,7 @@ function duplicate() {
   const map = new Map();
   for (const it of [...b.items]) {
     if (!selection.has(it.id)) continue;
-    if (it.type === 'note' || it.type === 'box' || it.type === 'text' || it.type === 'image') {
+    if (it.type === 'note' || it.type === 'box' || it.type === 'text' || it.type === 'image' || it.type === 'trace') {
       const copy = { ...it, id: uid(), x: it.x + 28, y: it.y + 28 };
       map.set(it.id, copy.id);
       b.items.push(copy);
@@ -3011,6 +3047,38 @@ function paintItems(ctx, b, items, images) {
   }
 
   for (const it of items) {
+    if (it.type !== 'trace') continue;
+    const src = traceSource(it);
+    const pal = palette((src && src.color) || 'yellow');
+    const words = src ? src.text ?? src.label ?? '' : 'source gone';
+    const paper = roughRectPoints(it.x, it.y, it.w, it.h, it.id, 18);
+    ctx.save();
+    if (!src) ctx.globalAlpha = 0.5;
+    ctx.beginPath();
+    paper.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.closePath();
+    ctx.fillStyle = pal.bg;
+    ctx.fill();
+    ctx.setLineDash([7, 6]);
+    ctx.strokeStyle = 'rgba(46,42,34,0.55)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.clip();
+    ctx.fillStyle = pal.ink;
+    ctx.font = `17px ${HAND_FONT}`;
+    ctx.textBaseline = 'top';
+    wrapText(ctx, words, it.x + 14, it.y + 15, it.w - 28, 23, Math.max(1, Math.floor((it.h - 26) / 23)));
+    ctx.fillStyle = 'rgba(255,253,243,0.92)';
+    ctx.fillRect(it.x + 6, it.y - 9, 44, 16);
+    ctx.fillStyle = '#6b6355';
+    ctx.font = `10px ${HAND_FONT}`;
+    ctx.fillText('trace', it.x + 10, it.y - 6);
+    ctx.restore();
+  }
+
+  for (const it of items) {
     if (it.type !== 'note') continue;
     const pal = palette(it.color);
     const rot = (tiltOf(it) * Math.PI) / 180;
@@ -3359,6 +3427,7 @@ $('#undo').addEventListener('click', undo);
 $('#redo').addEventListener('click', redo);
 $('#tidy').addEventListener('click', tidy);
 $('#duplicate').addEventListener('click', duplicate);
+$('#trace').addEventListener('click', traceSelection);
 $('#remove').addEventListener('click', deleteSelection);
 $('#zoom-in').addEventListener('click', () => {
   const r = stage.getBoundingClientRect();
