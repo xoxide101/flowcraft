@@ -66,7 +66,8 @@ document.addEventListener('wbcraft:change', (e) => console.log(e.detail.command)
 | `board.remove` | `board?` | closes a board |
 | `board.save` | `board?`, `pretty?` | the board as JSON text |
 | `board.load` | `json` or board object | adds it as a new board |
-| `export` | `format?`, `id`/`ids`? | `png` (a data URL) or `json`; ids export just those items |
+| `export` | `format?`, `id`/`ids`? | `png` (a data URL), `svg` (markup) or `json`; ids export just those items |
+| `svg` | `id`/`ids`? | the board as an SVG string, using its flowchart geometry |
 | `share` | `id`/`ids`? | a self-contained item packet (see [ITEMS.md](ITEMS.md)) |
 | `import` | `packet`, `json` or board object | adds a packet's items, with fresh ids |
 | `fit` | — | fits everything on screen |

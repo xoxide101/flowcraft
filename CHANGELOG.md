@@ -3,6 +3,41 @@
 The version lives here, in `CraftBoard.version` (`js/commands.js`), in the README
 and in the zip name. They should always say the same number.
 
+## 0.12.0
+
+- **Visio fidelity.** The importer now reads `StyleSheets` and their
+  `FillStyle`/`LineStyle`/`TextStyle` chains, document `Colors`/`ColorEntry`,
+  theme colour schemes, fills, line colours and weights, font size/weight/style,
+  alignment and transparency. Hex colours are kept exactly and also mapped to
+  the nearest existing note palette id.
+- **Rotation.** `Angle` is read from ShapeSheet cells, boxes and their SVG
+  outlines render around their centre, and arrow attachment intersects the
+  rotated rectangle instead of the old upright bounds. Export bounds account for
+  the rotated corners.
+- **Connectors that look like connectors.** Geometry `MoveTo`/`LineTo` rows
+  (including paths inherited from a master) become routed links; `RouteStyle`/
+  `ShapeRouteStyle` chooses right-angle or straight, and line colour, weight,
+  dash and arrowheads are kept.
+- **Containers and swimlanes** become dashed boxes with their children placed
+  inside, rather than being flattened or treated as one opaque master icon.
+- **Text fields.** `<fld>` entries resolve from `Field` rows, including page
+  name/number/count, dates and shape data from `Shape Data`/`Property` sections.
+  Labels fall back to `Comment` or a master name when no text is present.
+- **Page picker.** Multi-page `.vsdx` files ask which pages to import, with
+  shape/link counts and an all-pages toggle. `parseVisio(bytes, { pages })` is
+  available to scripts too.
+- **Visual stencil.** The Shapes menu is now a searchable grid of SVG previews
+  with click-to-place, pointer drag-to-place and ★ favourites stored locally.
+- **SVG export.** `⋯` → *Export board as SVG…* writes the current board using
+  the same flowchart paths, rotated boxes, notes, ink and routed links, as does
+  `CraftBoard.run('svg')` / `run('export', { format: 'svg' })`.
+- **Real-file corpus.** Three genuine Visio files (rotation, colours,
+  connectors) are checked in under `test/fixtures/vsdx` with their BSD-3-Clause
+  licence and parsed by `node test/real-visio.mjs`; GitHub Actions runs that and
+  the synthetic importer suite on every push and pull request.
+- The shared server now preserves the new box styling/angle/container fields,
+  routed arrow points and all 15 stencil shapes through a sync round trip.
+
 ## 0.11.10
 
 - **Touch-friendly menu.** On phones and foldables (and narrow windows) the

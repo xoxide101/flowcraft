@@ -125,10 +125,22 @@ function normItem(raw, layerOverride) {
       it.w = clampNum(raw.w, 20, 20000, 320);
       it.h = clampNum(raw.h, 20, 20000, 240);
       it.label = str(raw.label, 'group');
-      if (['process', 'decision', 'terminator', 'data', 'document', 'database', 'hexagon', 'circle', 'cloud'].includes(raw.shape)) {
+      if (['process', 'decision', 'terminator', 'data', 'document', 'database', 'hexagon', 'circle', 'cloud', 'manualInput', 'delay', 'display', 'internalStorage', 'offPage', 'subprocess'].includes(raw.shape)) {
         it.shape = raw.shape;
       }
       if (typeof raw.color === 'string' && raw.color) it.color = raw.color.slice(0, 40);
+      // Styling and rotation that come back from Visio or an SVG round trip.
+      if (raw.angle !== undefined) it.angle = clampNum(raw.angle, -360, 360, 0);
+      for (const key of ['fill', 'stroke', 'ink']) {
+        if (typeof raw[key] === 'string' && raw[key]) it[key] = raw[key].slice(0, 80);
+      }
+      if (raw.strokeWidth !== undefined) it.strokeWidth = clampNum(raw.strokeWidth, 0.2, 24, 2.4);
+      if (raw.fillOpacity !== undefined) it.fillOpacity = clampNum(raw.fillOpacity, 0.05, 1, 1);
+      if (raw.fontSize !== undefined) it.fontSize = clampNum(raw.fontSize, 7, 80, 16);
+      if (raw.fontWeight !== undefined) it.fontWeight = raw.fontWeight === 700 ? 700 : 400;
+      if (raw.fontStyle === 'italic') it.fontStyle = 'italic';
+      if (['left', 'center', 'right'].includes(raw.align)) it.align = raw.align;
+      if (raw.container === true) it.container = true;
       break;
     case 'trace': {
       const of = raw.of && typeof raw.of === 'object' ? raw.of : {};
@@ -172,10 +184,16 @@ function normItem(raw, layerOverride) {
         throw httpError(400, 'arrow needs from/to, or x1,y1,x2,y2');
       }
       if (raw.color) it.color = String(raw.color).slice(0, 40);
-      it.line = raw.line === 'straight' ? 'straight' : 'curve';
+      it.line = ['straight', 'curve', 'routed', 'orthogonal'].includes(raw.line) ? raw.line : 'curve';
       it.ends = ['none', 'one', 'both', 'dot'].includes(raw.ends) ? raw.ends : 'one';
       it.dash = ['solid', 'dashed', 'dotted'].includes(raw.dash) ? raw.dash : 'solid';
       it.width = clampNum(raw.width, 1, 12, 2.4);
+      if (Array.isArray(raw.points)) {
+        it.points = raw.points
+          .filter((p) => p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y)))
+          .slice(0, 200)
+          .map((p) => ({ x: num(p.x, 0), y: num(p.y, 0) }));
+      }
       break;
     default:
       break;

@@ -31,19 +31,33 @@ own board**, named from the drawing's `pages.xml`:
   Document, Database/Cylinder, Hexagon, Cloud, Topic/Idea, Task/Process, Manual
   input, Delay, Display, Internal storage, Off-page or Subprocess map to the
   matching stencil shape;
-- connectors become straight arrows between the shapes their `Connect` cells
-  name (masters count as connectors too), and unattached connectors keep their
-  begin/end coordinates;
-- a group with a master is treated as one icon (its children are the icon's
-  internals); plain groups are unpacked and their children placed inside them,
-  an approximation of Visio's group coordinates;
-- when a shape has no text, its `Comment` cell (or a group's master name) is used
-  as the label.
+- style-sheet cells and their `FillStyle`/`LineStyle`/`TextStyle` inheritance
+  supply fill, line, font size/weight/style, alignment and transparency; exact
+  hex colours are kept and the nearest note-palette id is stored beside them.
+  Document `Colors`/`ColorEntry` indexes and theme colour schemes are read too;
+- `Angle` becomes `angle` in degrees, rendered around the box centre; link
+  attachment intersects the rotated box;
+- connectors keep `Geometry` `MoveTo`/`LineTo` waypoints (including a master's
+  geometry), `RouteStyle`/`ShapeRouteStyle`, line colour/weight/dash and end
+  arrows. Links with two or more bends use `"line": "routed"`, links with an
+  unknown-but-right-angle route use `"line": "orthogonal"`;
+- containers, pools, swimlanes and lanes become dashed boxes (`"container":
+  true`) and keep their children, instead of being flattened;
+- `<fld>` placeholders resolve from `Field` rows (page name/number/count, dates,
+  shape data in `Shape Data`/`Property`); a shape without text still gets its
+  `Comment` or group name;
+- a group with a master is treated as one icon except when it is a container;
+  plain groups are unpacked and their children placed inside them, an
+  approximation of Visio's group coordinates.
 
-Not carried over: themes and colours, gradients, rotation, containers,
-background pages, rich text and shape data. The importer lives in
-`js/visio.js`; `node test/visio.mjs` checks 19 cases and
-`test/fixtures/flow.vsdx` is a small two-page drawing to try.
+Multi-page drawings show a picker first; only checked pages become boards.
+`parseVisio(bytes, { pages: [0, 2] })` applies the same choice in code.
+
+Not carried over: gradients, background pages, rich text runs, embedded OLE and
+exact theme variations (a theme colour is resolved to its base scheme colour).
+The importer lives in `js/visio.js`; `node test/visio.mjs` checks the synthetic
+cases and `node test/real-visio.mjs` checks three real Visio files under
+`test/fixtures/vsdx` (BSD-3-Clause).
 
 ## Board
 
@@ -79,7 +93,8 @@ hand-made range). `boxId` pins the note to a box, or `null`.
 
 ```json
 { "id": "box1", "type": "box", "x": 80, "y": 190, "w": 520, "h": 370, "label": "Ideas" }
-{ "id": "dec1", "type": "box", "shape": "decision", "label": "Is it clear?", "x": 80, "y": 620, "w": 200, "h": 110 }
+{ "id": "dec1", "type": "box", "shape": "decision", "label": "Is it clear?", "x": 80, "y": 620, "w": 200, "h": 110, "angle": 15, "fill": "#ffcb9a", "stroke": "#8a5a2b", "strokeWidth": 2.4, "ink": "#3b2f05" }
+{ "id": "lane1", "type": "box", "container": true, "label": "Swimlane", "x": 40, "y": 100, "w": 600, "h": 260 }
 { "id": "l1", "type": "arrow", "from": "n1", "to": "n2", "line": "straight", "ends": "both", "dash": "dashed", "width": 4.5 }
 { "id": "trace1", "type": "trace", "of": { "board": "b-1a2b3c", "item": "n4" }, "x": 900, "y": 260, "w": 190, "h": 150 }   // live view of another item   // shape: process decision terminator data document database hexagon circle cloud
 ```
@@ -114,6 +129,8 @@ Or between two points:
 
 ```json
 { "id": "a2", "type": "arrow", "x1": 20, "y1": 40, "x2": 300, "y2": 260 }
+{ "id": "a3", "type": "arrow", "from": "dec1", "to": "n2", "line": "routed",
+  "points": [{ "x": 300, "y": 640 }, { "x": 300, "y": 540 }] }
 ```
 
 ### image

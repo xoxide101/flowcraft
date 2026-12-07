@@ -13,10 +13,10 @@
 const FIELDS = {
   note: ['x', 'y', 'w', 'h', 'text', 'color', 'rot', 'boxId'],
   text: ['x', 'y', 'text', 'size', 'w', 'h'],
-  box: ['x', 'y', 'w', 'h', 'label', 'shape', 'color'],
+  box: ['x', 'y', 'w', 'h', 'label', 'shape', 'color', 'angle', 'fill', 'stroke', 'strokeWidth', 'fillOpacity', 'ink', 'fontSize', 'fontWeight', 'fontStyle', 'align', 'container'],
   stroke: ['points', 'color', 'width', 'opacity', 'kind'],
   image: ['x', 'y', 'w', 'h', 'src'],
-  arrow: ['from', 'to', 'x1', 'y1', 'x2', 'y2', 'line', 'ends', 'dash', 'width'],
+  arrow: ['from', 'to', 'x1', 'y1', 'x2', 'y2', 'line', 'ends', 'dash', 'width', 'points'],
   trace: ['x', 'y', 'w', 'h', 'of'],
 };
 
@@ -125,7 +125,7 @@ export function installCommands(host) {
   }
 
   function styleArrow(it) {
-    it.line = it.line === 'straight' ? 'straight' : 'curve';
+    it.line = ['straight', 'curve', 'routed', 'orthogonal'].includes(it.line) ? it.line : 'curve';
     it.ends = ['none', 'one', 'both', 'dot'].includes(it.ends) ? it.ends : 'one';
     it.dash = ['solid', 'dashed', 'dotted'].includes(it.dash) ? it.dash : 'solid';
     it.width = isNum(it.width) ? Math.max(1, Math.min(12, Number(it.width))) : 2.4;
@@ -332,10 +332,19 @@ export function installCommands(host) {
     async export(args = {}) {
       const format = text(args.format, 'png');
       if (format === 'json') return commands['board.save'](args);
-      if (format !== 'png') throw new Error('format must be png or json');
+      if (format === 'svg') return commands.svg(args);
+      if (format !== 'png') throw new Error('format must be png, svg or json');
       const ids = Array.isArray(args.ids) ? args.ids : [args.id].filter(Boolean);
       const png = await host.boardPng(ids);
       return { format: 'png', width: png.width, height: png.height, name: png.name, dataUrl: png.dataUrl };
+    },
+
+    // The same SVG the More menu saves, without the download side effect.
+    svg(args = {}) {
+      const ids = Array.isArray(args.ids) ? args.ids : [args.id].filter(Boolean);
+      const drawing = host.boardSvg(ids.length ? new Set(ids) : null);
+      if (!drawing) throw new Error('nothing on this board to export yet');
+      return { format: 'svg', width: drawing.width, height: drawing.height, name: drawing.name, svg: drawing.svg };
     },
 
     // The share rules, in code: a packet is self-contained. Arrows that point
@@ -440,7 +449,7 @@ export function installCommands(host) {
   };
 
   const board = {
-    version: '0.11.10',
+    version: '0.12.0',
     commands: Object.keys(commands).sort(),
     run(name, args = {}) {
       const fn = commands[name];

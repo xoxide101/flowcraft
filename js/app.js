@@ -12,8 +12,8 @@ import {
 } from './vendor/wasm-sketch.js?v=1';
 import { startSync } from './sync.js?v=3';
 import { sampleBoard } from './samples.js?v=4';
-import { installCommands } from './commands.js?v=15';
-import { parseVisio } from './visio.js?v=1';
+import { installCommands } from './commands.js?v=18';
+import { parseVisio } from './visio.js?v=2';
 
 const NOTE_W = 190;
 const NOTE_H = 150;
@@ -433,30 +433,40 @@ function toWorld(e) {
 function edgePoint(it, toward) {
   if (!it || it.w == null) return toward;
   const c = centre(it);
-  const dx = toward.x - c.x;
-  const dy = toward.y - c.y;
+  // Work in the shape's unrotated frame, then rotate the edge point back.
+  const angle = ((Number(it.angle) || 0) * Math.PI) / 180;
+  const ca = Math.cos(angle);
+  const sa = Math.sin(angle);
+  const rx = toward.x - c.x;
+  const ry = toward.y - c.y;
+  const dx = rx * ca + ry * sa;
+  const dy = -rx * sa + ry * ca;
   if (!dx && !dy) return c;
+  const back = (x, y) => ({
+    x: c.x + (x - c.x) * ca - (y - c.y) * sa,
+    y: c.y + (x - c.x) * sa + (y - c.y) * ca,
+  });
   // A shape's outline is not its bounding box: an arrow should leave a diamond
   // at its slanted edge and a circle at its rim, not at the box corner.
   if (it.shape === 'decision' || it.shape === 'hexagon') {
     const s = 1 / (Math.abs(dx) / (it.w / 2) + Math.abs(dy) / (it.h / 2));
-    return { x: c.x + dx * s, y: c.y + dy * s };
+    return back(c.x + dx * s, c.y + dy * s);
   }
   if (it.shape === 'circle' || it.shape === 'cloud' || it.shape === 'terminator') {
     const s = 1 / Math.hypot(dx / (it.w / 2), dy / (it.h / 2));
-    return { x: c.x + dx * s, y: c.y + dy * s };
+    return back(c.x + dx * s, c.y + dy * s);
   }
   const sx = dx ? it.w / 2 / Math.abs(dx) : Infinity;
   const sy = dy ? it.h / 2 / Math.abs(dy) : Infinity;
   const s = Math.min(sx, sy);
-  return { x: c.x + dx * s, y: c.y + dy * s };
+  return back(c.x + dx * s, c.y + dy * s);
 }
 
 // A link's look lives on the item: old arrows without these fields keep the
 // hand-drawn curve with one arrowhead.
 function arrowStyle(it) {
   return {
-    line: it.line === 'straight' ? 'straight' : 'curve',
+    line: ['straight', 'routed', 'orthogonal'].includes(it.line) ? it.line : 'curve',
     ends: ['none', 'one', 'both', 'dot'].includes(it.ends) ? it.ends : 'one',
     dash: ['solid', 'dashed', 'dotted'].includes(it.dash) ? it.dash : 'solid',
     width: Math.max(1, Math.min(12, Number(it.width) || 2.4)),
@@ -474,7 +484,28 @@ function arrowShape(it, ends) {
   const head = Math.min(15, 8 + length * 0.06);
   let curve;
   let control;
-  if (style.line === 'straight') {
+  if (style.line === 'routed' || style.line === 'orthogonal') {
+    // Keep Visio's waypoints when they exist; otherwise make the simple
+    // right-angle route Visio uses for a connector between two shapes.
+    const route = style.line === 'routed' && ends.route?.length
+      ? ends.route
+      : style.line === 'orthogonal'
+        ? (() => {
+          const mx = (ends.p1.x + ends.p2.x) / 2;
+          const my = (ends.p1.y + ends.p2.y) / 2;
+          if (Math.abs(ends.p1.x - ends.p2.x) < 4 || Math.abs(ends.p1.y - ends.p2.y) < 4) {
+            return [{ x: mx, y: my }];
+          }
+          return [{ x: mx, y: ends.p1.y }, { x: mx, y: ends.p2.y }];
+        })()
+        : [];
+    const points = [ends.p1, ...route, ends.p2].filter((p, i, all) => (
+      i === 0 || Math.hypot(p.x - all[i - 1].x, p.y - all[i - 1].y) > 0.5
+    ));
+    if (points.length < 2) points.push(ends.p2);
+    curve = points.map((p, i) => `${i ? 'L' : 'M'}${round1(p.x)} ${round1(p.y)}`).join(' ');
+    control = points[Math.max(0, points.length - 2)];
+  } else if (style.line === 'straight') {
     control = { x: (ends.p1.x + ends.p2.x) / 2, y: (ends.p1.y + ends.p2.y) / 2 };
     curve = `M${round1(ends.p1.x)} ${round1(ends.p1.y)} L${round1(ends.p2.x)} ${round1(ends.p2.y)}`;
   } else {
@@ -505,15 +536,18 @@ function arrowShape(it, ends) {
 function arrowEnds(a) {
   const from = a.from ? itemById(a.from) : null;
   const to = a.to ? itemById(a.to) : null;
+  const route = Array.isArray(a.points)
+    ? a.points.filter((p) => Number.isFinite(p?.x) && Number.isFinite(p?.y))
+    : [];
   if (from && to) {
-    return { p1: edgePoint(from, centre(to)), p2: edgePoint(to, centre(from)) };
+    return { p1: edgePoint(from, route[0] || centre(to)), p2: edgePoint(to, route.at(-1) || centre(from)), route };
   }
   if (from) {
-    const target = { x: a.x2, y: a.y2 };
-    return { p1: edgePoint(from, target), p2: target };
+    const target = route.at(-1) || { x: a.x2, y: a.y2 };
+    return { p1: edgePoint(from, target), p2: target, route };
   }
   if (Number.isFinite(a.x1) && Number.isFinite(a.y1)) {
-    return { p1: { x: a.x1, y: a.y1 }, p2: { x: a.x2, y: a.y2 } };
+    return { p1: { x: a.x1, y: a.y1 }, p2: { x: a.x2, y: a.y2 }, route };
   }
   return null;
 }
@@ -533,8 +567,17 @@ function contentBounds(only = null) {
     if (only && !only.has(it.id)) continue;
     if (!sheetShown(layerOf(it))) continue;
     if (it.type === 'note' || it.type === 'box' || it.type === 'text' || it.type === 'image' || it.type === 'trace') {
-      grow(it.x, it.y);
-      grow(it.x + it.w, it.y + it.h);
+      if (it.type === 'box' && Number(it.angle)) {
+        const angle = (Number(it.angle) * Math.PI) / 180;
+        const cx = it.x + it.w / 2;
+        const cy = it.y + it.h / 2;
+        for (const [dx, dy] of [[-it.w / 2, -it.h / 2], [it.w / 2, -it.h / 2], [it.w / 2, it.h / 2], [-it.w / 2, it.h / 2]]) {
+          grow(cx + dx * Math.cos(angle) - dy * Math.sin(angle), cy + dx * Math.sin(angle) + dy * Math.cos(angle));
+        }
+      } else {
+        grow(it.x, it.y);
+        grow(it.x + it.w, it.y + it.h);
+      }
     } else if (it.type === 'stroke') {
       for (const [x, y] of it.points) grow(x, y);
     } else if (it.type === 'arrow') {
@@ -542,6 +585,7 @@ function contentBounds(only = null) {
       if (ends) {
         grow(ends.p1.x, ends.p1.y);
         grow(ends.p2.x, ends.p2.y);
+        for (const p of ends.route) grow(p.x, p.y);
       }
     }
   }
@@ -566,8 +610,17 @@ function layerBounds(layer) {
     if (layerOf(it) !== layer) continue;
     found = true;
     if (it.type === 'note' || it.type === 'box' || it.type === 'text' || it.type === 'image' || it.type === 'trace') {
-      grow(it.x, it.y);
-      grow(it.x + it.w, it.y + it.h);
+      if (it.type === 'box' && Number(it.angle)) {
+        const angle = (Number(it.angle) * Math.PI) / 180;
+        const cx = it.x + it.w / 2;
+        const cy = it.y + it.h / 2;
+        for (const [dx, dy] of [[-it.w / 2, -it.h / 2], [it.w / 2, -it.h / 2], [it.w / 2, it.h / 2], [-it.w / 2, it.h / 2]]) {
+          grow(cx + dx * Math.cos(angle) - dy * Math.sin(angle), cy + dx * Math.sin(angle) + dy * Math.cos(angle));
+        }
+      } else {
+        grow(it.x, it.y);
+        grow(it.x + it.w, it.y + it.h);
+      }
     } else if (it.type === 'stroke') {
       for (const [x, y] of it.points) grow(x, y);
     }
@@ -649,9 +702,18 @@ function applyNotePosition(it) {
 
 function applyBoxPosition(it) {
   const el = boxEls.get(it.id);
-  if (el) el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0)`;
+  if (el) {
+    const angle = Number(it.angle) || 0;
+    el.style.transformOrigin = angle ? '50% 50%' : '0 0';
+    el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0) rotate(${angle}deg)`;
+  }
   const g = shapeEls.get(it.id);
-  if (g) g.setAttribute('transform', `translate(${it.x} ${it.y})`);
+  if (g) {
+    const angle = Number(it.angle) || 0;
+    g.setAttribute('transform', angle
+      ? `translate(${it.x} ${it.y}) rotate(${angle} ${it.w / 2} ${it.h / 2})`
+      : `translate(${it.x} ${it.y})`);
+  }
 }
 
 function applyTextPosition(it) {
@@ -846,13 +908,21 @@ function drawBoxes(b) {
     }
     el.style.width = `${it.w}px`;
     el.style.height = `${it.h}px`;
-    el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0)`;
+    const angle = Number(it.angle) || 0;
+    el.style.transformOrigin = angle ? '50% 50%' : '0 0';
+    el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0) rotate(${angle}deg)`;
     el.classList.toggle('selected', selection.has(it.id));
     el.classList.toggle('flow', Boolean(it.shape));
+    el.classList.toggle('container', Boolean(it.container));
     if (it.shape) el.dataset.shape = it.shape;
     else delete el.dataset.shape;
     const label = el.querySelector('.box-label');
     label.classList.toggle('long', Boolean(it.shape) && (it.label || '').length > 24);
+    label.style.color = it.ink || '';
+    label.style.fontSize = it.fontSize ? `${it.fontSize}px` : '';
+    label.style.fontWeight = it.fontWeight ? String(it.fontWeight) : '';
+    label.style.fontStyle = it.fontStyle || '';
+    label.style.textAlign = it.align || '';
     if (it.shape) fitFlowLabel(label);
     if (document.activeElement !== label && label.textContent !== (it.label || '')) {
       label.textContent = it.label || '';
@@ -1125,14 +1195,18 @@ function fitFlowLabel(label) {
 }
 
 function boxShapeMarkup(it, stroke) {
+  const fill = it.fill || (it.color ? palette(it.color).bg : 'rgba(255,255,255,0.05)');
+  const line = it.stroke || stroke;
+  const width = Number(it.strokeWidth) || 2.4;
+  const opacity = it.fillOpacity != null ? ` fill-opacity="${it.fillOpacity}"` : '';
+  const dash = it.container ? ' stroke-dasharray="7 5"' : '';
   if (it.shape && FLOW_SHAPES[it.shape]) {
     const d = flowPath(it.shape, it.w, it.h);
-    const fill = it.color ? palette(it.color).bg : 'rgba(255,255,255,0.62)';
-    return `<path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="2.2" stroke-linejoin="round"/>`
+    return `<path d="${d}" fill="${fill}"${opacity} stroke="${line}" stroke-width="${width}" stroke-linejoin="round"${dash}/>`
       + `<path class="sel" d="${pointsPath(roughRectPoints(-7, -7, it.w + 14, it.h + 14, `${it.id}-sel`, 34))}" fill="none" stroke="#2f6bd8" stroke-width="3" stroke-linejoin="round" opacity="0.8"${selection.has(it.id) ? '' : ' style="display:none"'}/>`;
   }
-  return `<path d="${pointsPath(roughRectPoints(0, 0, it.w, it.h, it.id))}" fill="rgba(255,255,255,0.05)" stroke="${stroke}" stroke-width="2.4" stroke-linejoin="round"/>`
-    + `<path d="${pointsPath(roughRectPoints(1.2, -1.4, it.w, it.h, `${it.id}-b`))}" fill="none" stroke="${stroke}" stroke-width="1.2" opacity="0.45"/>`
+  return `<path d="${pointsPath(roughRectPoints(0, 0, it.w, it.h, it.id))}" fill="${fill}"${opacity} stroke="${line}" stroke-width="${width}" stroke-linejoin="round"${dash}/>`
+    + `<path d="${pointsPath(roughRectPoints(1.2, -1.4, it.w, it.h, `${it.id}-b`))}" fill="none" stroke="${line}" stroke-width="1.2" opacity="0.45"/>`
     + `<path class="sel" d="${pointsPath(roughRectPoints(-7, -7, it.w + 14, it.h + 14, `${it.id}-sel`, 34))}" fill="none" stroke="#2f6bd8" stroke-width="3" stroke-linejoin="round" opacity="0.8"${selection.has(it.id) ? '' : ' style="display:none"'}/>`;
 }
 
@@ -1148,7 +1222,10 @@ function drawShapes(b) {
       sheetWorld(layerOf(it)).shapes.appendChild(g);
       shapeEls.set(it.id, g);
     }
-    g.setAttribute('transform', `translate(${it.x} ${it.y})`);
+    const angle = Number(it.angle) || 0;
+    g.setAttribute('transform', angle
+      ? `translate(${it.x} ${it.y}) rotate(${angle} ${it.w / 2} ${it.h / 2})`
+      : `translate(${it.x} ${it.y})`);
     g.innerHTML = boxShapeMarkup(it, stroke);
   }
   for (const [id, g] of shapeEls) {
@@ -1167,8 +1244,11 @@ function redrawBoxShape(it) {
     shapesSvg.appendChild(g);
     shapeEls.set(it.id, g);
   }
-  g.setAttribute('transform', `translate(${it.x} ${it.y})`);
-      g.innerHTML = boxShapeMarkup(it, boxStroke(board().surface));
+  const angle = Number(it.angle) || 0;
+  g.setAttribute('transform', angle
+    ? `translate(${it.x} ${it.y}) rotate(${angle} ${it.w / 2} ${it.h / 2})`
+    : `translate(${it.x} ${it.y})`);
+  g.innerHTML = boxShapeMarkup(it, boxStroke(board().surface));
     if (!g.parentNode) sheetWorld(layerOf(it)).shapes.appendChild(g);
 }
 
@@ -2400,19 +2480,80 @@ function shareSelection() {
   }
 }
 
+// A drawing with several pages asks before it lands: the picker keeps a
+// 40-page Visio file from turning into 40 tabs when only two are wanted.
+function pickVisioPages(boards) {
+  return new Promise((resolve) => {
+    const dialog = $('#visio-dialog');
+    const list = $('#visio-pages');
+    const all = $('#visio-all');
+    const summary = $('#visio-summary');
+    if (!dialog || !list) return resolve(boards.map((_, i) => i));
+    list.textContent = '';
+    summary.textContent = `${boards.length} pages in this drawing — choose the ones to import.`;
+    for (const [index, board] of boards.entries()) {
+      const label = document.createElement('label');
+      label.className = 'visio-page';
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.checked = true;
+      input.value = String(index);
+      const name = document.createElement('b');
+      name.textContent = board.name || `Page ${index + 1}`;
+      const meta = document.createElement('span');
+      const boxes = board.items.filter((it) => it.type === 'box').length;
+      const links = board.items.filter((it) => it.type === 'arrow').length;
+      meta.textContent = `${boxes} shape${boxes === 1 ? '' : 's'}${links ? ` · ${links} link${links === 1 ? '' : 's'}` : ''}`;
+      label.append(input, name, meta);
+      list.append(label);
+    }
+    const inputs = () => [...list.querySelectorAll('input[type="checkbox"]')];
+    const syncAll = () => {
+      const list_ = inputs();
+      all.checked = list_.every((input) => input.checked);
+      all.indeterminate = !all.checked && list_.some((input) => input.checked);
+    };
+    const chooseAll = () => {
+      for (const input of inputs()) input.checked = all.checked;
+      all.indeterminate = false;
+    };
+    all.addEventListener('change', chooseAll);
+    list.addEventListener('change', syncAll);
+    all.checked = true;
+    all.indeterminate = false;
+    dialog.returnValue = 'cancel';
+    const finish = () => {
+      dialog.removeEventListener('close', finish);
+      all.removeEventListener('change', chooseAll);
+      list.removeEventListener('change', syncAll);
+      if (dialog.returnValue !== 'import') return resolve(null);
+      resolve(inputs().filter((input) => input.checked).map((input) => Number(input.value)));
+    };
+    dialog.addEventListener('close', finish);
+    dialog.showModal();
+  });
+}
+
 async function importVisioFile(file, at) {
   try {
-    const { boards, stats } = await parseVisio(await file.arrayBuffer());
-    if (!stats.shapes && !stats.arrows) return setStatus('That Visio file has no shapes to import.');
+    const { boards } = await parseVisio(await file.arrayBuffer());
+    if (!boards.length) return setStatus('That Visio file has no pages to import.');
+    const chosen = boards.length > 1 ? await pickVisioPages(boards) : [0];
+    if (chosen === null) return setStatus('Visio import cancelled.');
+    if (!chosen.length) return setStatus('No Visio pages were selected.');
+    const picked = chosen.map((i) => boards[i]).filter(Boolean);
+    if (!picked.some((b) => b.items.length)) return setStatus('Those Visio pages have no shapes to import.');
     const start = state.boards.length;
-    for (const raw of boards) addBoardFromJson(raw);
+    for (const raw of picked) addBoardFromJson(raw);
     // Land on the first imported page; the rest are tabs beside it.
     state.active = start;
     save();
     render();
     fitView();
-    const pages = boards.length === 1 ? '' : ` across ${boards.length} pages`;
-    setStatus(`Imported ${stats.shapes} Visio shape${stats.shapes === 1 ? '' : 's'} and ${stats.arrows} connector${stats.arrows === 1 ? '' : 's'}${pages} into ${boards.length === 1 ? `“${boards[0].name}”` : `${boards.length} boards`}.`);
+    const shapes = picked.reduce((n, b) => n + b.items.filter((it) => it.type === 'box').length, 0);
+    const arrows = picked.reduce((n, b) => n + b.items.filter((it) => it.type === 'arrow').length, 0);
+    const pages = picked.length === 1 ? '' : ` across ${picked.length} pages`;
+    setStatus(`Imported ${shapes} Visio shape${shapes === 1 ? '' : 's'} and ${arrows} connector${arrows === 1 ? '' : 's'}${pages} into ${picked.length === 1 ? `“${picked[0].name}”` : `${picked.length} boards`}.`);
     if (at) fitView();
   } catch (error) {
     setStatus(`Could not import that Visio file: ${error.message}`);
@@ -3491,6 +3632,124 @@ async function boardPng(ids = null) {
   return { dataUrl: canvas.toDataURL('image/png'), width: w, height: h, name: `${slug(b.name)}${only ? '-selection' : ''}.png` };
 }
 
+function svgEscape(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;',
+  }[ch]));
+}
+
+function svgLines(text, max) {
+  const lines = [];
+  for (const paragraph of String(text || '').split('\n')) {
+    const words = paragraph.split(/\s+/).filter(Boolean);
+    let line = '';
+    for (const word of words) {
+      if (!line) line = word;
+      else if (`${line} ${word}`.length <= max) line += ` ${word}`;
+      else { lines.push(line); line = word; }
+    }
+    if (line) lines.push(line);
+  }
+  return lines;
+}
+
+// A vector version of the board, using the same flowPath geometry the board
+// draws. It is deliberately simple: the point is a portable hand-off to
+// Illustrator, Inkscape or a slide, not a full SVG SceneGraph.
+function boardSvg(only = null) {
+  const b = board();
+  const bounds = contentBounds(only);
+  if (!bounds) return null;
+  const pad = 48;
+  const x = bounds.x - pad;
+  const y = bounds.y - pad;
+  const w = Math.max(240, bounds.w + pad * 2);
+  const h = Math.max(180, bounds.h + pad * 2);
+  const surface = SURFACES[b.surface] || SURFACES.white;
+  const out = [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(w)}" height="${Math.round(h)}" viewBox="${Math.round(x)} ${Math.round(y)} ${Math.round(w)} ${Math.round(h)}">`,
+    `<rect x="${Math.round(x)}" y="${Math.round(y)}" width="${Math.round(w)}" height="${Math.round(h)}" fill="${surface.bg}"/>`,
+  ];
+  const items = b.items.filter((it) => sheetShown(layerOf(it)) && (!only || only.has(it.id)));
+
+  for (const it of items) {
+    if (it.type === 'box') {
+      const angle = Number(it.angle) || 0;
+      const fill = it.fill || (it.color ? palette(it.color).bg : 'rgba(255,255,255,0.05)');
+      const stroke = it.stroke || boxStroke(b.surface);
+      const width = Number(it.strokeWidth) || 2.4;
+      const opacity = it.fillOpacity != null ? ` fill-opacity="${it.fillOpacity}"` : '';
+      out.push(`<g transform="translate(${it.x} ${it.y})${angle ? ` rotate(${angle} ${it.w / 2} ${it.h / 2})` : ''}">`);
+      if (it.shape && FLOW_SHAPES[it.shape]) {
+        out.push(`<path d="${flowPath(it.shape, it.w, it.h)}" fill="${fill}"${opacity} stroke="${stroke}" stroke-width="${width}" stroke-linejoin="round"${it.container ? ' stroke-dasharray="7 5"' : ''}/>`);
+      } else {
+        out.push(`<rect x="0" y="0" width="${it.w}" height="${it.h}" fill="${fill}"${opacity} stroke="${stroke}" stroke-width="${width}"${it.container ? ' stroke-dasharray="7 5"' : ''}/>`);
+      }
+      if (it.label) {
+        const size = Math.max(9, Number(it.fontSize) || 15);
+        const lines = svgLines(it.label, Math.max(6, Math.floor(it.w / (size * 0.55))));
+        const lh = size * 1.25;
+        const startY = it.container ? 12 + size : it.h / 2 - ((lines.length - 1) * lh) / 2;
+        const align = it.align === 'left' ? 'start' : it.align === 'right' ? 'end' : 'middle';
+        const tx = it.align === 'left' ? 12 : it.align === 'right' ? it.w - 12 : it.w / 2;
+        out.push(`<text x="${tx}" y="${startY}" text-anchor="${align}" dominant-baseline="middle" font-family="Segoe Print, Bradley Hand, Comic Sans MS, cursive" font-size="${size}" font-weight="${it.fontWeight || 400}" font-style="${it.fontStyle || 'normal'}" fill="${it.ink || '#3a2c05'}">`);
+        lines.forEach((line, i) => out.push(`<tspan x="${tx}" y="${startY + i * lh}">${svgEscape(line)}</tspan>`));
+        out.push('</text>');
+      }
+      out.push('</g>');
+      continue;
+    }
+    if (it.type === 'note' || it.type === 'trace') {
+      const pal = palette(it.color);
+      const rot = tiltOf(it);
+      out.push(`<g transform="translate(${it.x} ${it.y}) rotate(${rot} ${it.w / 2} ${it.h / 2})">`);
+      out.push(`<rect width="${it.w}" height="${it.h}" fill="${pal.bg}" rx="2"/>`);
+      const size = 17;
+      const lines = svgLines(it.text || '', Math.max(5, Math.floor(it.w / (size * 0.52))));
+      out.push(`<text x="${it.w / 2}" y="${it.h / 2 - ((lines.length - 1) * size * 1.3) / 2}" text-anchor="middle" dominant-baseline="middle" font-family="Segoe Print, Bradley Hand, Comic Sans MS, cursive" font-size="${size}" fill="${pal.ink}">`);
+      lines.forEach((line, i) => out.push(`<tspan x="${it.w / 2}" y="${it.h / 2 - ((lines.length - 1) * size * 1.3) / 2 + i * size * 1.3}">${svgEscape(line)}</tspan>`));
+      out.push('</text></g>');
+      continue;
+    }
+    if (it.type === 'text') {
+      const lines = String(it.text || '').split('\n');
+      const size = Number(it.size) || 19;
+      out.push(`<text x="${it.x}" y="${it.y + size}" font-family="Segoe Print, Bradley Hand, Comic Sans MS, cursive" font-size="${size}" fill="${it.color || '#23262d'}">`);
+      lines.forEach((line, i) => out.push(`<tspan x="${it.x}" y="${it.y + size + i * size * 1.3}">${svgEscape(line)}</tspan>`));
+      out.push('</text>');
+      continue;
+    }
+    if (it.type === 'stroke' && Array.isArray(it.points) && it.points.length > 1) {
+      const d = it.points.map((p, i) => `${i ? 'L' : 'M'}${round1(p[0])} ${round1(p[1])}`).join(' ');
+      out.push(`<path d="${d}" fill="none" stroke="${it.color}" stroke-width="${it.width || 3}" stroke-linecap="round" stroke-linejoin="round" opacity="${it.opacity ?? 1}"/>`);
+      continue;
+    }
+    if (it.type === 'arrow') {
+      const ends = arrowEnds(it);
+      if (!ends) continue;
+      const look = arrowShape(it, ends);
+      out.push(`<path d="${look.curve}" fill="none" stroke="${look.color}" stroke-width="${look.width}" stroke-linecap="round" stroke-linejoin="round"${look.dashArray ? ` stroke-dasharray="${look.dashArray}"` : ''}/>`);
+      if (look.heads) out.push(`<path d="${look.heads}" fill="none" stroke="${look.color}" stroke-width="${look.width}" stroke-linecap="round" stroke-linejoin="round"/>`);
+      if (look.dot) out.push(`<circle cx="${look.dot.x}" cy="${look.dot.y}" r="${look.dot.r}" fill="${look.color}"/>`);
+    }
+  }
+  out.push('</svg>');
+  return { svg: out.join('\n'), width: Math.round(w), height: Math.round(h), name: `${slug(b.name)}.svg` };
+}
+
+function exportSvg() {
+  const drawing = boardSvg();
+  if (!drawing) return setStatus('Nothing on this board to export yet.');
+  const blob = new Blob([drawing.svg], { type: 'image/svg+xml;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `wbcraft-${drawing.name}`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  setStatus(`Exported ${drawing.width}×${drawing.height} SVG.`);
+}
+
 async function exportPng() {
   let png;
   try {
@@ -3737,17 +3996,17 @@ function styleLinks(patch) {
   setStatus(`Styled ${arrows.length} link${arrows.length === 1 ? '' : 's'}.`);
 }
 
-function addFlow(shape) {
+function addFlow(shape, at = null) {
   if (!FLOW_SHAPES[shape]) throw new Error('no such shape');
-  const at = toWorld({ clientX: window.innerWidth / 2, clientY: window.innerHeight / 2 });
+  const point = at || toWorld({ clientX: window.innerWidth / 2, clientY: window.innerHeight / 2 });
   pushUndo();
   const item = {
     id: uid(),
     type: 'box',
     shape,
     label: FLOW_SHAPES[shape],
-    x: Math.round(at.x - 90),
-    y: Math.round(at.y - 45),
+    x: Math.round(point.x - 90),
+    y: Math.round(point.y - 45),
     w: 180,
     h: 90,
   };
@@ -3758,6 +4017,183 @@ function addFlow(shape) {
   setStatus(`${FLOW_SHAPES[shape]} added — double-click it to write inside.`);
   return item;
 }
+
+// ------------------------------------------------------------------ stencil
+
+const STENCIL_KEY = 'wbcraft.stencil.favourites';
+const stencilPop = $('#stencil-pop');
+const stencilGrid = $('#stencil-grid');
+const stencilSearch = $('#stencil-search');
+let stencilGhost = null;
+
+function stencilFavourites() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STENCIL_KEY) || '[]');
+    return new Set(Array.isArray(raw) ? raw.filter((key) => FLOW_SHAPES[key]) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveStencilFavourites(set) {
+  try {
+    localStorage.setItem(STENCIL_KEY, JSON.stringify([...set]));
+  } catch { /* private mode is fine: favourites are a convenience */ }
+}
+
+function stencilPreview(shape, width = 54, height = 32) {
+  return `<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><path d="${flowPath(shape, width, height)}" transform="translate(${(60 - width) / 2} ${(40 - height) / 2})"/></svg>`;
+}
+
+function closeStencil() {
+  if (!stencilPop || stencilPop.hidden) return;
+  stencilPop.hidden = true;
+  const button = $('#flow-btn');
+  if (button) button.setAttribute('aria-expanded', 'false');
+  if (stencilGhost) { stencilGhost.remove(); stencilGhost = null; }
+}
+
+function renderStencil(filter = '') {
+  if (!stencilGrid) return;
+  const favourites = stencilFavourites();
+  const needle = filter.trim().toLowerCase();
+  const entries = Object.entries(FLOW_SHAPES)
+    .filter(([, label]) => !needle || label.toLowerCase().includes(needle) || label.toLowerCase().replace(/[^a-z]/g, '').includes(needle.replace(/[^a-z]/g, '')))
+    .sort(([a], [b]) => Number(favourites.has(b)) - Number(favourites.has(a)));
+  stencilGrid.textContent = '';
+  if (!entries.length) {
+    const empty = document.createElement('p');
+    empty.className = 'stencil-empty';
+    empty.textContent = 'No shape matches that search.';
+    stencilGrid.append(empty);
+    return;
+  }
+  for (const [shape, label] of entries) {
+    const tile = document.createElement('button');
+    tile.type = 'button';
+    tile.className = 'stencil-tile';
+    tile.dataset.shape = shape;
+    tile.setAttribute('aria-label', `${label}: place on the board`);
+    tile.innerHTML = `${stencilPreview(shape)}<span>${label}</span><span class="star${favourites.has(shape) ? ' on' : ''}" role="button" tabindex="0" aria-label="${favourites.has(shape) ? 'Remove favourite' : 'Favourite'} ${label}" title="Favourite">${favourites.has(shape) ? '★' : '☆'}</span>`;
+    const star = tile.querySelector('.star');
+    const toggle = (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const next = stencilFavourites();
+      if (next.has(shape)) next.delete(shape);
+      else next.add(shape);
+      saveStencilFavourites(next);
+      renderStencil(stencilSearch?.value || '');
+    };
+    star.addEventListener('pointerdown', (event) => event.stopPropagation());
+    star.addEventListener('click', toggle);
+    star.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') toggle(event);
+    });
+    tile.addEventListener('pointerdown', (event) => beginStencilDrag(event, shape));
+    tile.addEventListener('click', (event) => {
+      // Keyboard activation only: pointer placement is handled on pointerup.
+      if (event.detail === 0) {
+        addFlow(shape);
+        closeStencil();
+      }
+    });
+    stencilGrid.append(tile);
+  }
+}
+
+function beginStencilDrag(event, shape) {
+  if (event.button !== 0) return;
+  event.preventDefault();
+  if (stencilGhost) stencilGhost.remove();
+  const startX = event.clientX;
+  const startY = event.clientY;
+  let moved = false;
+  let ghost = null;
+
+  const move = (ev) => {
+    if (!moved && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 8) return;
+    moved = true;
+    if (!ghost) {
+      ghost = document.createElement('div');
+      ghost.className = 'stencil-ghost';
+      ghost.innerHTML = stencilPreview(shape, 88, 54);
+      document.body.append(ghost);
+      stencilGhost = ghost;
+    }
+    ghost.style.left = `${ev.clientX}px`;
+    ghost.style.top = `${ev.clientY}px`;
+  };
+  const cleanup = () => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    window.removeEventListener('pointercancel', cancel);
+    if (ghost) ghost.remove();
+    ghost = null;
+    stencilGhost = null;
+  };
+  const cancel = () => cleanup();
+  const up = (ev) => {
+    const stageRect = stage.getBoundingClientRect();
+    const overBoard = ev.clientX >= stageRect.left && ev.clientX <= stageRect.right
+      && ev.clientY >= stageRect.top && ev.clientY <= stageRect.bottom;
+    cleanup();
+    if (moved) {
+      if (overBoard) {
+        addFlow(shape, toWorld(ev));
+        closeStencil();
+      }
+      return;
+    }
+    addFlow(shape);
+    closeStencil();
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', cancel);
+}
+
+function openStencilPalette(button) {
+  if (!stencilPop) return;
+  if (!stencilPop.hidden) { closeStencil(); return; }
+  stencilPop.hidden = false;
+  button.setAttribute('aria-expanded', 'true');
+  if (stencilSearch) stencilSearch.value = '';
+  renderStencil('');
+  if (window.innerWidth > 820) {
+    const rect = button.getBoundingClientRect();
+    const height = stencilPop.offsetHeight;
+    const left = clamp(rect.left, 8, Math.max(8, window.innerWidth - stencilPop.offsetWidth - 8));
+    const top = clamp(rect.bottom + 6, 8, Math.max(8, window.innerHeight - height - 8));
+    stencilPop.style.left = `${left}px`;
+    stencilPop.style.top = `${top}px`;
+  } else {
+    stencilPop.style.left = '';
+    stencilPop.style.top = '';
+  }
+  if (matchMedia('(pointer: fine)').matches) stencilSearch?.focus();
+}
+
+if (stencilSearch) {
+  stencilSearch.addEventListener('input', () => renderStencil(stencilSearch.value));
+  stencilSearch.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') { event.preventDefault(); closeStencil(); $('#flow-btn')?.focus(); }
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      stencilGrid?.querySelector('.stencil-tile')?.focus();
+    }
+  });
+}
+$('#stencil-close')?.addEventListener('click', closeStencil);
+document.addEventListener('pointerdown', (event) => {
+  if (stencilPop && !stencilPop.hidden && !stencilPop.contains(event.target) && !event.target.closest('#flow-btn')) closeStencil();
+}, true);
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && stencilPop && !stencilPop.hidden) {
+    closeStencil();
+    $('#flow-btn')?.focus();
+  }
+});
 
 $('#line-btn').addEventListener('click', (e) => {
   const r = e.currentTarget.getBoundingClientRect();
@@ -3779,11 +4215,7 @@ $('#line-btn').addEventListener('click', (e) => {
 });
 
 $('#flow-btn').addEventListener('click', (e) => {
-  const r = e.currentTarget.getBoundingClientRect();
-  openMenu(r.left, r.bottom + 6, [Object.entries(FLOW_SHAPES).map(([shape, label]) => ({
-    label,
-    action: () => addFlow(shape),
-  }))], 'Shapes');
+  openStencilPalette(e.currentTarget);
 });
 
 $('#new-board').addEventListener('click', newBoard);
@@ -3840,6 +4272,7 @@ $('#more').addEventListener('click', () => {
     [
       { label: 'Load sample board', action: loadSample },
       { label: 'Save board as JSON…', action: saveBoardFile },
+      { label: 'Export board as SVG…', action: exportSvg },
       { label: 'Open board or Visio file…', action: () => { boardInput.value = ''; boardInput.click(); } },
       { label: 'Clear this board', action: clearBoard },
     ],
@@ -4148,6 +4581,7 @@ installCommands({
   clearBoard,
   restackItems,
   boardPng,
+  boardSvg,
   addSheet,
   addFlow,
   select: selectIds,

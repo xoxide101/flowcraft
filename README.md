@@ -8,9 +8,10 @@ step, no dependencies, no server — open it and start writing.
 
 **[Download wbcraft-latest.zip](https://github.com/xoxide101/wbcraft/raw/refs/heads/main/build/wbcraft-latest.zip)**
 — the newest build. This file is replaced on every release, so the link never
-changes; the current one is 0.11.10.
+changes; the current one is 0.12.0.
 
-Pin a version instead: [0.11.10](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.10.zip),
+Pin a version instead: [0.12.0](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.12.0.zip),
+[0.11.10](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.10.zip),
 [0.11.9](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.9.zip),
 [0.11.8](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.8.zip),
 [0.11.7](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.7.zip),
@@ -156,16 +157,23 @@ Full endpoint table, item shapes, agent recipes and the merge rules:
   film*: the item moves to that sheet, and the sheet is switched on so it stays
   visible. While an item is on a sheet, the menu offers *Put back on the board*.
 - **Open a Visio drawing**: `⋯` → *Open board or Visio file…* (or drop a
-  `.vsdx` on the board). Every page becomes its own board: shapes keep their
-  text, position and size (sizes inherited from masters too), connectors become
-  straight links. See
-  [docs/FORMAT.md](docs/FORMAT.md#visio-import-vsdx) for what is and is not
-  carried over.
-- **Shapes** in the toolbar opens a Visio-style stencil — Process, Decision,
+  `.vsdx` on the board). Multi-page files first show a page picker, so you can
+  bring in only the pages you want. Shapes keep their position, size, text,
+  style-sheet fill/line/font colours, theme colours, rotation and master text
+  fields (page name, date, shape data). Connectors keep their waypoints and
+  right-angle route, and containers/swimlanes stay as boxes around their
+  contents instead of being flattened. See
+  [docs/FORMAT.md](docs/FORMAT.md#visio-import-vsdx) for the exact coverage.
+- **Shapes** in the toolbar opens a visual stencil — Process, Decision,
   Start / end, Data, Document, Store, Prepare, Circle, Cloud, Manual input,
-  Delay, Display, Internal storage, Off-page link and Subprocess — dropped at
-  the centre of the view. They are boxes with an outline, so they move, resize,
-  restack, take a label (double-click) and link with arrows like anything else.
+  Delay, Display, Internal storage, Off-page link and Subprocess. Each tile is
+  a real outline preview; click one or drag it onto the board, search the list,
+  and ★ favourites to keep them at the top. They are boxes underneath, so they
+  move, resize, restack, take a label (double-click) and link with arrows.
+- **Export board as SVG** from `⋯` → *Export board as SVG…* (or
+  `CraftBoard.run('svg')`). It uses the same flowchart geometry the board draws,
+  including rotated shapes and routed links, so the file opens cleanly in
+  Illustrator, Inkscape or a slide.
 - A box groups notes. **Combine** (G) puts the selected notes in one box;
   **Uncombine** (Shift+G) takes the notes back out as free items and removes the
   box. Both are one undo step.

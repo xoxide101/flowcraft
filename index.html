@@ -7,7 +7,7 @@
     <meta name="description" content="A local-first idea board: write notes, circle them, drag them into boxes and link ideas together." />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#1a1c20" />
-    <link rel="stylesheet" href="./app.css?v=38" />
+    <link rel="stylesheet" href="./app.css?v=40" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231a1c20'/%3E%3Crect x='7' y='7' width='8' height='8' fill='%23ffd166'/%3E%3Crect x='17' y='7' width='8' height='8' fill='%23ef6f6c'/%3E%3Crect x='7' y='17' width='8' height='8' fill='%236fb3ff'/%3E%3Crect x='17' y='17' width='8' height='8' fill='%238ad07a'/%3E%3C/svg%3E" />
   </head>
   <body data-surface="white" data-tool="select" data-sheet="base" data-tracing="0" data-film="0">
@@ -66,6 +66,15 @@
         <button class="btn icon" id="more" title="More: brain dump, link an image, help" aria-haspopup="menu" aria-expanded="false">⋯</button>
       </div>
     </header>
+
+    <div id="stencil-pop" class="stencil-pop" role="dialog" aria-label="Shape stencil" hidden>
+      <div class="stencil-head">
+        <input id="stencil-search" type="search" placeholder="Search shapes…" autocomplete="off" aria-label="Search shapes" />
+        <button class="btn icon" id="stencil-close" title="Close shapes" aria-label="Close shapes">✕</button>
+      </div>
+      <div class="stencil-grid" id="stencil-grid"></div>
+      <p class="stencil-hint">Click to place, or drag one onto the board. ★ keeps a favourite at the top.</p>
+    </div>
 
     <div id="color-pop" class="pen-pop color-pop" hidden>
       <div class="color-grid" id="colors" role="group" aria-label="Note colour"></div>
@@ -134,6 +143,19 @@
     <input id="image-input" type="file" accept="image/*" hidden />
     <input id="board-input" type="file" accept="application/json,.json,.vsdx,application/vnd.ms-visio.drawing" hidden />
 
+    <dialog id="visio-dialog">
+      <form method="dialog" id="visio-form">
+        <h2>Choose Visio pages</h2>
+        <p class="muted" id="visio-summary">Pick the pages to bring onto the board.</p>
+        <label class="visio-all"><input type="checkbox" id="visio-all" checked /> All pages</label>
+        <div class="visio-pages" id="visio-pages"></div>
+        <menu>
+          <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+          <button class="btn" id="visio-import" value="import">Import selected</button>
+        </menu>
+      </form>
+    </dialog>
+
     <dialog id="dump-dialog">
       <form method="dialog" id="dump-form">
         <h2>Brain dump</h2>
@@ -178,7 +200,8 @@
               <li><b>Image</b> inserts a picture; you can also drop one on the board or link a URL.</li>
               <li>Drag the hatched corner of a note, box or picture to size it — every one keeps its own size. Right-click a selection for <b>Make bigger</b> / <b>Make smaller</b>.</li>
               <li>Right-click a selection for <b>Bring forward</b> / <b>Send backward</b> / <b>Bring to front</b> / <b>Send to back</b> (<b>Alt+]</b> and <b>Alt+[</b>, add <b>Shift</b> for all the way). Items move within their own kind: pictures, boxes, notes, writing, ink and links each stack together.</li>
-              <li>The <b>⋯</b> menu can load a <b>sample board</b>, save the board as JSON, open a board or Visio (.vsdx) file, or clear the board.</li>
+              <li>The <b>⋯</b> menu can load a <b>sample board</b>, save the board as JSON, export the board as SVG, open a board or Visio (.vsdx) file, or clear the board. Multi-page Visio drawings ask which pages to import, and keep their styles, rotation, routed connectors, containers and text fields.</li>
+              <li><b>Shapes</b> opens a visual stencil: search it, star favourites, then click a tile or drag it onto the board.</li>
               <li><b>T</b> tidies, <b>F</b> fits, <b>⌘Z</b> undoes anything you did, <b>⌘⇧Z</b> redoes it.</li>
               <li>On the tracing paper or film, <b>Snap</b> keeps a picture of what shows through as one image on the sheet, so the writing and what it was traced from travel together.</li>
             </ul>
@@ -189,6 +212,6 @@
       </form>
     </dialog>
 
-    <script type="module" src="./js/app.js?v=74"></script>
+    <script type="module" src="./js/app.js?v=78"></script>
   </body>
 </html>

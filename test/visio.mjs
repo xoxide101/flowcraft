@@ -178,5 +178,78 @@ check('master connectors link shapes', Boolean(multiArrow?.from && multiArrow?.t
 check('the second page keeps its own items', all.boards[1].items.length === 1 && all.boards[1].items[0].label === 'Detail', JSON.stringify(all.boards[1].items));
 check('stats total every page', all.stats.pages === 2 && all.stats.boards === 2 && all.stats.shapes === 3 && all.stats.arrows === 1, JSON.stringify(all.stats));
 
+
+
+// --------------------------------- styles, angle, routes, containers, fields
+
+const DOCUMENT = `<VisioDocument>
+  <Colors><ColorEntry IX="24" RGB="112233"/></Colors>
+  <StyleSheets>
+    <StyleSheet ID="0" NameU="Base">
+      <Cell N="FillForegnd" V="2"/><Cell N="LineColor" V="#336699"/><Cell N="LineWeight" V="0.02"/>
+      <Cell N="Char.Size" V="0.2"/><Cell N="Char.Style" V="1"/>
+    </StyleSheet>
+    <StyleSheet ID="1" NameU="Accent" FillStyle="0" LineStyle="0" TextStyle="0">
+      <Cell N="FillForegnd" V="#ff8800"/>
+    </StyleSheet>
+  </StyleSheets>
+</VisioDocument>`;
+
+const RICH_PAGES = `<Pages>
+  <Page ID="0" NameU="Plain"><PageSheet><Cell N="PageWidth" V="10"/><Cell N="PageHeight" V="10"/></PageSheet></Page>
+  <Page ID="1" NameU="Styled"><PageSheet><Cell N="PageWidth" V="10"/><Cell N="PageHeight" V="10"/></PageSheet></Page>
+</Pages>`;
+
+const RICH_PAGE = `<PageContents><Page ID="1" NameU="Styled"><PageSheet><Cell N="PageWidth" V="10"/><Cell N="PageHeight" V="10"/></PageSheet><Shapes>
+  <Shape ID="1" NameU="Container" Type="Group">
+    <Cell N="PinX" V="5"/><Cell N="PinY" V="5"/><Cell N="Width" V="6"/><Cell N="Height" V="4"/>
+    <Text>Swimlane</Text>
+    <Shape ID="2" NameU="Task" FillStyle="1" LineStyle="1" TextStyle="1">
+      <Cell N="PinX" V="3"/><Cell N="PinY" V="6"/><Cell N="Width" V="2"/><Cell N="Height" V="1"/>
+      <Cell N="Angle" V="0.5235987756"/>
+      <Text>Task</Text>
+    </Shape>
+  </Shape>
+  <Shape ID="3" NameU="Dynamic connector" LineStyle="1">
+    <Cell N="ShapeRouteStyle" V="1"/><Cell N="BeginX" V="4"/><Cell N="BeginY" V="5"/><Cell N="EndX" V="7"/><Cell N="EndY" V="5"/>
+    <Section N="Geometry" IX="0"><Cell N="NoFill" V="1"/>
+      <Row T="MoveTo" IX="1"><Cell N="X" V="0"/><Cell N="Y" V="0"/></Row>
+      <Row T="LineTo" IX="2"><Cell N="X" V="1"/><Cell N="Y" V="1"/></Row>
+      <Row T="LineTo" IX="3"><Cell N="X" V="3"/><Cell N="Y" V="1"/></Row>
+    </Section>
+  </Shape>
+  <Shape ID="4" NameU="Label">
+    <Cell N="PinX" V="8"/><Cell N="PinY" V="8"/><Cell N="Width" V="2"/><Cell N="Height" V="1"/>
+    <Text>Page <fld IX="1"/> on <fld IX="2"/></Text>
+    <Section N="Field">
+      <Row IX="1"><Cell N="Value" V="One"/><Cell N="ObjectKind" V="0"/></Row>
+      <Row IX="2"><Cell N="Value" F="Pages[Page-1].Name" V=""/><Cell N="ObjectKind" V="0"/></Row>
+    </Section>
+  </Shape>
+</Shapes></PageContents>`;
+
+const richZip = makeZip([
+  { name: 'visio/document.xml', data: DOCUMENT },
+  { name: 'visio/pages/pages.xml', data: RICH_PAGES },
+  { name: 'visio/pages/page1.xml', data: `<PageContents><Page ID="0" NameU="Plain"><Shapes/></PageContents>` },
+  { name: 'visio/pages/page2.xml', data: RICH_PAGE },
+]);
+const rich = await parseVisio(richZip);
+const richBoard = rich.boards.find((b) => b.name === 'Styled');
+const container = richBoard.items.find((i) => i.container);
+const task = richBoard.items.find((i) => i.label === 'Task');
+const fieldShape = richBoard.items.find((i) => i.label?.startsWith('Page '));
+const routed = richBoard.items.find((i) => i.type === 'arrow');
+
+check('container becomes a box, not a flattened group', Boolean(container), JSON.stringify(richBoard.items.map((i) => i.label)));
+check('container keeps its contents', Boolean(task) && task.x > container.x, JSON.stringify({ task, container }));
+check('style inheritance keeps the fill and nearest palette id', task.fill === '#ff8800' && task.palette === 'orange', JSON.stringify(task));
+check('style line and font cells are kept', task.stroke === '#336699' && task.strokeWidth === 1.92 && task.fontSize === 19.2, JSON.stringify(task));
+check('text style bold is kept', task.fontWeight === 700, JSON.stringify(task));
+check('Angle becomes degrees on the box', task.angle === 30, JSON.stringify(task));
+check('connector geometry keeps an interior waypoint', routed.line === 'routed' && routed.points?.length === 1, JSON.stringify(routed));
+check('field values and page-name fields resolve in the label', fieldShape?.label === 'Page One on Styled', fieldShape?.label);
+check('page filter imports only the chosen page', (await parseVisio(richZip, { pages: [0] })).boards.length === 1 && (await parseVisio(richZip, { pages: [0] })).boards[0].name === 'Plain');
+
 console.log(failures ? `\n${failures} failure(s)` : '\nall visio checks passed');
 process.exit(failures ? 1 : 0);
