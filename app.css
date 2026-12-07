@@ -546,6 +546,34 @@ body.dragging .loose { will-change: transform; }
 .color-pop .swatch { width: 26px; height: 26px; border-radius: 7px; }
 .swatch { width: 22px; height: 22px; border-radius: 6px; }
 
+/* ------------------------------------------------------------- sheet tabs */
+
+/* The sheet stack starts here: one tab per sheet, the active one gold. For now
+   there are always the three the board has always had. */
+.sheet-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.sheet-tab {
+  padding: 3px 10px 4px;
+  font: 600 11px/1.5 "Inter", "Segoe UI", system-ui, sans-serif;
+  color: var(--ink-dim);
+  background: none;
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sheet-tab:hover { color: var(--ink); background: rgba(255, 255, 255, 0.07); }
+.sheet-tab.on { color: var(--accent-ink); background: var(--accent); }
+.sheet-tab.off { opacity: 0.45; }
+
 /* ---------------------------------------------------------------- marquee + status */
 
 #marquee {

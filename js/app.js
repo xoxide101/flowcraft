@@ -12,7 +12,7 @@ import {
 } from './vendor/sketch.js';
 import { startSync } from './sync.js?v=3';
 import { sampleBoard } from './samples.js?v=3';
-import { installCommands } from './commands.js?v=2';
+import { installCommands } from './commands.js?v=3';
 
 const NOTE_W = 190;
 const NOTE_H = 150;
@@ -88,7 +88,7 @@ const textsSheetLayer = $('#texts-s');
 const inkSheetSvg = $('#ink-s');
 const linksSheetSvg = $('#links-s');
 const surfaceSelect = $('#surface-select');
-const sheetSelect = $('#sheet-select');
+const sheetTabs = [...document.querySelectorAll('.sheet-tab')];
 const penPop = $('#pen-pop');
 const inksEl = $('#inks');
 const colorPop = $('#color-pop');
@@ -435,7 +435,13 @@ function applyView() {
   document.body.dataset.sheet = layer;
   document.body.dataset.tracing = b.sheets.tracing.shown ? '1' : '0';
   document.body.dataset.film = b.sheets.film.shown ? '1' : '0';
-  sheetSelect.value = layer;
+  for (const tab of sheetTabs) {
+    const name = tab.dataset.sheet;
+    const on = name === layer;
+    tab.classList.toggle('on', on);
+    tab.setAttribute('aria-selected', String(on));
+    tab.classList.toggle('off', name !== 'base' && !b.sheets[name].shown);
+  }
   for (const btn of document.querySelectorAll('.sheet-eye')) {
     btn.setAttribute('aria-pressed', String(Boolean(b.sheets[btn.dataset.sheet]?.shown)));
   }
@@ -1903,6 +1909,23 @@ function saveBoardFile() {
   setStatus(`Saved “${b.name}” as JSON.`);
 }
 
+// The share rules for a selection: a self-contained packet copied to the
+// clipboard, so it can land in another board or another Craft app.
+function shareSelection() {
+  try {
+    const { packet, dropped } = window.CraftBoard.run('share', { ids: [...selection] });
+    const json = JSON.stringify(packet, null, 2);
+    const count = packet.items.length;
+    const left = dropped ? `, ${dropped} link${dropped === 1 ? '' : 's'} pointing outside left out` : '';
+    navigator.clipboard?.writeText(json).then(
+      () => setStatus(`Copied ${count} item${count === 1 ? '' : 's'} as JSON${left}. Paste with CraftBoard.run("import", { json }).`),
+      () => setStatus('Could not reach the clipboard — CraftBoard.run("share") returns the packet.'),
+    );
+  } catch (err) {
+    setStatus(err.message);
+  }
+}
+
 function openBoardFile(file) {
   const reader = new FileReader();
   reader.onload = () => {
@@ -1992,7 +2015,7 @@ function toggleSheet(layer) {
   save();
   render();
   setStatus(shown
-    ? `${SHEETS[layer]} over the board — pick it under Sheet to draw on it.`
+    ? `${SHEETS[layer]} over the board — pick its tab to draw on it.`
     : `${SHEETS[layer]} hidden. Its notes are still saved.`);
 }
 
@@ -2528,6 +2551,7 @@ function menuGroupsAt(p, itemEl) {
   if (sel.length) actions.push({ label: 'Copy', hint: '⌘C', action: copySelection });
   if (clipboard.length) actions.push({ label: 'Paste here', hint: '⌘V', action: pasteClipboard });
   if (sel.length) actions.push({ label: sel.length > 1 ? `Duplicate ${sel.length} items` : 'Duplicate', hint: '⌘D', action: duplicate });
+  if (sel.length) actions.push({ label: 'Copy as items (JSON)', action: shareSelection });
   if (sel.length) actions.push({ label: sel.length > 1 ? `Delete ${sel.length} items` : 'Delete', hint: '⌫', action: deleteSelection });
   if (actions.length) groups.push(actions);
 
@@ -2788,10 +2812,12 @@ function paintItems(ctx, b, items, images) {
   }
 }
 
-async function exportPng() {
+// One picture of the board, as a data URL, for the Export button and for
+// window.CraftBoard.run('export').
+async function boardPng() {
   const b = board();
   const bounds = contentBounds();
-  if (!bounds) return setStatus('Nothing on this board to export yet.');
+  if (!bounds) throw new Error('nothing on this board to export yet');
 
   const pad = 70;
   const dpr = 2;
@@ -2815,15 +2841,21 @@ async function exportPng() {
   const imageSources = await loadItemImages(exportItems);
   paintItems(ctx, b, exportItems, imageSources);
 
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-  if (!blob) return setStatus('Could not draw the PNG in this browser.');
-  const url = URL.createObjectURL(blob);
+  return { dataUrl: canvas.toDataURL('image/png'), width: w, height: h, name: `${slug(b.name)}.png` };
+}
+
+async function exportPng() {
+  let png;
+  try {
+    png = await boardPng();
+  } catch {
+    return setStatus('Nothing on this board to export yet.');
+  }
   const a = document.createElement('a');
-  a.href = url;
-  a.download = `wbcraft-${slug(b.name)}.png`;
+  a.href = png.dataUrl;
+  a.download = `wbcraft-${png.name}`;
   a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
-  setStatus(`Exported ${w}×${h} PNG.`);
+  setStatus(`Exported ${png.width}×${png.height} PNG.`);
 }
 
 // The sheets are transparent, so a snapshot is a picture of what shows through
@@ -2835,7 +2867,7 @@ async function snapshotUnderlay() {
   const b = board();
   const layer = activeLayer();
   if (layer === 'base') {
-    return setStatus('Pick the tracing paper or the clear film under Sheet first — the snapshot is what shows through it.');
+    return setStatus('Pick the Tracing or Film tab first — the snapshot is what shows through it.');
   }
   const bounds = layerBounds(layer);
   if (!bounds) return setStatus(`Nothing on the ${SHEETS[layer]} yet — write or draw on it first.`);
@@ -3015,7 +3047,14 @@ colorBtn.addEventListener('click', (e) => {
   else closeColorPop();
 });
 
-sheetSelect.addEventListener('change', () => setSheet(sheetSelect.value));
+for (const tab of sheetTabs) {
+  tab.addEventListener('click', () => {
+    const layer = tab.dataset.sheet;
+    // A tab also brings its sheet into view: choosing a hidden sheet shows it.
+    if (layer !== 'base' && !board().sheets[layer].shown) board().sheets[layer].shown = true;
+    setSheet(layer);
+  });
+}
 for (const btn of document.querySelectorAll('.sheet-eye')) {
   btn.addEventListener('click', () => toggleSheet(btn.dataset.sheet));
 }
@@ -3347,6 +3386,7 @@ installCommands({
   fitView,
   clearBoard,
   restackItems,
+  boardPng,
   select: selectIds,
   setLayer: setItemLayer,
   addBoard: addBoardFromJson,

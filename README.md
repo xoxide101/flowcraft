@@ -6,10 +6,10 @@ step, no dependencies, no server — open it and start writing.
 
 ## Download
 
-The current build is [build/wbcraft-0.3.0.zip](build/wbcraft-0.3.0.zip) (67 KB,
-SHA-256 `1ef7355a7fe8d865a821c5fef08b675a0a041dfbe578649a498dcb38ebc5aa5f`).
-Earlier builds sit beside it ([0.2.0](build/wbcraft-0.2.0.zip),
-[0.1.0](build/wbcraft-0.1.0.zip)), and
+The current build is [build/wbcraft-0.4.0.zip](build/wbcraft-0.4.0.zip) (74 KB,
+SHA-256 `656bf323ed4fffa39b812f54fd4cfabde921efa5b3de4b245a871a4d8ab04723`).
+Earlier builds sit beside it ([0.3.0](build/wbcraft-0.3.0.zip),
+[0.2.0](build/wbcraft-0.2.0.zip), [0.1.0](build/wbcraft-0.1.0.zip)), and
 [wbcraft-latest.zip](build/wbcraft-latest.zip) always holds the newest one.
 
 Unzip it and open `index.html`, or run `node server.js` in the folder. Release
@@ -53,7 +53,11 @@ CraftBoard.run('stack', { id: note.id, mode: 'back' });
 CraftBoard.run('board.save').json;   // a board file, in memory
 ```
 
-Commands, arguments and events: [docs/API.md](docs/API.md#in-the-page-windowcraftboard).
+`export` gives a PNG data URL or the board JSON without downloading anything;
+`share` and `import` move items between boards (and apps) as a self-contained
+packet. Commands, arguments and events:
+[docs/API.md](docs/API.md#in-the-page-windowcraftboard); the item rules and the
+packet format: [docs/ITEMS.md](docs/ITEMS.md).
 
 ## Shared boards and agents
 
@@ -79,6 +83,8 @@ Full endpoint table, item shapes, agent recipes and the merge rules:
     server.js    static server + REST API + SSE + 3-way merge (no deps)
     cli.js       terminal client for the API (no deps)
     docs/API.md  API, CLI and agent documentation
+    docs/ITEMS.md  item rules and the share packet format
+    docs/PLAN.md  where this is going, in order
 
 ## Notes
 
@@ -94,10 +100,10 @@ Full endpoint table, item shapes, agent recipes and the merge rules:
   eraser lifts whole strokes, one undo per gesture.
 - The bottom bar is the status bar: sheets (board, tracing paper, clear film)
   on the left, the board status in the middle, zoom −/%/+/Fit on the right.
-- A sheet is a real layer, saved with its board. Pick one under Sheet and new
-  notes, ink and pictures stay on it, over or under the board's own work; the
-  two sheet icons beside the dropdown switch the tracing paper and the film on
-  and off. **Snap** keeps a picture of
+- A sheet is a real layer, saved with its board. The bottom bar's **Board /
+  Tracing / Film** tabs pick where new notes, ink and pictures go, over or under
+  the board's own work; picking a hidden sheet shows it, and the two sheet icons
+  beside the tabs switch the tracing paper and the film on and off. **Snap** keeps a picture of
   what shows through the sheet you are on (the board, plus the tracing paper
   under the film) as one image on that sheet, so the writing and the view it was
   traced from can be carried together. ⧉ takes the sheet you are on off the board
@@ -116,8 +122,8 @@ Full endpoint table, item shapes, agent recipes and the merge rules:
   a selection for Bring forward, Send backward, Bring to front and Send to back
   (Alt+] / Alt+[, Shift goes all the way).
 - Anything on a showing sheet can be touched: notes on the tracing paper or the
-  film can be selected, dragged, resized and edited from any sheet; the Sheet
-  dropdown only decides where new marks land.
+  film can be selected, dragged, resized and edited from any sheet; the sheet
+  tabs only decide where new marks land.
 - Write straight on the surface with W (no note), select the writing with the
   marquee or the pen, and right-click it to turn it into a note.
 - Right-click (or long-press on touch) anywhere for the menu: write here, add a

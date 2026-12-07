@@ -292,6 +292,79 @@ export function installCommands(host) {
       return { board: { id: b.id, name: b.name, items: b.items.length } };
     },
 
+    // A picture of the board, or the board file, without downloading anything.
+    async export(args = {}) {
+      const format = text(args.format, 'png');
+      if (format === 'json') return commands['board.save'](args);
+      if (format !== 'png') throw new Error('format must be png or json');
+      const png = await host.boardPng();
+      return { format: 'png', width: png.width, height: png.height, name: png.name, dataUrl: png.dataUrl };
+    },
+
+    // The share rules, in code: a packet is self-contained. Arrows that point
+    // outside it are dropped and a note loses a box it no longer carries, so
+    // whatever arrives can stand on its own in another board or another app.
+    share(args = {}) {
+      const ids = Array.isArray(args.ids) ? args.ids : [args.id].filter(Boolean);
+      const picked = ids.length ? ids.map(itemFor) : host.board().items.map((it) => ({ ...it }));
+      if (!picked.length) throw new Error('nothing to share');
+      const keep = new Set(picked.map((it) => it.id));
+      const items = [];
+      let dropped = 0;
+      for (const it of picked) {
+        if (it.type === 'arrow' && ((it.from && !keep.has(it.from)) || (it.to && !keep.has(it.to)))) {
+          dropped += 1;
+          continue;
+        }
+        const copy = { ...it };
+        if (copy.type === 'note' && copy.boxId && !keep.has(copy.boxId)) copy.boxId = null;
+        items.push(copy);
+      }
+      const packet = {
+        format: 'wbcraft.items',
+        version: 1,
+        from: { board: host.board().name, at: new Date().toISOString() },
+        items,
+      };
+      return { packet, json: JSON.stringify(packet, null, 2), dropped };
+    },
+
+    // Ids are re-minted and references remapped, so a packet can land on a board
+    // twice without the two copies being the same item.
+    import(args = {}) {
+      let doc = args.packet ?? args.json ?? args;
+      if (typeof doc === 'string') {
+        try {
+          doc = JSON.parse(doc);
+        } catch {
+          throw new Error('that string is not JSON');
+        }
+      }
+      const raw = doc?.board?.items || doc?.items || (Array.isArray(doc) ? doc : null);
+      if (!Array.isArray(raw)) throw new Error('that JSON does not hold items');
+      const known = new Set(Object.keys(FIELDS));
+      const source = raw.filter((it) => it && known.has(it.type) && typeof it.id === 'string');
+      if (!source.length) throw new Error('no items in that packet');
+      const ids = new Map(source.map((it) => [it.id, host.uid()]));
+      const made = [];
+      for (const it of source) {
+        const copy = { ...it, id: ids.get(it.id) };
+        if (copy.type === 'arrow') {
+          if (copy.from) copy.from = ids.get(copy.from);
+          if (copy.to) copy.to = ids.get(copy.to);
+          if (!copy.from && !copy.to && !(isNum(copy.x1) && isNum(copy.y1) && isNum(copy.x2) && isNum(copy.y2))) continue;
+        }
+        if (copy.type === 'note' && copy.boxId) copy.boxId = ids.get(copy.boxId) || null;
+        made.push(makeItem(copy));
+      }
+      if (!made.length) throw new Error('nothing usable in that packet');
+      host.pushUndo();
+      for (const it of made) host.addItem(it);
+      host.select(made.map((it) => it.id));
+      changed('import');
+      return { imported: made.length, ids: made.map((it) => it.id) };
+    },
+
     // ------------------------------------------------------------------- view
     fit() {
       host.fitView();
