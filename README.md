@@ -8,9 +8,10 @@ step, no dependencies, no server — open it and start writing.
 
 **[Download wbcraft-latest.zip](https://github.com/xoxide101/wbcraft/raw/refs/heads/main/build/wbcraft-latest.zip)**
 — the newest build. This file is replaced on every release, so the link never
-changes; the current one is 0.12.2.
+changes; the current one is 0.12.3.
 
-Pin a version instead: [0.12.2](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.12.2.zip),
+Pin a version instead: [0.12.3](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.12.3.zip),
+[0.12.2](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.12.2.zip),
 [0.12.1](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.12.1.zip),
 [0.12.0](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.12.0.zip),
 [0.11.10](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.10.zip),
@@ -207,6 +208,16 @@ Full endpoint table, item shapes, agent recipes and the merge rules:
 - Anything on a showing sheet can be touched: notes on the tracing paper or the
   film can be selected, dragged, resized and edited from any sheet; the sheet
   tabs only decide where new marks land.
+- **Edit in dialog** (right-click a note, shape, box or writing) opens a small
+  rich-text panel: bold, italic, underline, left/centre/right, size and ink for
+  the whole item, with a larger box for longer words. The formatting is part of
+  the item, so it comes back after a reload and travels in the board JSON and
+  SVG export.
+- **Draw a line** with the line tool: click each point, then press Enter,
+  double-click or right-click to finish (Esc throws the draft away). The **▾**
+  beside the tool chooses **straight**, **squiggle**, **round** (flowing) or
+  **elbow** lines, plus ink and width. Lines go on the current sheet like ink,
+  export to SVG/PNG and undo as one step.
 - Write straight on the surface with W (no note), select the writing with the
   marquee or the pen, and right-click it to turn it into a note.
 - Right-click (or long-press on touch) anywhere for the menu: write here, add a

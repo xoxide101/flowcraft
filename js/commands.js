@@ -11,10 +11,10 @@
 //   document.addEventListener('wbcraft:change', (e) => …)
 
 const FIELDS = {
-  note: ['x', 'y', 'w', 'h', 'text', 'color', 'rot', 'boxId'],
-  text: ['x', 'y', 'text', 'size', 'w', 'h'],
-  box: ['x', 'y', 'w', 'h', 'label', 'shape', 'color', 'angle', 'fill', 'stroke', 'strokeWidth', 'fillOpacity', 'ink', 'fontSize', 'fontWeight', 'fontStyle', 'align', 'container'],
-  stroke: ['points', 'color', 'width', 'opacity', 'kind'],
+  note: ['x', 'y', 'w', 'h', 'text', 'color', 'rot', 'boxId', 'ink', 'fontSize', 'fontWeight', 'fontStyle', 'underline', 'align'],
+  text: ['x', 'y', 'text', 'size', 'w', 'h', 'ink', 'fontWeight', 'fontStyle', 'underline', 'align'],
+  box: ['x', 'y', 'w', 'h', 'label', 'shape', 'color', 'angle', 'fill', 'stroke', 'strokeWidth', 'fillOpacity', 'ink', 'fontSize', 'fontWeight', 'fontStyle', 'underline', 'align', 'container'],
+  stroke: ['points', 'color', 'width', 'opacity', 'kind', 'line'],
   image: ['x', 'y', 'w', 'h', 'src'],
   arrow: ['from', 'to', 'x1', 'y1', 'x2', 'y2', 'line', 'ends', 'dash', 'width', 'points'],
   trace: ['x', 'y', 'w', 'h', 'of'],
@@ -107,8 +107,10 @@ export function installCommands(host) {
       it.color = text(it.color, '#23262d');
       it.width = Math.max(0.5, isNum(it.width) ? Number(it.width) : 3);
       it.opacity = Math.min(1, Math.max(0.05, isNum(it.opacity) ? Number(it.opacity) : 0.9));
-      if (['pen', 'marker', 'fine', 'highlighter'].includes(it.kind)) it.kind = it.kind;
+      if (['pen', 'marker', 'fine', 'highlighter', 'line'].includes(it.kind)) it.kind = it.kind;
       else delete it.kind;
+      if (it.kind === 'line' && ['straight', 'squiggle', 'round', 'elbow'].includes(it.line)) it.line = it.line;
+      else delete it.line;
     } else if (type === 'image') {
       it.x = round(it.x, 0);
       it.y = round(it.y, 0);
@@ -449,7 +451,7 @@ export function installCommands(host) {
   };
 
   const board = {
-    version: '0.12.2',
+    version: '0.12.3',
     commands: Object.keys(commands).sort(),
     run(name, args = {}) {
       const fn = commands[name];

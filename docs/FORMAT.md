@@ -120,7 +120,22 @@ present. Picking a colour in the app sets `color` and clears `fill`.
   "width": 3, "opacity": 0.9, "points": [[82, 152], [220, 146], [380, 154]] }
 ```
 
-`kind` is `pen`, `marker`, `fine` or `highlighter`. `color` is a CSS colour.
+`kind` is `pen`, `marker`, `fine`, `highlighter` or `line`. `color` is a CSS
+colour. A `line` stroke is drawn point to point with an automatic style:
+
+```json
+{ "id": "r1", "type": "stroke", "kind": "line", "line": "squiggle",
+  "color": "#1f5fbf", "width": 2.6, "points": [[82, 152], [220, 146], [380, 154]] }
+```
+
+`line` is `straight` (default), `squiggle` (small wobble), `round` (a flowing
+curve through the points) or `elbow` (right angles). The board, PNG and SVG all
+route the same points, so a line looks the same everywhere.
+
+Notes, writing and boxes can carry simple type styling, set by **Edit in
+dialog…**: `fontWeight` (400 or 700), `fontStyle` (`italic`), `underline`
+(`true`), `align` (`left`, `center`, `right`), `fontSize` on a box, `size` on
+writing and `ink` (a CSS colour). Missing fields mean the board's usual look.
 
 ### arrow (link)
 

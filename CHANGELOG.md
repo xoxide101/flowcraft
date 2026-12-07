@@ -3,6 +3,23 @@
 The version lives here, in `CraftBoard.version` (`js/commands.js`), in the README
 and in the zip name. They should always say the same number.
 
+## 0.12.3
+
+- **Edit in dialog.** Right-click a note, shape, box or piece of writing and
+  choose **Edit in dialog…** for a small word-processor panel: bold, italic,
+  underline, left/centre/right alignment, a size list and quick inks, plus room
+  to type longer text. The look is stored on the item itself (`fontWeight`,
+  `fontStyle`, `underline`, `align`, `fontSize`/`size`, `ink`), so it survives
+  reloads, board JSON, SVG export and the shared API.
+- **Lines, point to point.** A new line tool draws a route with as many points
+  as you click, finished with Enter, a double-click or a right-click (Esc
+  cancels). The **▾** beside it picks the auto style — **straight**, **squiggle**,
+  **round** (a flowing curve through the points) or **elbow** (right angles) —
+  along with ink and width. Lines live on the board, export to SVG and PNG with
+  the same geometry, and undo as one step.
+- The existing link-style button is now labelled **Link style**, so it is clear
+  it styles the selected arrows while the new tool draws free lines.
+
 ## 0.12.2
 
 - **Colours for shapes and boxes.** A flowchart shape or group box can now be

@@ -78,6 +78,16 @@ const num = (value, fallback = 0) => (Number.isFinite(Number(value)) ? Number(va
 const clampNum = (value, min, max, fallback) => Math.min(max, Math.max(min, num(value, fallback)));
 const str = (value, fallback = '') => (typeof value === 'string' ? value : fallback);
 
+// Text formatting shared by notes, writing and shape labels.
+function copyTextStyle(raw, it) {
+  if (typeof raw.ink === 'string' && raw.ink) it.ink = raw.ink.slice(0, 80);
+  if (raw.fontSize !== undefined) it.fontSize = clampNum(raw.fontSize, 7, 96, it.fontSize || 17);
+  if (raw.fontWeight !== undefined) it.fontWeight = Number(raw.fontWeight) >= 600 ? 700 : 400;
+  if (raw.fontStyle === 'italic') it.fontStyle = 'italic';
+  if (raw.underline === true) it.underline = true;
+  if (['left', 'center', 'right'].includes(raw.align)) it.align = raw.align;
+}
+
 function httpError(status, message) {
   const err = new Error(message);
   err.status = status;
@@ -110,6 +120,7 @@ function normItem(raw, layerOverride) {
       it.color = PALETTE.has(raw.color) ? raw.color : 'yellow';
       it.rot = clampNum(raw.rot, -30, 30, 0);
       if (raw.boxId) it.boxId = String(raw.boxId).slice(0, 80);
+      copyTextStyle(raw, it);
       break;
     case 'text':
       it.x = num(raw.x, 0);
@@ -118,6 +129,7 @@ function normItem(raw, layerOverride) {
       it.size = clampNum(raw.size, 8, 160, 26);
       it.w = clampNum(raw.w, 0, 20000, 0);
       it.h = clampNum(raw.h, 0, 20000, 0);
+      copyTextStyle(raw, it);
       break;
     case 'box':
       it.x = num(raw.x, 0);
@@ -139,6 +151,7 @@ function normItem(raw, layerOverride) {
       if (raw.fontSize !== undefined) it.fontSize = clampNum(raw.fontSize, 7, 80, 16);
       if (raw.fontWeight !== undefined) it.fontWeight = raw.fontWeight === 700 ? 700 : 400;
       if (raw.fontStyle === 'italic') it.fontStyle = 'italic';
+      if (raw.underline === true) it.underline = true;
       if (['left', 'center', 'right'].includes(raw.align)) it.align = raw.align;
       if (raw.container === true) it.container = true;
       break;
@@ -172,6 +185,10 @@ function normItem(raw, layerOverride) {
       it.width = clampNum(raw.width, 0.5, 80, 3);
       it.opacity = clampNum(raw.opacity, 0.05, 1, 0.9);
       if (PEN_KINDS.has(raw.kind)) it.kind = raw.kind;
+      if (raw.kind === 'line') {
+        it.kind = 'line';
+        it.line = ['straight', 'squiggle', 'round', 'elbow'].includes(raw.line) ? raw.line : 'straight';
+      }
       break;
     }
     case 'arrow':

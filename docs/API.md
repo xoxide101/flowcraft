@@ -129,6 +129,12 @@ to every connected browser over `/api/events`.
 { "type": "stroke", "points": [[0,0],[40,12],[80,0]], "color": "#23262d",
   "width": 3, "opacity": 0.9, "kind": "pen" }   // pen marker finetip highlighter
 
+{ "type": "stroke", "kind": "line", "line": "elbow", "points": [[0,0],[120,0],[120,90]],
+  "color": "#b23a2f", "width": 2.6 }   // line: straight squiggle round elbow
+
+{ "type": "note", "text": "Ship it", "fontWeight": 700, "fontStyle": "italic",
+  "underline": true, "align": "center", "ink": "#1f5fbf" }   // dialog styling
+
 { "type": "image", "src": "https://… or data:image/…", "x": 80, "y": 80, "w": 420, "h": 310 }
 
 { "type": "arrow", "from": "i-abc123", "to": "i-def456" }
