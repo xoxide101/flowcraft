@@ -2778,7 +2778,7 @@ function assignBoxes(ids) {
 }
 
 function onDown(e) {
-  if (e.target.closest('dialog')) return;
+  if (e.target.closest('dialog, #fc-stencil-dock')) return;
   if (e.target.isContentEditable) return;
   if (e.button === 2) return; // right-click opens the menu
   if (pointers.size >= 2) return; // a pinch owns the gesture
@@ -2886,7 +2886,11 @@ function strokeAtPoint(p) {
 
 function onMove(e) {
   if (ruleDraft && tool === 'rule') {
-    drawRulePreview(toWorld(e));
+    const p = toWorld(e);
+    if (drag && drag.mode === 'rule' && Math.hypot(p.x - drag.start.x, p.y - drag.start.y) > 6 / board().view.scale) {
+      drag.dragged = true;
+    }
+    drawRulePreview(p);
     return;
   }
   if (drag) {
@@ -2908,6 +2912,17 @@ function onMove(e) {
 }
 
 function onUp(e) {
+  if (drag && drag.mode === 'rule') {
+    const wasDragged = drag.dragged;
+    drag = null;
+    if (wasDragged && ruleDraft) {
+      const p = toWorld(e);
+      const [lx, ly] = ruleDraft.points[ruleDraft.points.length - 1];
+      if (Math.hypot(p.x - lx, p.y - ly) > 2.5) ruleDraft.points.push([round1(p.x), round1(p.y)]);
+      finishRule();
+    }
+    return;
+  }
   if (drag) {
     const mode = drag.mode;
     if (mode === 'move') {
@@ -4735,12 +4750,13 @@ function startRulePoint(e) {
   const p = toWorld(e);
   if (!ruleDraft) {
     ruleDraft = { points: [[round1(p.x), round1(p.y)]] };
+    drag = { mode: 'rule', start: p, dragged: false };
   } else {
     const [lx, ly] = ruleDraft.points[ruleDraft.points.length - 1];
     if (Math.hypot(p.x - lx, p.y - ly) > 2.5) ruleDraft.points.push([round1(p.x), round1(p.y)]);
   }
   drawRulePreview(p);
-  setStatus(`Line: ${ruleDraft.points.length} point${ruleDraft.points.length === 1 ? '' : 's'} · click on, double-click or Enter to finish, Esc cancels.`);
+  setStatus(`Line: ${ruleDraft.points.length} point${ruleDraft.points.length === 1 ? '' : 's'} · drag to finish or click more points (double-click/Enter to finish, Esc cancels).`);
 }
 
 function finishRule() {
@@ -5291,7 +5307,7 @@ stage.addEventListener('contextmenu', (e) => {
     finishRule();
     return;
   }
-  if (e.target.closest('dialog')) return;
+  if (e.target.closest('dialog, #fc-stencil-dock')) return;
   const itemEl = e.target.closest('.note, .box, .loose');
   const ink = !itemEl ? strokeAtPoint(toWorld(e)) : null;
   if (itemEl && !selection.has(itemEl.dataset.id)) {
@@ -5357,6 +5373,7 @@ notesLayer.addEventListener('keydown', (e) => {
 });
 
 stage.addEventListener('dblclick', (e) => {
+  if (e.target.closest('#fc-stencil-dock')) return;
   if (tool === 'rule') {
     if (ruleDraft) finishRule();
     return;
