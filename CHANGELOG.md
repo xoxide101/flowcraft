@@ -3,6 +3,13 @@
 The version lives here, in `CraftBoard.version` (`js/commands.js`), in the README
 and in the zip name. They should always say the same number.
 
+## 0.11.9
+
+- **Right-click → Make into tracing paper / Make into clear film.** The item's
+  `layer` moves to that sheet and the sheet is shown if it was hidden, so the
+  note does not vanish. *Put back on the board* appears while an item is on a
+  sheet. Works on one note or a multi-selection, one undo step.
+
 ## 0.11.8
 
 - **Visio importer hardened against real files.** Page names and page setup come

@@ -1873,6 +1873,29 @@ function setItemLayer(it, layer) {
   forgetItem(it.id);
 }
 
+// Right-click → make a note (or anything selected) part of the tracing paper or
+// clear film. The sheet is switched on so the item does not just disappear.
+function moveSelectionToSheet(layer) {
+  const b = board();
+  const sheet = sheetOf(b, layer);
+  if (!sheet) return;
+  const items = [...selection].map(itemById).filter(Boolean);
+  if (!items.length) return;
+  pushUndo();
+  for (const it of items) setItemLayer(it, layer);
+  if (layer !== 'base' && !sheet.shown) sheet.shown = true;
+  save();
+  render();
+  if (layer === 'base') {
+    setStatus(items.length === 1 ? 'Put it back on the board.' : `Put ${items.length} items back on the board.`);
+  } else {
+    const name = sheet.name.toLowerCase();
+    setStatus(items.length === 1
+      ? `Moved it to ${name} — the sheet is on so you can still see it.`
+      : `Moved ${items.length} items to ${name} — the sheet is on so you can still see them.`);
+  }
+}
+
 function startBox(e) {
   const p = toWorld(e);
   pushUndo();
@@ -3039,6 +3062,13 @@ function menuGroupsAt(p, itemEl) {
   if (sel.length) actions.push({ label: sel.length > 1 ? `Duplicate ${sel.length} items` : 'Duplicate', hint: '⌘D', action: duplicate });
   if (sel.length) actions.push({ label: 'Copy as items (JSON)', action: shareSelection });
   if (sel.length) actions.push({ label: 'Export selection as PNG', action: exportSelection });
+  if (sel.length) {
+    const layers = new Set(sel.map((it) => it.layer || 'base'));
+    const one = layers.size === 1 ? [...layers][0] : '';
+    if (one !== 'tracing') actions.push({ label: 'Make into tracing paper', action: () => moveSelectionToSheet('tracing') });
+    if (one !== 'film') actions.push({ label: 'Make into clear film', action: () => moveSelectionToSheet('film') });
+    if (one !== 'base') actions.push({ label: 'Put back on the board', action: () => moveSelectionToSheet('base') });
+  }
   if (sel.length) actions.push({ label: sel.length > 1 ? `Delete ${sel.length} items` : 'Delete', hint: '⌫', action: deleteSelection });
   if (actions.length) groups.push(actions);
 
