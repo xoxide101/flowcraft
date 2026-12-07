@@ -1917,6 +1917,111 @@ export function initVisioStudio(api) {
     topActions.insertBefore(touchBtn, topActions.firstChild);
   }
 
+  // ------------------------------------------------------- 1a. Customizable Microsoft Office Quick Access Toolbar (QAT)
+  const QAT_COMMANDS = [
+    { id: 'saveVsdx', label: 'Save Visio (.vsdx)', ico: 'save', run: downloadVsdx },
+    { id: 'undo', label: 'Undo', ico: 'undo', run: () => undo() },
+    { id: 'redo', label: 'Redo', ico: 'redo', run: () => redo() },
+    { id: 'print', label: 'Print / PDF', ico: 'print', run: printDiagram },
+    { id: 'exportPng', label: 'Export PNG', ico: 'png', run: () => exportPng() },
+    { id: 'group', label: 'Group Selected', ico: 'rect', run: groupSelectedItems },
+    { id: 'ungroup', label: 'Ungroup Selected', ico: 'del', run: () => ungroupSelected() },
+    { id: 'explorer', label: 'Group & Connection Explorer', ico: 'layers', run: () => openGroupExplorer() },
+    { id: 'templates', label: 'All Templates Gallery', ico: 'shapes', run: () => openTemplateGallery('All') },
+    { id: 'simulate', label: 'Simulate YES/NO Logic', ico: 'play', run: () => (sim.active ? stopLogicSim() : startLogicSim()) },
+    { id: 'truthTable', label: 'Truth Table Generator', ico: 'outline', run: openTruthTable },
+    { id: 'fit', label: 'Fit Window', ico: 'fit', run: () => fitView() },
+    { id: 'startPoint', label: 'Start Point (0,0)', ico: 'undo', run: goToStartPoint },
+    { id: 'useAsBase', label: 'Use as Base (Set=100%)', ico: 'size', run: bakeViewAsBase },
+    { id: 'focus', label: 'Focus Mode', ico: 'fit', run: () => setFocusMode(!ui.focusMode) },
+    { id: 'insertPic', label: 'Insert Picture', ico: 'image', run: () => openImageFile?.() },
+    { id: 'postit', label: 'Insert Post-it Note', ico: 'rect', run: () => addMaterial('note') },
+    { id: 'copyPng', label: 'Copy Diagram PNG', ico: 'copyImg', run: copyDiagramPng },
+    { id: 'exportSvg', label: 'Export SVG', ico: 'svg', run: () => exportSvg() },
+  ];
+  const DEFAULT_QAT = ['saveVsdx', 'undo', 'redo', 'print', 'exportPng', 'group', 'ungroup'];
+
+  let qatIds = DEFAULT_QAT.slice();
+  try {
+    const savedQat = JSON.parse(localStorage.getItem('flowcraft.qat') || 'null');
+    if (Array.isArray(savedQat) && savedQat.length) qatIds = savedQat;
+  } catch {}
+
+  function saveQat() {
+    try { localStorage.setItem('flowcraft.qat', JSON.stringify(qatIds)); } catch {}
+  }
+
+  function toggleQatPin(cmdId) {
+    if (qatIds.includes(cmdId)) qatIds = qatIds.filter((id) => id !== cmdId);
+    else qatIds.push(cmdId);
+    saveQat();
+    renderQat();
+  }
+
+  const qatBar = el('div', { id: 'vs-qat', role: 'toolbar', 'aria-label': 'Quick Access Toolbar' });
+  const qatMenu = el('div', { id: 'vs-qat-menu', role: 'menu', hidden: true });
+  const brandEl = topbar?.querySelector('.brand');
+  if (brandEl && brandEl.parentNode) {
+    brandEl.parentNode.insertBefore(qatBar, brandEl.nextSibling);
+  }
+
+  function renderQat() {
+    qatBar.innerHTML = '';
+    for (const id of qatIds) {
+      const cmd = QAT_COMMANDS.find((c) => c.id === id);
+      if (!cmd) continue;
+      qatBar.append(el('button', {
+        type: 'button',
+        class: 'vs-qat-btn',
+        title: cmd.label,
+        'aria-label': cmd.label,
+        onclick: cmd.run,
+      }, svgIco(cmd.ico)));
+    }
+    const caret = el('button', {
+      type: 'button',
+      class: 'vs-qat-btn vs-qat-caret',
+      title: 'Customize Quick Access Toolbar (add or remove icons)',
+      'aria-label': 'Customize Quick Access Toolbar',
+      'aria-expanded': String(!qatMenu.hidden),
+      text: '▾',
+      onclick: (ev) => {
+        ev.stopPropagation();
+        qatMenu.hidden = !qatMenu.hidden;
+        if (!qatMenu.hidden) renderQatMenu();
+        caret.setAttribute('aria-expanded', String(!qatMenu.hidden));
+      },
+    });
+    qatBar.append(caret, qatMenu);
+  }
+
+  function renderQatMenu() {
+    qatMenu.innerHTML = '';
+    qatMenu.append(el('div', { class: 'vs-qat-menu-title', text: 'Customize Quick Access Toolbar' }));
+    for (const cmd of QAT_COMMANDS) {
+      const on = qatIds.includes(cmd.id);
+      qatMenu.append(el('button', {
+        type: 'button',
+        class: 'vs-qat-opt',
+        role: 'menuitemcheckbox',
+        'aria-checked': String(on),
+        onclick: (ev) => {
+          ev.stopPropagation();
+          toggleQatPin(cmd.id);
+          renderQatMenu();
+        },
+      },
+        el('span', { class: 'vs-qat-chk', text: on ? '✓' : '' }),
+        el('span', { text: cmd.label }),
+      ));
+    }
+  }
+
+  window.addEventListener('pointerdown', (ev) => {
+    if (!qatMenu.hidden && !qatBar.contains(ev.target)) qatMenu.hidden = true;
+  });
+  renderQat();
+
   // Mount Office "Tell me what you want to do" Quick-Search (Alt+Q / Ctrl+K)
   const tellMeWrap = el('div', { id: 'vs-tellme-wrap' });
   const tellMeIconWrap = document.createElement('span');
@@ -2080,16 +2185,30 @@ export function initVisioStudio(api) {
       tellMePop.append(el('div', { class: 'vs-tm-item', text: 'No matching Visio commands or shapes' }));
     } else {
       tmMatches.forEach((m, i) => {
-        const btn = el('button', {
+        const qatMatch = QAT_COMMANDS.find((c) => c.label.toLowerCase() === m.label.toLowerCase() || (m.qatId && c.id === m.qatId));
+        const pinned = qatMatch ? qatIds.includes(qatMatch.id) : false;
+        const pinBtn = qatMatch ? el('button', {
           type: 'button',
+          class: 'vs-tm-pin' + (pinned ? ' on' : ''),
+          title: pinned ? 'Remove from Quick Access Toolbar' : 'Pin to Quick Access Toolbar',
+          text: pinned ? '📌' : '＋',
+          onmousedown: (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            toggleQatPin(qatMatch.id);
+            renderTellMe();
+          },
+        }) : null;
+        const btn = el('div', {
           class: 'vs-tm-item' + (i === tmIdx ? ' active' : ''),
           onmousedown: (ev) => {
             ev.preventDefault();
             execTellMe(m);
           },
         },
-          el('span', { text: m.label }),
+          el('span', { style: 'flex:1;', text: m.label }),
           el('span', { class: 'vs-tm-cat', text: m.cat }),
+          pinBtn,
         );
         tellMePop.append(btn);
       });

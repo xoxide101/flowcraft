@@ -84,6 +84,145 @@ body.visio-studio header.topbar select option {
   background: #ffffff;
 }
 
+/* Hide duplicate right-side Undo/Redo/Export/Save — they now live in the customizable upper-left Office QAT */
+body.visio-studio header.topbar .top-actions #undo,
+body.visio-studio header.topbar .top-actions #redo,
+body.visio-studio header.topbar .top-actions #export-png,
+body.visio-studio header.topbar .top-actions #save-board {
+  display: none !important;
+}
+
+/* Microsoft Office Quick Access Toolbar (QAT) in upper-left beside logo */
+#vs-qat {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 6px;
+  margin-left: 2px;
+  border-left: 1px solid rgba(255, 255, 255, 0.25);
+  position: relative;
+  flex-shrink: 0;
+}
+.vs-qat-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.92);
+  cursor: pointer;
+  transition: background 0.1s;
+}
+.vs-qat-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+}
+.vs-qat-btn svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+body.visio-studio.vs-touch .vs-qat-btn {
+  width: 32px;
+  height: 32px;
+}
+body.visio-studio.vs-touch .vs-qat-btn svg {
+  width: 17px;
+  height: 17px;
+}
+.vs-qat-caret {
+  width: 18px;
+  font-size: 11px;
+  font-weight: 700;
+}
+#vs-qat-menu {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  min-width: 228px;
+  max-height: 340px;
+  overflow-y: auto;
+  background: #ffffff;
+  color: #201f1e;
+  border: 1px solid var(--vs-line);
+  border-radius: 6px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+  padding: 5px;
+  z-index: 95;
+}
+#vs-qat-menu[hidden] { display: none !important; }
+body[data-surface="black"] #vs-qat-menu {
+  background: #252423;
+  color: #f3f2f1;
+  border-color: #3b3a39;
+}
+.vs-qat-menu-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--vs-blue);
+  padding: 4px 8px 6px;
+  border-bottom: 1px solid var(--vs-line-s);
+  margin-bottom: 4px;
+}
+body[data-surface="black"] .vs-qat-menu-title { color: #77b5fe; border-bottom-color: #3b3a39; }
+.vs-qat-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.vs-qat-opt:hover {
+  background: var(--vs-blue-l);
+  color: var(--vs-blue);
+}
+body[data-surface="black"] .vs-qat-opt:hover {
+  background: #323130;
+  color: #77b5fe;
+}
+.vs-qat-chk {
+  width: 14px;
+  font-weight: 700;
+  color: var(--vs-blue);
+}
+.vs-tm-pin {
+  border: none;
+  background: transparent;
+  color: inherit;
+  opacity: 0.55;
+  cursor: pointer;
+  padding: 2px 5px;
+  border-radius: 3px;
+  font-size: 11px;
+}
+.vs-tm-pin:hover,
+.vs-tm-pin.on {
+  opacity: 1;
+  background: rgba(57, 85, 163, 0.14);
+}
+@media (max-width: 680px) {
+  #vs-qat .vs-qat-btn:not(.vs-qat-caret):nth-child(n+4) {
+    display: none;
+  }
+}
+
 /* Office "Tell me what you want to do" Quick-Search Pill */
 #vs-tellme-wrap {
   position: relative;
