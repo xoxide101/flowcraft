@@ -162,6 +162,14 @@ function normItem(raw, layerOverride) {
     default:
       break;
   }
+  if (raw.origin && typeof raw.origin === 'object') {
+    const o = raw.origin;
+    it.origin = {
+      board: typeof o.board === 'string' ? o.board.slice(0, 80) : null,
+      at: typeof o.at === 'string' ? o.at.slice(0, 40) : null,
+      by: typeof o.by === 'string' ? o.by.slice(0, 40) : null,
+    };
+  }
   return it;
 }
 

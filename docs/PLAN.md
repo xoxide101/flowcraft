@@ -15,10 +15,10 @@ true. Sizes are rough: **S** a sitting, **M** an evening, **L** a few sittings.
 | Board as JSON, sample board, CLI | done |
 | Export a PNG or the board JSON | done (`export`) |
 | Item packets for sharing between boards/apps | done (`share` / `import`) |
-| Provenance: `origin` and `moment` on items | not started |
+| Provenance: `origin` and `moment` on items | done — `origin: { board, at, by }`, kept through sync; no UI yet |
 | Sheets as their own objects | done — ids, names, kinds, per-sheet world and tint; `+` adds a sheet |
 | Traces that remember what they came from | not started |
-| Tearing a piece off as its own board | done by hand only (⧉ detaches a sheet) |
+| Tearing a piece off as its own board | ⧉ detaches a sheet, undoable; tearing a selection is not built |
 | Pictures stored on the server | not started |
 | Board switching off the bottom tabs | not started |
 | JSON Canvas import/export | not started |
@@ -115,6 +115,12 @@ Today a board has exactly three sheets and a `sheet` name. Make it a list:
   inside one browser is two clicks.
 - **Board timeline**: a named snapshot every so often, kept with the board, on
   top of the existing undo stack.
+- **Provenance in the UI**: a "from Workshop, 2 Dec" line in the right-click
+  menu, and a jump to the origin board when it still exists.
+- **Sheets in the tab menu**: duplicate, rename, and remove a sheet (with its
+  marks, one undo) rather than only adding.
+- **Tear a selection** into a new board and leave a link note behind, reusing
+  the sheet-detach path that undo already understands.
 
 ## Decided, for the record
 

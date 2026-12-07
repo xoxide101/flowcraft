@@ -71,11 +71,22 @@ carries its own geometry; nothing is positioned by its neighbours.
 The right-click menu's **Copy as items (JSON)** copies the selection as a packet,
 ready to paste into another board or another app.
 
+## Provenance
+
+Every item carries where and when it first appeared:
+
+```jsonc
+"origin": { "board": "b-1ac766907ee0", "at": "2026-12-07T01:38:24.143Z", "by": "you" }
+```
+
+- Stamped once, when the item is first added. Copies, pastes and packet imports
+  keep the origin they arrived with, so a note can say where it came from.
+- `by` is a display name only: `localStorage['wbcraft.by']`, default `"you"`.
+  There are no accounts and no security promised.
+- The server keeps `origin` through its item normalisation, so it survives sync.
+
 ## Not rules yet
 
-- **Provenance.** The vision proposes `origin` and `moment` on each item — which
-  board and moment a copy came from, and who made it. Today only the packet as a
-  whole carries `from: { board, at }`.
 - **Links, not copies.** Sharing a live board is still by board id
   (`/b/<id>` on a server). A packet is a deliberate copy; there is no link that
   follows later edits.

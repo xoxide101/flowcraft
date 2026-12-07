@@ -366,7 +366,9 @@ export function installCommands(host) {
           if (!copy.from && !copy.to && !(isNum(copy.x1) && isNum(copy.y1) && isNum(copy.x2) && isNum(copy.y2))) continue;
         }
         if (copy.type === 'note' && copy.boxId) copy.boxId = ids.get(copy.boxId) || null;
-        made.push(makeItem(copy));
+        const built = makeItem(copy);
+        if (copy.origin) built.origin = { ...copy.origin };
+        made.push(built);
       }
       if (!made.length) throw new Error('nothing usable in that packet');
       host.pushUndo();

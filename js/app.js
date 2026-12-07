@@ -12,7 +12,7 @@ import {
 } from './vendor/sketch.js';
 import { startSync } from './sync.js?v=3';
 import { sampleBoard } from './samples.js?v=3';
-import { installCommands } from './commands.js?v=7';
+import { installCommands } from './commands.js?v=8';
 
 const NOTE_W = 190;
 const NOTE_H = 150;
@@ -366,8 +366,10 @@ function snapshot() {
   return JSON.stringify(board().items);
 }
 
-function pushUndo(snap) {
-  undoStack.push({ boardId: board().id, snap: snap || snapshot() });
+// `made` is a board this step created (a torn-off sheet). Undo removes it and
+// redo puts it back, so the board list follows the same history as the items.
+function pushUndo(snap, made) {
+  undoStack.push({ boardId: board().id, snap: snap || snapshot(), ...(made ? { made } : {}) });
   if (undoStack.length > MAX_UNDO) undoStack.shift();
   redoStack.length = 0;
 }
@@ -377,7 +379,12 @@ function undo() {
   if (!entry) return setStatus('Nothing left to undo.');
   const b = state.boards.find((x) => x.id === entry.boardId);
   if (!b) return;
-  redoStack.push({ boardId: b.id, snap: JSON.stringify(b.items) });
+  redoStack.push({ boardId: b.id, snap: JSON.stringify(b.items), ...(entry.made ? { made: entry.made } : {}) });
+  if (entry.made) {
+    const gone = JSON.parse(entry.made);
+    state.boards = state.boards.filter((x) => x.id !== gone.id);
+    state.active = Math.max(0, state.boards.findIndex((x) => x.id === b.id));
+  }
   b.items = JSON.parse(entry.snap);
   // An undo can put an item back on another sheet; rebuild its elements so it
   // lands in the right world instead of staying where the change put it.
@@ -393,7 +400,12 @@ function redo() {
   if (!entry) return setStatus('Nothing to redo.');
   const b = state.boards.find((x) => x.id === entry.boardId);
   if (!b) return;
-  undoStack.push({ boardId: b.id, snap: JSON.stringify(b.items) });
+  undoStack.push({ boardId: b.id, snap: JSON.stringify(b.items), ...(entry.made ? { made: entry.made } : {}) });
+  if (entry.made) {
+    const back = JSON.parse(entry.made);
+    if (!state.boards.some((x) => x.id === back.id)) state.boards.push(back);
+    state.active = state.boards.findIndex((x) => x.id === back.id);
+  }
   b.items = JSON.parse(entry.snap);
   for (const it of b.items) forgetItem(it.id);
   selection.clear();
@@ -537,8 +549,6 @@ function applyView() {
   surfaceSelect.value = b.surface;
   const layer = activeLayer();
   document.body.dataset.sheet = layer;
-  document.body.dataset.tracing = b.sheets.some((s) => s.kind === 'tracing' && s.shown) ? '1' : '0';
-  document.body.dataset.film = b.sheets.some((s) => s.kind === 'film' && s.shown) ? '1' : '0';
   renderSheetTabs(b);
   syncSheetWorlds(b);
   for (const btn of document.querySelectorAll('.sheet-eye')) {
@@ -2125,9 +2135,21 @@ const activeLayer = () => board()?.sheet || 'base';
 const sheetShown = (layer) => layer === 'base' || Boolean(sheetOf(board(), layer)?.shown);
 
 // New things land on the sheet you are drawing on, not always on the board.
+function authorName() {
+  try {
+    return localStorage.getItem('wbcraft.by') || 'you';
+  } catch {
+    return 'you';
+  }
+}
+
 function addItem(item) {
   const layer = activeLayer();
   if (layer !== 'base') item.layer = layer;
+  // Where and when this item first appeared; copies keep their maker's origin.
+  if (!item.origin) {
+    item.origin = { board: board().id, at: new Date().toISOString(), by: authorName() };
+  }
   board().items.push(item);
   return item;
 }
@@ -2198,7 +2220,6 @@ function detachSheet() {
   if (layer === 'base') return setStatus('Pick the tracing paper or clear film first — that sheet becomes the new board.');
   const items = b.items.filter((it) => layerOf(it) === layer);
   if (!items.length) return setStatus('This sheet is empty — draw on it first, then take it off.');
-  pushUndo();
   const copy = normaliseBoard({
     name: `${b.name} — ${sheetName(layer)}`,
     surface: b.surface,
@@ -2209,6 +2230,7 @@ function detachSheet() {
       return raw;
     }),
   });
+  pushUndo(null, JSON.stringify(copy));
   b.items = b.items.filter((it) => layerOf(it) !== layer);
   b.sheet = 'base';
   state.boards.push(copy);
