@@ -7,7 +7,7 @@ step, no dependencies, no server — open it and start writing.
 ## Download
 
 The current build is [build/wbcraft-latest.zip](build/wbcraft-latest.zip) (62 KB,
-SHA-256 `e1526ea0f316cf13ed85d57ed3f7bbddb7cccade0a7cc7bbff54a051ac6f43aa`), with earlier tagged builds beside it
+SHA-256 `43bb1af93d555f92817cae655cd8794bf47e1e940b79e9187c6fd1cc34ac6686`), with earlier tagged builds beside it
 ([0.1.0](build/wbcraft-0.1.0.zip)).
 Unzip it and open `index.html`, or run `node server.js` in the folder. Release
 notes live on the [Releases](https://github.com/xoxide101/wbcraft/releases) page.

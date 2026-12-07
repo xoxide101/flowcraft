@@ -2449,10 +2449,10 @@ function menuGroupsAt(p, itemEl) {
     actions.push({ label: 'Make smaller', action: () => resizeSelection(1 / 1.12) });
   }
   if (sel.length) {
-    actions.push({ label: 'Bring to front', hint: 'Alt+⇧+]', action: () => reorderSelection('front') });
+    actions.push({ label: 'Bring to front', hint: 'Alt+Shift+]', action: () => reorderSelection('front') });
     actions.push({ label: 'Bring forward', hint: 'Alt+]', action: () => reorderSelection('forward') });
     actions.push({ label: 'Send backward', hint: 'Alt+[', action: () => reorderSelection('backward') });
-    actions.push({ label: 'Send to back', hint: 'Alt+⇧+[', action: () => reorderSelection('back') });
+    actions.push({ label: 'Send to back', hint: 'Alt+Shift+[', action: () => reorderSelection('back') });
   }
   if (sel.length) actions.push({ label: 'Copy', hint: '⌘C', action: copySelection });
   if (clipboard.length) actions.push({ label: 'Paste here', hint: '⌘V', action: pasteClipboard });
