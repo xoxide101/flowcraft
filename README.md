@@ -6,23 +6,36 @@ step, no dependencies, no server — open it and start writing.
 
 ## Download
 
-The current build is [build/wbcraft-0.11.0.zip](build/wbcraft-0.9.0.zip) (81 KB,
-SHA-256 `d5cb169cd04e946646d7a19eefa6774b2cf215eebe0609586caf05b311f96946`).
-Earlier builds sit beside it ([0.8.1](build/wbcraft-0.8.1.zip),
-[0.8.0](build/wbcraft-0.8.0.zip),
-[0.7.0](build/wbcraft-0.7.0.zip),
-[0.6.0](build/wbcraft-0.6.0.zip),
-[0.5.0](build/wbcraft-0.5.0.zip),
-[0.4.0](build/wbcraft-0.4.0.zip),
-[0.3.0](build/wbcraft-0.3.0.zip),
-[0.2.0](build/wbcraft-0.2.0.zip), [0.1.0](build/wbcraft-0.1.0.zip)), and
-[wbcraft-latest.zip](build/wbcraft-latest.zip) always holds the newest one.
+**[Download wbcraft-latest.zip](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-latest.zip)**
+— the newest build. This file is replaced on every release, so the link never
+changes; the current one is 0.11.1.
 
-Unzip it and open `index.html`, or run `node server.js` in the folder. Release
-notes live on the [Releases](https://github.com/xoxide101/wbcraft/releases) page.
+Pin a version instead: [0.11.1](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.1.zip),
+[0.11.0](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.0.zip),
+[0.10.1](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.10.1.zip),
+[0.10.0](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.10.0.zip),
+[0.9.3](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.9.3.zip),
+[0.9.2](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.9.2.zip),
+[0.9.1](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.9.1.zip),
+[0.9.0](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.9.0.zip),
+[0.8.1](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.8.1.zip),
+[0.8.0](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.8.0.zip),
+[0.7.0](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.7.0.zip),
+[0.6.0](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.6.0.zip),
+[0.5.0](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.5.0.zip),
+[0.4.0](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.4.0.zip),
+[0.3.0](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.3.0.zip),
+[0.2.0](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.2.0.zip),
+[0.1.0](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.1.0.zip).
 
-The zip is rebuilt from this folder by the workspace's `scripts/package.sh`; the
-repository is the source of truth.
+SHA-256 checksums for every build are in
+[build/SHA256SUMS](https://github.com/xoxide101/wbcraft/raw/main/build/SHA256SUMS),
+and each release on the [Releases](https://github.com/xoxide101/wbcraft/releases)
+page repeats them.
+
+Unzip it and open `index.html`, or run `node server.js` in the folder. This
+README travels inside the zip, so the links above are absolute and work from
+the extracted folder too.
 
 ## Run it
 

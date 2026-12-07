@@ -3,6 +3,17 @@
 The version lives here, in `CraftBoard.version` (`js/commands.js`), in the README
 and in the zip name. They should always say the same number.
 
+## 0.11.1
+
+- **The download link works again.** The README's “current build” link pointed at
+  the 0.9.0 zip even when its text said 0.11.0. The Download section now leads
+  with `build/wbcraft-latest.zip` (replaced on every release, so that URL never
+  changes), lists the versioned builds, and links `build/SHA256SUMS`. The README
+  inside the zip carries the same absolute links, so it works after unzipping.
+- Every build from here replaces `continues` — see README.
+- Builds: `wbcraft-latest.zip` plus `wbcraft-<version>.zip`; `build/SHA256SUMS`
+  lists both, updated on each release.
+
 ## 0.11.0
 
 - **Connection types.** An arrow now stores `line` (curve/straight), `ends`
