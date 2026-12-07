@@ -146,7 +146,6 @@ function sheetName(id) {
 const SURFACES = {
   white: { name: 'White board', bg: '#f7f4ed' },
   black: { name: 'Black board', bg: '#15171b' },
-  cork: { name: 'Cork board', bg: '#c79a67' },
 };
 
 const palette = (id) => PALETTE.find((p) => p.id === id) || PALETTE[0];
@@ -1390,19 +1389,34 @@ function boxShapeMarkup(it, stroke) {
   if (it.material) {
     return `<path class="sel" d="${pointsPath(roughRectPoints(-7, -7, it.w + 14, it.h + 14, `${it.id}-sel`, 34))}" fill="none" stroke="#0078d4" stroke-width="3" stroke-linejoin="round" opacity="0.85"${selection.has(it.id) ? '' : ' style="display:none"'}/>`;
   }
-  const fill = it.fill || (it.color ? palette(it.color).bg : 'rgba(255,255,255,0.05)');
+  const isTransparent = it.fill === 'transparent' || it.fill === 'none';
+  const fill = isTransparent ? 'none' : (it.fill || (it.color ? palette(it.color).bg : 'none'));
   const line = it.stroke || stroke;
   const width = Number(it.strokeWidth) || 2.4;
-  const opacity = it.fillOpacity != null ? ` fill-opacity="${it.fillOpacity}"` : '';
+  const opacity = (!isTransparent && it.fillOpacity != null) ? ` fill-opacity="${it.fillOpacity}"` : '';
   const dash = it.container ? ' stroke-dasharray="7 5"' : '';
+  const isBlackBoard = board()?.surface === 'black';
+  const traceColor = isBlackBoard ? 'rgba(255,255,255,0.52)' : 'rgba(18,18,18,0.38)';
+  const hasColor = Boolean((!isTransparent && (it.fill || it.color)) || it.stroke);
+  const traceW = round1(width + 1.8);
+
   if (it.shape && FLOW_SHAPES[it.shape]) {
     const d = flowPath(it.shape, it.w, it.h);
-    return `<path d="${d}" fill="${fill}"${opacity} stroke="${line}" stroke-width="${width}" stroke-linejoin="round"${dash}/>`
-      + `<path class="sel" d="${pointsPath(roughRectPoints(-7, -7, it.w + 14, it.h + 14, `${it.id}-sel`, 34))}" fill="none" stroke="#2f6bd8" stroke-width="3" stroke-linejoin="round" opacity="0.8"${selection.has(it.id) ? '' : ' style="display:none"'}/>`;
+    const halo = hasColor
+      ? `<path d="${d}" fill="none" stroke="${traceColor}" stroke-width="${traceW}" stroke-linejoin="round"${dash}/>`
+      : '';
+    return halo
+      + `<path d="${d}" fill="${fill}"${opacity} stroke="${line}" stroke-width="${width}" stroke-linejoin="round"${dash}/>`
+      + `<path class="sel" d="${pointsPath(roughRectPoints(-7, -7, it.w + 14, it.h + 14, `${it.id}-sel`, 34))}" fill="none" stroke="#0078d4" stroke-width="3" stroke-linejoin="round" opacity="0.85"${selection.has(it.id) ? '' : ' style="display:none"'}/>`;
   }
-  return `<path d="${pointsPath(roughRectPoints(0, 0, it.w, it.h, it.id))}" fill="${fill}"${opacity} stroke="${line}" stroke-width="${width}" stroke-linejoin="round"${dash}/>`
+  const dMain = pointsPath(roughRectPoints(0, 0, it.w, it.h, it.id));
+  const halo = hasColor
+    ? `<path d="${dMain}" fill="none" stroke="${traceColor}" stroke-width="${traceW}" stroke-linejoin="round"${dash}/>`
+    : '';
+  return halo
+    + `<path d="${dMain}" fill="${fill}"${opacity} stroke="${line}" stroke-width="${width}" stroke-linejoin="round"${dash}/>`
     + `<path d="${pointsPath(roughRectPoints(1.2, -1.4, it.w, it.h, `${it.id}-b`))}" fill="none" stroke="${line}" stroke-width="1.2" opacity="0.45"/>`
-    + `<path class="sel" d="${pointsPath(roughRectPoints(-7, -7, it.w + 14, it.h + 14, `${it.id}-sel`, 34))}" fill="none" stroke="#2f6bd8" stroke-width="3" stroke-linejoin="round" opacity="0.8"${selection.has(it.id) ? '' : ' style="display:none"'}/>`;
+    + `<path class="sel" d="${pointsPath(roughRectPoints(-7, -7, it.w + 14, it.h + 14, `${it.id}-sel`, 34))}" fill="none" stroke="#0078d4" stroke-width="3" stroke-linejoin="round" opacity="0.85"${selection.has(it.id) ? '' : ' style="display:none"'}/>`;
 }
 
 function drawShapes(b) {
@@ -3947,7 +3961,23 @@ let menuPoint = null;
 function openMenu(clientX, clientY, groups, title) {
   menuPoint = { x: clientX, y: clientY };
   const flat = [];
-  const body = groups.filter((g) => g.length).map((group, gi) => {
+  const body = groups.filter((g) => g && (Array.isArray(g) ? g.length : true)).map((group, gi) => {
+    if (!Array.isArray(group) && group.kind === 'quick') {
+      const btns = group.items.map((item) => {
+        flat.push(item);
+        return `<button type="button" role="menuitem" class="fc-mq-btn${item.danger ? ' danger' : ''}" data-m="${flat.length - 1}" title="${escapeHtml(item.label)}"><span class="fc-mq-ico">${item.ico || ''}</span><span>${escapeHtml(item.short || item.label)}</span></button>`;
+      }).join('');
+      return `${gi ? '<hr role="separator">' : ''}<div class="fc-menu-quick">${btns}</div>`;
+    }
+    if (!Array.isArray(group) && group.kind === 'swatches') {
+      const btns = group.swatches.map((sw) => {
+        flat.push(sw);
+        const cls = sw.transparent ? 'fc-msw-btn is-none' : 'fc-msw-btn';
+        const style = sw.transparent ? '' : ` style="background:${sw.color}"`;
+        return `<button type="button" role="menuitem" class="${cls}" data-m="${flat.length - 1}" title="${escapeHtml(sw.label)}" aria-label="${escapeHtml(sw.label)}"${style}>${sw.transparent ? '∅' : ''}</button>`;
+      }).join('');
+      return `${gi ? '<hr role="separator">' : ''}<div class="fc-menu-sw-row"><span class="fc-menu-sw-lbl">${escapeHtml(group.label)}</span><div class="fc-menu-sw-grid">${btns}</div></div>`;
+    }
     const buttons = group.map((item) => {
       flat.push(item);
       return `<button type="button" role="menuitem" data-m="${flat.length - 1}"${item.disabled ? ' disabled' : ''}>${escapeHtml(item.label)}${item.hint ? `<kbd>${escapeHtml(item.hint)}</kbd>` : ''}</button>`;
@@ -4019,6 +4049,72 @@ function menuGroupsAt(p, itemEl) {
   const texts = sel.filter((i) => i.type === 'text');
   const target = itemEl ? itemById(itemEl.dataset.id) : null;
   const groups = [];
+
+  // Modern Fabric Quick-Action Bar & Inline Fill/Outline Swatches for Selected Objects
+  if (sel.length) {
+    const quickItems = [];
+    if (target?.type === 'box') quickItems.push({ ico: '✎', short: 'Edit', label: 'Edit label', action: () => beginLabelEdit(boxEls.get(target.id), target) });
+    else if (target?.type === 'note') quickItems.push({ ico: '✎', short: 'Edit', label: 'Edit text', action: () => beginEdit(noteEls.get(target.id), target) });
+    else if (target?.type === 'text') quickItems.push({ ico: '✎', short: 'Edit', label: 'Edit writing', action: () => beginLooseEdit(textEls.get(target.id), target) });
+    quickItems.push({ ico: '⧉', short: 'Dup', label: 'Duplicate', action: duplicate });
+    quickItems.push({ ico: '⭐', short: 'Holder', label: 'Copy to Holder', action: () => studioDock?.copyToHolder() });
+    quickItems.push({ ico: '📦', short: 'Move', label: 'Move to Holder', action: () => studioDock?.moveToHolder() });
+    quickItems.push({ ico: '🗑', short: 'Del', label: 'Delete', danger: true, action: deleteSelection });
+    groups.push({ kind: 'quick', items: quickItems });
+
+    const hasBoxOrNote = sel.some((it) => it.type === 'box' || it.type === 'note');
+    if (hasBoxOrNote) {
+      const setFillAll = (val, name) => {
+        pushUndo();
+        for (const it of sel) {
+          if (it.type === 'box') {
+            if (val === 'transparent') { it.fill = 'transparent'; delete it.color; delete it.material; }
+            else { it.fill = val; delete it.material; }
+          } else if (it.type === 'note') {
+            if (val === 'transparent') it.customBg = 'transparent';
+            else it.customBg = val;
+          }
+        }
+        save();
+        render();
+        setStatus(val === 'transparent' ? 'Set to transparent (outline only).' : `Fill set to ${name}.`);
+      };
+      const fillSwatches = [
+        { transparent: true, label: 'Transparent (Outline Only)', action: () => setFillAll('transparent', 'Transparent') },
+        { color: '#fff176', label: 'Fill Yellow', action: () => setFillAll('#fff176', 'Yellow') },
+        { color: '#90d5ff', label: 'Fill Blue', action: () => setFillAll('#90d5ff', 'Blue') },
+        { color: '#9ee6b8', label: 'Fill Green', action: () => setFillAll('#9ee6b8', 'Green') },
+        { color: '#ff9eb5', label: 'Fill Pink', action: () => setFillAll('#ff9eb5', 'Pink') },
+        { color: '#ffb87a', label: 'Fill Orange', action: () => setFillAll('#ffb87a', 'Orange') },
+        { color: '#cbb7ff', label: 'Fill Lilac', action: () => setFillAll('#cbb7ff', 'Lilac') },
+        { color: '#ffffff', label: 'Fill White', action: () => setFillAll('#ffffff', 'White') },
+      ];
+      groups.push({ kind: 'swatches', label: 'Fill', swatches: fillSwatches });
+
+      if (sel.some((it) => it.type === 'box')) {
+        const setOutlineAll = (val, name) => {
+          pushUndo();
+          for (const it of sel) {
+            if (it.type === 'box') it.stroke = val;
+          }
+          save();
+          render();
+          setStatus(`Outline colour set to ${name}.`);
+        };
+        const outSwatches = [
+          { color: '#1b1a19', label: 'Outline Charcoal', action: () => setOutlineAll('#1b1a19', 'Charcoal') },
+          { color: '#0078d4', label: 'Outline Blue', action: () => setOutlineAll('#0078d4', 'Fabric Blue') },
+          { color: '#e81123', label: 'Outline Red', action: () => setOutlineAll('#e81123', 'Crimson') },
+          { color: '#107c10', label: 'Outline Green', action: () => setOutlineAll('#107c10', 'Emerald') },
+          { color: '#f7630c', label: 'Outline Orange', action: () => setOutlineAll('#f7630c', 'Tangerine') },
+          { color: '#8764b8', label: 'Outline Violet', action: () => setOutlineAll('#8764b8', 'Violet') },
+          { color: '#00b7c3', label: 'Outline Teal', action: () => setOutlineAll('#00b7c3', 'Teal') },
+          { color: '#ffffff', label: 'Outline White', action: () => setOutlineAll('#ffffff', 'White') },
+        ];
+        groups.push({ kind: 'swatches', label: 'Outline', swatches: outSwatches });
+      }
+    }
+  }
 
   if (target?.type === 'text') {
     groups.push([
@@ -4529,26 +4625,32 @@ function boardSvg(only = null) {
   for (const it of items) {
     if (it.type === 'box') {
       const angle = Number(it.angle) || 0;
+      const isTransparent = it.fill === 'transparent' || it.fill === 'none';
       const fill = it.material === 'tracing'
         ? 'rgba(255,252,238,0.78)'
         : it.material === 'film'
           ? 'rgba(215,238,255,0.26)'
           : it.material === 'indexCard'
             ? '#fffdf8'
-            : (it.fill || (it.color ? palette(it.color).bg : 'rgba(255,255,255,0.05)'));
+            : (isTransparent ? 'none' : (it.fill || (it.color ? palette(it.color).bg : 'none')));
       const stroke = it.material === 'film'
         ? '#0078d4'
         : it.material === 'tracing'
           ? '#8a7648'
           : (it.stroke || boxStroke(b.surface));
       const width = Number(it.strokeWidth) || (it.material ? 1.5 : 2.4);
-      const opacity = it.fillOpacity != null ? ` fill-opacity="${it.fillOpacity}"` : '';
+      const opacity = (!isTransparent && it.fillOpacity != null) ? ` fill-opacity="${it.fillOpacity}"` : '';
       const gOp = it.opacity != null && it.opacity < 1 ? ` opacity="${it.opacity}"` : '';
+      const traceColor = b.surface === 'black' ? 'rgba(255,255,255,0.52)' : 'rgba(18,18,18,0.38)';
+      const hasColor = Boolean(!it.material && ((!isTransparent && (it.fill || it.color)) || it.stroke));
       out.push(`<g transform="translate(${it.x} ${it.y})${angle ? ` rotate(${angle} ${it.w / 2} ${it.h / 2})` : ''}"${gOp}>`);
       if (it.shape && FLOW_SHAPES[it.shape]) {
-        out.push(`<path d="${flowPath(it.shape, it.w, it.h)}" fill="${fill}"${opacity} stroke="${stroke}" stroke-width="${width}" stroke-linejoin="round"${it.container ? ' stroke-dasharray="7 5"' : ''}/>`);
+        const d = flowPath(it.shape, it.w, it.h);
+        if (hasColor) out.push(`<path d="${d}" fill="none" stroke="${traceColor}" stroke-width="${round1(width + 1.8)}" stroke-linejoin="round"${it.container ? ' stroke-dasharray="7 5"' : ''}/>`);
+        out.push(`<path d="${d}" fill="${fill}"${opacity} stroke="${stroke}" stroke-width="${width}" stroke-linejoin="round"${it.container ? ' stroke-dasharray="7 5"' : ''}/>`);
       } else {
         const dash = (it.container || (it.material === 'tracing' && !it.ripped)) ? ' stroke-dasharray="7 5"' : '';
+        if (hasColor) out.push(`<rect x="0" y="0" width="${it.w}" height="${it.h}" rx="4" fill="none" stroke="${traceColor}" stroke-width="${round1(width + 1.8)}"${dash}/>`);
         out.push(`<rect x="0" y="0" width="${it.w}" height="${it.h}" rx="4" fill="${fill}"${opacity} stroke="${stroke}" stroke-width="${width}"${dash}/>`);
         if (it.material === 'indexCard') {
           out.push(`<line x1="0" y1="28" x2="${it.w}" y2="28" stroke="#d9534f" stroke-width="1.5" opacity="0.65"/>`);
