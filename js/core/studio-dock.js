@@ -28,7 +28,8 @@ function esc(s) {
 export function initStudioDock(ctx) {
   const {
     dock,
-    tabsEl,
+    headerTabsEl,
+    titleEl,
     bodyEl,
     toggleBtn,
     SHAPE_PACKS,
@@ -48,17 +49,18 @@ export function initStudioDock(ctx) {
     toastStatus,
   } = ctx;
 
-  if (!dock || !tabsEl || !bodyEl) return null;
+  if (!dock || !bodyEl) return null;
 
-  const TABS = [
-    { id: 'shapes', icon: '🔷', label: 'Shapes' },
-    { id: 'papers', icon: '📄', label: 'Papers' },
-    { id: 'pens', icon: '✏️', label: 'Pens' },
-    { id: 'lines', icon: '↗', label: 'Lines' },
-    { id: 'holder', icon: '⭐', label: 'Holder' },
-  ];
+  const TAB_TITLES = {
+    shapes: '🔷 Shapes',
+    papers: '📄 Papers & Materials',
+    pens: '✏️ Pens & Ink',
+    lines: '↗ Lines & Links',
+    holder: '⭐ Custom Holder',
+  };
 
   let activeTab = 'shapes';
+  let isOpen = true;
   let activePack = 'all';
   let searchQ = '';
   let curPen = 'pen';
@@ -67,30 +69,44 @@ export function initStudioDock(ctx) {
   let curRuleWidth = 2.6;
   let holder = loadHolder();
 
-  function renderTabs() {
-    tabsEl.innerHTML = '';
-    for (const t of TABS) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.role = 'tab';
-      btn.dataset.dockTab = t.id;
-      btn.setAttribute('aria-selected', String(activeTab === t.id));
-      btn.className = 'fc-main-tab' + (activeTab === t.id ? ' on' : '');
-      const countBadge = t.id === 'holder' && holder.length ? ` (${holder.length})` : '';
-      btn.innerHTML = `<span class="fc-mt-ico">${t.icon}</span><span class="fc-mt-lbl">${t.label}${countBadge}</span>`;
-      btn.addEventListener('click', () => {
-        activeTab = t.id;
-        if (dock.classList.contains('collapsed')) {
-          dock.classList.remove('collapsed');
-          if (toggleBtn) {
-            toggleBtn.setAttribute('aria-expanded', 'true');
-            toggleBtn.textContent = '◂';
-          }
+  function syncHeader() {
+    dock.hidden = !isOpen;
+    if (titleEl) {
+      const count = activeTab === 'holder' && holder.length ? ` (${holder.length})` : '';
+      titleEl.textContent = (TAB_TITLES[activeTab] || 'Studio') + count;
+    }
+    if (headerTabsEl) {
+      for (const btn of headerTabsEl.querySelectorAll('[data-dock-tab]')) {
+        const id = btn.dataset.dockTab;
+        const active = isOpen && id === activeTab;
+        btn.classList.toggle('on', active);
+        btn.setAttribute('aria-pressed', String(active));
+        if (id === 'holder') {
+          const lbl = btn.querySelector('.tool-label');
+          if (lbl) lbl.textContent = holder.length ? `Holder (${holder.length})` : 'Holder';
         }
-        renderTabs();
+      }
+    }
+  }
+
+  function renderTabs() {
+    syncHeader();
+  }
+
+  if (headerTabsEl) {
+    for (const btn of headerTabsEl.querySelectorAll('[data-dock-tab]')) {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.dockTab;
+        if (isOpen && activeTab === id) {
+          isOpen = false;
+          syncHeader();
+          return;
+        }
+        activeTab = id;
+        isOpen = true;
+        syncHeader();
         renderBody();
       });
-      tabsEl.appendChild(btn);
     }
   }
 
@@ -459,16 +475,24 @@ export function initStudioDock(ctx) {
 
   if (toggleBtn) {
     toggleBtn.addEventListener('click', () => {
-      const collapsed = dock.classList.toggle('collapsed');
-      toggleBtn.setAttribute('aria-expanded', String(!collapsed));
-      toggleBtn.textContent = collapsed ? '▸ Studio' : '◂';
+      isOpen = false;
+      syncHeader();
     });
   }
 
-  // Draggable floating dock on desktop/tablet (drag by header; double-click header to snap back; auto-clamp on resize)
+  // Draggable floating panel on desktop/tablet (double-click header to re-center on left edge)
   const head = dock.querySelector('.fc-dock-head');
   if (head) {
     let dragDock = null;
+    const resetDockPos = () => {
+      delete dock.dataset.floating;
+      dock.style.left = '';
+      dock.style.top = '';
+      dock.style.bottom = '';
+      dock.style.right = '';
+      dock.style.transform = '';
+      dock.style.height = '';
+    };
     const clampDock = () => {
       if (window.innerWidth <= 640 || !dock.dataset.floating) return;
       const parent = dock.parentElement;
@@ -495,8 +519,11 @@ export function initStudioDock(ctx) {
         h: dr.height,
       };
       dock.dataset.floating = '1';
+      dock.style.transform = 'none';
       dock.style.bottom = 'auto';
       dock.style.right = 'auto';
+      dock.style.left = `${Math.round(dr.left - pr.left)}px`;
+      dock.style.top = `${Math.round(dr.top - pr.top)}px`;
       dock.style.height = `${Math.min(dr.height, pr.height - 20)}px`;
       head.setPointerCapture?.(ev.pointerId);
     });
@@ -512,24 +539,11 @@ export function initStudioDock(ctx) {
     head.addEventListener('pointercancel', endDockDrag);
     head.addEventListener('dblclick', (ev) => {
       if (ev.target.closest('button, input')) return;
-      delete dock.dataset.floating;
-      dock.style.left = '';
-      dock.style.top = '';
-      dock.style.bottom = '';
-      dock.style.right = '';
-      dock.style.height = '';
+      resetDockPos();
     });
     window.addEventListener('resize', () => {
-      if (window.innerWidth <= 640) {
-        delete dock.dataset.floating;
-        dock.style.left = '';
-        dock.style.top = '';
-        dock.style.bottom = '';
-        dock.style.right = '';
-        dock.style.height = '';
-      } else {
-        clampDock();
-      }
+      if (window.innerWidth <= 640) resetDockPos();
+      else clampDock();
     });
   }
 
@@ -540,12 +554,8 @@ export function initStudioDock(ctx) {
     saveSelectedToHolder,
     openTab(id) {
       activeTab = id;
-      dock.classList.remove('collapsed');
-      if (toggleBtn) {
-        toggleBtn.setAttribute('aria-expanded', 'true');
-        toggleBtn.textContent = '◂';
-      }
-      renderTabs();
+      isOpen = true;
+      syncHeader();
       renderBody();
     },
   };

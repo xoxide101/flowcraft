@@ -2119,3 +2119,61 @@ body[data-surface="black"] .fc-stencil-dock {
     padding: 4px 3px;
   }
 }
+
+/* Header Studio Selector + Left-Vertically-Centered Shapes Panel */
+.fc-hdr-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+}
+.fc-hdr-tab .fc-ht-ico { font-size: 14px; line-height: 1; }
+.fc-hdr-tab.on {
+  background: #0078d4 !important;
+  color: #ffffff !important;
+  border-color: #0078d4 !important;
+}
+
+.fc-stencil-dock {
+  top: 50%;
+  bottom: auto;
+  left: 10px;
+  transform: translateY(-50%);
+  width: clamp(224px, 20vw, 264px);
+  max-height: min(76vh, calc(100% - 24px));
+}
+.fc-stencil-dock[hidden] { display: none !important; }
+
+@media (max-width: 860px) and (min-width: 641px) {
+  .fc-stencil-dock {
+    top: 50%;
+    bottom: auto;
+    left: 8px;
+    transform: translateY(-50%);
+    width: 212px;
+    max-height: min(78vh, calc(100% - 16px));
+  }
+}
+
+@media (max-width: 640px) {
+  .fc-stencil-dock {
+    top: auto !important;
+    bottom: 8px !important;
+    left: 8px !important;
+    right: 8px !important;
+    transform: none !important;
+    width: auto !important;
+    max-height: 45dvh !important;
+  }
+}
+
+@media (max-height: 520px) and (min-width: 520px) {
+  .fc-stencil-dock {
+    top: 50%;
+    bottom: auto;
+    left: 6px;
+    transform: translateY(-50%);
+    width: 216px;
+    max-height: calc(100% - 12px);
+  }
+}

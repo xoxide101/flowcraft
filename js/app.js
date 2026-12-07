@@ -5647,7 +5647,8 @@ if (ripBtn) ripBtn.addEventListener('click', ripOrTrimSelected);
 
 const studioDock = initStudioDock({
   dock: $('#fc-stencil-dock'),
-  tabsEl: $('#fc-main-tabs'),
+  headerTabsEl: $('#fc-header-tabs'),
+  titleEl: $('#fc-dock-title'),
   bodyEl: $('#fc-dock-body'),
   toggleBtn: $('#fc-dock-toggle'),
   SHAPE_PACKS,
