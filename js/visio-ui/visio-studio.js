@@ -11,6 +11,24 @@ import {
   validateDiagram,
 } from './themes-templates.js?v=1';
 import { exportVsdxBytes } from './vsdx-export.js?v=1';
+import {
+  MM_STATUSES,
+  DEFAULT_SMART_RULES,
+  ensureMM,
+  buildTopicTree,
+  addSubtopic,
+  addSiblingTopic,
+  createBoundaryForBranch,
+  layoutMindMap,
+  computeTaskRollups,
+  applySmartRules,
+  makeMindMapTemplate,
+  exportOpml,
+  parseOpml,
+  exportMarkdownOutline,
+  parseMarkdownOutline,
+  exportHtml5Interactive,
+} from './mindmap-engine.js?v=1';
 
 // Crisp monochrome Microsoft Office Fluent SVG icon paths (20x20 viewBox)
 const ICO = {
@@ -69,6 +87,14 @@ const ICO = {
   chain: '<circle cx="4.5" cy="10" r="2"/><circle cx="15.5" cy="10" r="2"/><path d="M6.5 10h7M11.5 7.5L14 10l-2.5 2.5"/>',
   curved: '<path d="M4 15C4 6 16 14 16 5"/><path d="M13.5 5H16v2.5"/>',
   badge: '<rect x="3" y="6.5" width="14" height="7" rx="3.5"/><circle cx="6.5" cy="10" r="1.2" fill="currentColor"/><path d="M9.5 10h4.5"/>',
+  mindmap: '<ellipse cx="10" cy="10" rx="3" ry="2.2"/><path d="M7.2 9L4 6.5M7.2 11L4 13.5M12.8 9L16 6.5M12.8 11L16 13.5"/><circle cx="3.5" cy="6" r="1.2"/><circle cx="3.5" cy="14" r="1.2"/><circle cx="16.5" cy="6" r="1.2"/><circle cx="16.5" cy="14" r="1.2"/>',
+  subtopic: '<rect x="3" y="7" width="5" height="6" rx="1"/><path d="M8 10h4M12 6.5h5M12 13.5h5M12 6.5v7"/>',
+  kanban: '<rect x="3" y="4" width="4" height="12" rx="1"/><rect x="8" y="4" width="4" height="9" rx="1"/><rect x="13" y="4" width="4" height="11" rx="1"/>',
+  gantt: '<path d="M3.5 5h7M6 10h9M9 15h7.5M3.5 3.5v13"/>',
+  outline: '<path d="M4 5h12M7 10h9M10 15h6"/>',
+  rules: '<path d="M11 3L5.5 11H10l-1 6 5.5-8H10z"/>',
+  rollup: '<path d="M10 16V4.5M6 8.5L10 4.5l4 4"/><path d="M4 16h12"/>',
+  html5: '<path d="M7 6L3.5 10 7 14M13 6l3.5 4-3.5 4M11 4.5l-2 11"/>',
 };
 
 function svgIco(name) {
@@ -164,6 +190,7 @@ export function initVisioStudio(api) {
     touchMode: false,
     showAutoConnect: true,
     showDataBadges: true,
+    mmView: 'map',
   };
 
   document.body.classList.add('visio-studio');
@@ -250,6 +277,7 @@ export function initVisioStudio(api) {
     ['design', 'Design'],
     ['data', 'Data'],
     ['process', 'Process'],
+    ['mindmap', 'Mind Map'],
     ['review', 'Review'],
     ['view', 'View'],
   ];
@@ -544,6 +572,168 @@ export function initVisioStudio(api) {
     fitView();
     setStatus('Preparing clean full-page Visio print…');
     setTimeout(() => window.print(), 120);
+  }
+
+  // ------------------------------------------------------- MindManager Enterprise Actions
+  function downloadTextFile(filename, content, mime = 'text/plain;charset=utf-8') {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
+  function loadMindMapTemplate(kind) {
+    const tpl = makeMindMapTemplate(kind, uid);
+    const b = board();
+    pushUndo();
+    b.name = tpl.name;
+    b.items = tpl.items;
+    setSelection([]);
+    ui.mmView = 'map';
+    save();
+    render();
+    fitView();
+    syncMindView();
+    setStatus(`Loaded MindManager template: ${tpl.name}.`);
+  }
+
+  function addMindSubtopic(label = 'Subtopic') {
+    const b = board();
+    const sel = [...getSelection()].map(itemById).filter((i) => i && i.type === 'box' && !i.container);
+    const parent = sel[0] || buildTopicTree(b.items).roots[0];
+    if (!parent) {
+      loadMindMapTemplate('project');
+      return;
+    }
+    const res = addSubtopic(b.items, parent.id, uid, label);
+    if (!res) return;
+    pushUndo();
+    addItem(res.topic);
+    addItem(res.branch);
+    computeTaskRollups(b.items);
+    setSelection([res.topic.id]);
+    save();
+    render();
+    setStatus(`Added subtopic under "${parent.label || 'Topic'}".`);
+  }
+
+  function addMindSibling(label = 'Sibling Topic') {
+    const b = board();
+    const sel = [...getSelection()].map(itemById).filter((i) => i && i.type === 'box' && !i.container);
+    const cur = sel[0];
+    if (!cur) return addMindSubtopic(label);
+    const res = addSiblingTopic(b.items, cur.id, uid, label);
+    if (!res) return;
+    pushUndo();
+    addItem(res.topic);
+    addItem(res.branch);
+    computeTaskRollups(b.items);
+    setSelection([res.topic.id]);
+    save();
+    render();
+    setStatus('Added sibling topic.');
+  }
+
+  function addMindBoundary() {
+    const b = board();
+    const sel = [...getSelection()].map(itemById).filter((i) => i && i.type === 'box' && !i.container);
+    const root = sel[0];
+    if (!root) return setStatus('Select a topic to wrap its branch in a MindManager Boundary.');
+    const boundary = createBoundaryForBranch(b.items, root.id, uid);
+    if (!boundary) return;
+    pushUndo();
+    b.items.unshift(boundary);
+    save();
+    render();
+    setStatus(`Added boundary around "${root.label || 'Branch'}".`);
+  }
+
+  function runMindLayout(mode) {
+    const b = board();
+    pushUndo();
+    const ok = layoutMindMap(b.items, mode);
+    if (!ok) return setStatus('Add topics or load a Mind Map template first.');
+    save();
+    render();
+    fitView();
+    setStatus(`Applied MindManager layout: ${mode}.`);
+  }
+
+  function runRollups() {
+    const b = board();
+    pushUndo();
+    const n = computeTaskRollups(b.items);
+    save();
+    render();
+    syncMindView();
+    setStatus(`Task Roll-Up updated ${n} topics (progress %, cost $, effort, dates).`);
+  }
+
+  function runSmartRules() {
+    const b = board();
+    pushUndo();
+    computeTaskRollups(b.items);
+    const matched = applySmartRules(b.items, DEFAULT_SMART_RULES);
+    save();
+    render();
+    syncMindView();
+    setStatus(`SmartRules™ formatted ${matched} topic${matched === 1 ? '' : 's'} by priority, status, deadline & budget.`);
+  }
+
+  function downloadOpml() {
+    const b = board();
+    const slug = (b.name || 'mindmap').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'mindmap';
+    downloadTextFile(`flowcraft-${slug}.opml`, exportOpml(b), 'text/x-opml+xml;charset=utf-8');
+    setStatus('Exported OPML 2.0 outline (.opml).');
+  }
+
+  function downloadMarkdown() {
+    const b = board();
+    const slug = (b.name || 'mindmap').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'mindmap';
+    downloadTextFile(`flowcraft-${slug}.md`, exportMarkdownOutline(b), 'text/markdown;charset=utf-8');
+    setStatus('Exported Markdown outline (.md).');
+  }
+
+  function downloadHtml5() {
+    const b = board();
+    const slug = (b.name || 'mindmap').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'mindmap';
+    downloadTextFile(`flowcraft-${slug}-interactive.html`, exportHtml5Interactive(b), 'text/html;charset=utf-8');
+    setStatus('Published standalone Interactive HTML5 Mind Map (.html).');
+  }
+
+  const opmlInput = el('input', { type: 'file', accept: '.opml,.xml,.md,.txt', hidden: true });
+  document.body.append(opmlInput);
+  opmlInput.addEventListener('change', () => {
+    const file = opmlInput.files?.[0];
+    opmlInput.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = String(reader.result || '');
+      const parsed = /<opml\b/i.test(text) ? parseOpml(text, uid) : parseMarkdownOutline(text, uid);
+      if (!parsed.items.length) return setStatus('No outline topics found in that file.');
+      const b = board();
+      pushUndo();
+      b.name = parsed.name || file.name.replace(/\.[^.]+$/, '');
+      b.items = parsed.items;
+      setSelection([]);
+      ui.mmView = 'map';
+      save();
+      render();
+      fitView();
+      syncMindView();
+      setStatus(`Imported ${parsed.items.filter((i) => i.type === 'box').length} topics from ${file.name}.`);
+    };
+    reader.readAsText(file);
+  });
+
+  function setMindView(view) {
+    ui.mmView = view;
+    syncMindView();
+    renderRibbon();
   }
 
   function runAutoLayout(dir) {
@@ -845,6 +1035,52 @@ export function initVisioStudio(api) {
           rbtn('swim', 'Swimlane', () => addFlow('swimlane')),
         ),
       );
+    } else if (ui.tab === 'mindmap') {
+      ribbonBody.append(
+        grp('Templates',
+          rbtn('mindmap', 'Project Map', () => loadMindMapTemplate('project'), { primary: true, tip: 'Load Enterprise Project Mind Map with tasks, roll-ups & dates' }),
+          stack(
+            sbtn('gantt', 'Roadmap', () => loadMindMapTemplate('roadmap')),
+            sbtn('flow', 'Fishbone', () => loadMindMapTemplate('fishbone')),
+          ),
+        ),
+        grp('Topics',
+          rbtn('subtopic', 'Subtopic', () => addMindSubtopic(), { tip: 'Add Subtopic (Tab)' }),
+          stack(
+            sbtn('stepD', 'Sibling', () => addMindSibling(), { tip: 'Add Sibling Topic (Alt+Enter)' }),
+            sbtn('rect', 'Boundary', addMindBoundary, { tip: 'Wrap selected branch in a MindManager Boundary' }),
+          ),
+        ),
+        grp('Layouts',
+          rbtn('mindmap', 'Radial', () => runMindLayout('radial')),
+          stack(
+            sbtn('stepR', 'Right Map', () => runMindLayout('right')),
+            sbtn('org', 'Org Tree', () => runMindLayout('org')),
+          ),
+          rbtn('flow', 'Fishbone', () => runMindLayout('fishbone')),
+        ),
+        grp('Enterprise Views',
+          rbtn('mindmap', 'Map View', () => setMindView('map'), { on: ui.mmView === 'map' }),
+          rbtn('kanban', 'Kanban', () => setMindView('kanban'), { on: ui.mmView === 'kanban', tip: 'Agile Kanban Board synced with Mind Map topics' }),
+          rbtn('gantt', 'Gantt', () => setMindView('gantt'), { on: ui.mmView === 'gantt', tip: 'Project Gantt Timeline with rolled-up parent bars' }),
+          rbtn('outline', 'Outline', () => setMindView('outline'), { on: ui.mmView === 'outline', tip: 'Hierarchical Outline view' }),
+        ),
+        grp('Intelligence',
+          rbtn('format', 'Task Info', () => openRightPane('task'), { on: ui.rightOpen && ui.rightTab === 'task', tip: 'Edit Priority, Progress, Owner, Dates, Cost & Notes' }),
+          rbtn('rollup', 'Roll-Up', runRollups, { tip: 'Roll up Progress %, Cost $, Effort & Dates from subtopics to parents' }),
+          rbtn('rules', 'SmartRules', runSmartRules, { tip: 'Apply IF-THEN conditional formatting (P1, Done, Blocked, Overdue, Budget)' }),
+        ),
+        grp('Publish & OPML',
+          stack(
+            sbtn('save', 'Export OPML', downloadOpml),
+            sbtn('open', 'Import OPML/MD', () => opmlInput.click()),
+          ),
+          stack(
+            sbtn('page', 'Markdown', downloadMarkdown),
+            sbtn('html5', 'HTML5 Map', downloadHtml5, { tip: 'Export standalone interactive HTML5 Mind Map' }),
+          ),
+        ),
+      );
     } else if (ui.tab === 'review') {
       const b = board();
       const activeSheet = b?.sheet || 'base';
@@ -994,6 +1230,27 @@ export function initVisioStudio(api) {
       { label: 'Template: Network Diagram', cat: 'Template', run: () => loadTemplate('network') },
       { label: 'Template: Org Chart', cat: 'Template', run: () => loadTemplate('orgchart') },
       { label: 'Template: UML Architecture', cat: 'Template', run: () => loadTemplate('uml') },
+      { label: 'Mind Map: Enterprise Project Plan', cat: 'MindMap', run: () => loadMindMapTemplate('project') },
+      { label: 'Mind Map: Product Roadmap', cat: 'MindMap', run: () => loadMindMapTemplate('roadmap') },
+      { label: 'Mind Map: Fishbone Root Cause', cat: 'MindMap', run: () => loadMindMapTemplate('fishbone') },
+      { label: 'Mind Map: Add Subtopic (Tab)', cat: 'MindMap', run: () => addMindSubtopic() },
+      { label: 'Mind Map: Add Sibling (Alt+Enter)', cat: 'MindMap', run: () => addMindSibling() },
+      { label: 'Mind Map: Add Branch Boundary', cat: 'MindMap', run: addMindBoundary },
+      { label: 'Mind Map: Radial Layout', cat: 'MindMap', run: () => runMindLayout('radial') },
+      { label: 'Mind Map: Right Tree Layout', cat: 'MindMap', run: () => runMindLayout('right') },
+      { label: 'Mind Map: Org Chart Layout', cat: 'MindMap', run: () => runMindLayout('org') },
+      { label: 'Mind Map: Fishbone Layout', cat: 'MindMap', run: () => runMindLayout('fishbone') },
+      { label: 'View: Kanban Board', cat: 'Enterprise', run: () => setMindView('kanban') },
+      { label: 'View: Gantt Timeline', cat: 'Enterprise', run: () => setMindView('gantt') },
+      { label: 'View: Hierarchical Outline', cat: 'Enterprise', run: () => setMindView('outline') },
+      { label: 'View: Return to Map Canvas', cat: 'Enterprise', run: () => setMindView('map') },
+      { label: 'Task Info Pane (Priority / Dates / Cost)', cat: 'Enterprise', run: () => openRightPane('task') },
+      { label: 'Run Task Roll-Up (Progress / Cost / Dates)', cat: 'Enterprise', run: runRollups },
+      { label: 'Run SmartRules™ Conditional Formatting', cat: 'Enterprise', run: runSmartRules },
+      { label: 'Export OPML 2.0 (.opml)', cat: 'Export', run: downloadOpml },
+      { label: 'Import OPML or Markdown Outline', cat: 'Import', run: () => opmlInput.click() },
+      { label: 'Export Markdown Outline (.md)', cat: 'Export', run: downloadMarkdown },
+      { label: 'Publish Interactive HTML5 Map (.html)', cat: 'Export', run: downloadHtml5 },
     ];
     for (const t of VISIO_THEMES) {
       entries.push({ label: `Theme: ${t.name}`, cat: 'Theme', run: () => applyTheme(t) });
@@ -1284,13 +1541,14 @@ export function initVisioStudio(api) {
   function syncRightPane() {
     rightPane.hidden = !ui.rightOpen;
     if (!ui.rightOpen) return;
+    const titles = { format: 'Format Shape', data: 'Shape Data', task: 'Task Info', map: 'Pan & Zoom' };
     rightHead.innerHTML = '';
     rightHead.append(
-      el('span', { text: ui.rightTab === 'format' ? 'Format Shape' : ui.rightTab === 'data' ? 'Shape Data' : 'Pan & Zoom' }),
+      el('span', { text: titles[ui.rightTab] || 'Format Shape' }),
       el('button', { type: 'button', class: 'fc-dock-toggle', text: '✕', onclick: () => { ui.rightOpen = false; syncRightPane(); renderRibbon(); } }),
     );
     rightTabs.innerHTML = '';
-    [['format', 'Format'], ['data', 'Data'], ['map', 'Minimap']].forEach(([k, lbl]) => {
+    [['format', 'Format'], ['task', 'Task'], ['data', 'Data'], ['map', 'Map']].forEach(([k, lbl]) => {
       rightTabs.append(el('button', {
         type: 'button',
         class: 'fc-pack-tab' + (ui.rightTab === k ? ' on' : ''),
@@ -1349,6 +1607,74 @@ export function initVisioStudio(api) {
 
     if (!it) {
       rightBody.append(el('p', { class: 'fc-dock-tip', text: 'Select a shape or note on the canvas to inspect its Size, Position, Style, or Shape Data.' }));
+      return;
+    }
+
+    if (ui.rightTab === 'task') {
+      const mm = ensureMM(it);
+      const commitTask = () => {
+        pushUndo();
+        computeTaskRollups(board().items);
+        applySmartRules(board().items, DEFAULT_SMART_RULES);
+        save();
+        render();
+        syncMindView();
+      };
+      const prioSel = el('select', { class: 'vs-num' },
+        ...[0, 1, 2, 3, 4, 5].map((p) => el('option', { value: p, selected: Number(mm.priority) === p, text: p ? `P${p}${p === 1 ? ' (Critical)' : ''}` : 'None' })),
+      );
+      prioSel.addEventListener('change', () => { mm.priority = Number(prioSel.value); commitTask(); });
+
+      const statusSel = el('select', { class: 'vs-num' },
+        ...MM_STATUSES.map((s) => el('option', { value: s, selected: mm.status === s, text: s })),
+      );
+      statusSel.addEventListener('change', () => {
+        mm.status = statusSel.value;
+        if (mm.status === 'Done') mm.progress = 100;
+        else if (mm.status === 'Todo' && mm.progress === 100) mm.progress = 0;
+        commitTask();
+        renderRightBody();
+      });
+
+      const progIn = el('input', { type: 'range', min: '0', max: '100', step: '25', value: String(mm.progress || 0) });
+      const progLbl = el('span', { text: `Progress (${mm.progress || 0}%)` });
+      progIn.addEventListener('input', () => {
+        mm.progress = Number(progIn.value);
+        if (mm.progress === 100) mm.status = 'Done';
+        else if (mm.progress > 0 && mm.status === 'Todo') mm.status = 'In Progress';
+        progLbl.textContent = `Progress (${mm.progress}%)`;
+        commitTask();
+      });
+
+      const txtField = (lbl, key, type = 'text', ph = '') => {
+        const inp = el('input', { type, value: mm[key] ?? '', placeholder: ph, class: 'vs-num' });
+        inp.addEventListener('change', () => {
+          mm[key] = type === 'number' ? Number(inp.value) || 0 : inp.value.trim();
+          commitTask();
+        });
+        return el('label', { class: 'vs-field' }, el('span', { text: lbl }), inp);
+      };
+
+      const notesIn = el('textarea', { class: 'vs-num', rows: '3', placeholder: 'Topic notes…' });
+      notesIn.value = mm.notes || '';
+      notesIn.addEventListener('change', () => { mm.notes = notesIn.value; commitTask(); });
+
+      rightBody.append(
+        el('div', { class: 'fc-sec-title', text: `Task Info (${it.label || 'Topic'})` }),
+        el('div', { class: 'vs-pos-grid' },
+          el('label', { class: 'vs-field' }, el('span', { text: 'Priority' }), prioSel),
+          el('label', { class: 'vs-field' }, el('span', { text: 'Status' }), statusSel),
+        ),
+        el('label', { class: 'vs-field' }, progLbl, progIn),
+        el('div', { class: 'vs-pos-grid' },
+          txtField('Owner', 'owner', 'text', 'Name'),
+          txtField('Cost ($)', 'cost', 'number', '0'),
+          txtField('Start', 'start', 'date'),
+          txtField('Due', 'due', 'date'),
+        ),
+        el('label', { class: 'vs-field' }, el('span', { text: 'Notes' }), notesIn),
+        el('button', { type: 'button', class: 'fc-action-btn primary', text: '↑ Run Roll-Up & SmartRules', onclick: runSmartRules }),
+      );
       return;
     }
 
@@ -1484,6 +1810,230 @@ export function initVisioStudio(api) {
       }));
     }
   }
+
+  // ------------------------------------------------------- 4. Synchronized MindManager Enterprise Views (Kanban / Gantt / Outline)
+  const mmViewEl = el('section', { id: 'vs-mm-view', 'aria-label': 'MindManager Enterprise View', hidden: true });
+  stage.append(mmViewEl);
+
+  function focusTopicOnMap(id) {
+    ui.mmView = 'map';
+    syncMindView();
+    renderRibbon();
+    setSelection([id]);
+    const it = itemById(id);
+    if (it) {
+      const b = board();
+      const sr = stage.getBoundingClientRect();
+      b.view.x = sr.width / 2 - (it.x + (it.w || 150) / 2) * (b.view.scale || 1);
+      b.view.y = sr.height / 2 - (it.y + (it.h || 50) / 2) * (b.view.scale || 1);
+      render();
+    }
+  }
+
+  function syncMindView() {
+    if (ui.mmView === 'map') {
+      mmViewEl.hidden = true;
+      return;
+    }
+    mmViewEl.hidden = false;
+    mmViewEl.innerHTML = '';
+    const b = board();
+    const { topics, children, roots } = buildTopicTree(b.items);
+
+    const viewTitles = { kanban: 'Kanban Board View', gantt: 'Gantt Project Timeline', outline: 'Hierarchical Outline View' };
+    const bar = el('div', { class: 'vs-mm-bar' },
+      el('div', { class: 'vs-mm-title', text: `${viewTitles[ui.mmView]} — ${b.name || 'Board'}` }),
+      el('div', { class: 'vs-mm-pills' },
+        el('button', { type: 'button', class: 'fc-pack-tab' + (ui.mmView === 'kanban' ? ' on' : ''), text: 'Kanban', onclick: () => setMindView('kanban') }),
+        el('button', { type: 'button', class: 'fc-pack-tab' + (ui.mmView === 'gantt' ? ' on' : ''), text: 'Gantt', onclick: () => setMindView('gantt') }),
+        el('button', { type: 'button', class: 'fc-pack-tab' + (ui.mmView === 'outline' ? ' on' : ''), text: 'Outline', onclick: () => setMindView('outline') }),
+        el('button', { type: 'button', class: 'fc-pack-tab', text: '↑ Roll-Up', onclick: runRollups }),
+        el('button', { type: 'button', class: 'fc-pack-tab', text: '⚡ SmartRules', onclick: runSmartRules }),
+        el('button', { type: 'button', class: 'fc-pack-tab on', text: '✕ Back to Map', onclick: () => setMindView('map') }),
+      ),
+    );
+    const body = el('div', { class: 'vs-mm-body' });
+
+    if (!topics.length) {
+      body.append(
+        el('p', { text: 'No topics on this board yet.' }),
+        el('button', { type: 'button', class: 'fc-action-btn primary', text: 'Load Enterprise Project Map Template', onclick: () => loadMindMapTemplate('project') }),
+      );
+      mmViewEl.append(bar, body);
+      return;
+    }
+
+    if (ui.mmView === 'kanban') {
+      const cols = ['Todo', 'In Progress', 'Review', 'Done'];
+      const leafTopics = topics.filter((t) => !(children.get(t.id) || []).length || t.mm?.role !== 'central');
+      const grid = el('div', { class: 'vs-kanban' });
+
+      const moveStatus = (topic, nextStatus) => {
+        const mm = ensureMM(topic);
+        pushUndo();
+        mm.status = nextStatus;
+        if (nextStatus === 'Done') mm.progress = 100;
+        else if (nextStatus === 'Todo' && mm.progress === 100) mm.progress = 0;
+        else if (nextStatus === 'In Progress' && mm.progress === 0) mm.progress = 50;
+        else if (nextStatus === 'Review' && mm.progress < 75) mm.progress = 75;
+        computeTaskRollups(b.items);
+        applySmartRules(b.items, DEFAULT_SMART_RULES);
+        save();
+        render();
+        syncMindView();
+      };
+
+      for (const colStatus of cols) {
+        const colCards = leafTopics.filter((t) => {
+          const st = t.mm?.status || 'Todo';
+          return st === colStatus || (colStatus === 'Todo' && st === 'Blocked');
+        });
+        const colEl = el('div', { class: 'vs-kcol', 'data-status': colStatus },
+          el('div', { class: 'vs-kcol-head' }, el('span', { text: colStatus }), el('span', { class: 'vs-ktag', text: String(colCards.length) })),
+        );
+        colEl.addEventListener('dragover', (e) => { e.preventDefault(); colEl.classList.add('drag-over'); });
+        colEl.addEventListener('dragleave', () => colEl.classList.remove('drag-over'));
+        colEl.addEventListener('drop', (e) => {
+          e.preventDefault();
+          colEl.classList.remove('drag-over');
+          const id = e.dataTransfer?.getData('text/plain');
+          const t = itemById(id);
+          if (t) moveStatus(t, colStatus);
+        });
+
+        for (const t of colCards) {
+          const mm = ensureMM(t);
+          const idx = cols.indexOf(colStatus);
+          const card = el('div', {
+            class: 'vs-kcard',
+            draggable: 'true',
+            style: `border-left-color:${t.stroke || '#3955a3'}`,
+          },
+            el('div', { class: 'vs-kcard-title', text: (t.label || 'Topic').replace(/\n/g, ' ') }),
+            el('div', { class: 'vs-kcard-meta' },
+              mm.priority ? el('span', { class: 'vs-ktag' + (mm.priority === 1 ? ' p1' : ''), text: `P${mm.priority}` }) : null,
+              mm.status === 'Blocked' ? el('span', { class: 'vs-ktag p1', text: 'Blocked' }) : null,
+              mm.owner ? el('span', { class: 'vs-ktag', text: mm.owner }) : null,
+              mm.due ? el('span', { class: 'vs-ktag', text: mm.due }) : null,
+              mm.cost ? el('span', { class: 'vs-ktag', text: `$${Number(mm.cost).toLocaleString()}` }) : null,
+            ),
+            el('div', { class: 'vs-kprog' }, el('i', { style: `width:${mm.progress || 0}%` })),
+            el('div', { class: 'vs-kcard-acts' },
+              idx > 0 ? el('button', { type: 'button', class: 'fc-mini-pill', text: '←', title: `Move to ${cols[idx - 1]}`, onclick: () => moveStatus(t, cols[idx - 1]) }) : el('span'),
+              el('button', { type: 'button', class: 'fc-mini-pill', text: 'Map', title: 'Focus on Mind Map', onclick: () => focusTopicOnMap(t.id) }),
+              idx < cols.length - 1 ? el('button', { type: 'button', class: 'fc-mini-pill', text: '→', title: `Move to ${cols[idx + 1]}`, onclick: () => moveStatus(t, cols[idx + 1]) }) : el('span'),
+            ),
+          );
+          card.addEventListener('dragstart', (e) => { e.dataTransfer?.setData('text/plain', t.id); });
+          colEl.append(card);
+        }
+        grid.append(colEl);
+      }
+      body.append(grid);
+    } else if (ui.mmView === 'gantt') {
+      const parseD = (s) => (s ? Date.parse(s) : NaN);
+      const dates = topics.flatMap((t) => [parseD(t.mm?.start), parseD(t.mm?.due)]).filter(Number.isFinite);
+      const minD = dates.length ? Math.min(...dates) : Date.now();
+      const maxD = dates.length ? Math.max(...dates) : minD + 30 * 86400000;
+      const span = Math.max(86400000, maxD - minD);
+
+      const ordered = [];
+      const seen = new Set();
+      const walk = (node, depth) => {
+        if (seen.has(node.id)) return;
+        seen.add(node.id);
+        ordered.push({ node, depth, isParent: (children.get(node.id) || []).length > 0 });
+        for (const k of (children.get(node.id) || [])) walk(k, depth + 1);
+      };
+      for (const r of roots) walk(r, 0);
+
+      const table = el('table', { class: 'vs-gantt' },
+        el('thead', null, el('tr', null,
+          el('th', { text: 'Topic / Deliverable' }),
+          el('th', { text: 'Owner' }),
+          el('th', { text: 'Progress' }),
+          el('th', { text: 'Cost' }),
+          el('th', { text: `Timeline (${new Date(minD).toISOString().slice(0, 10)} → ${new Date(maxD).toISOString().slice(0, 10)})` }),
+        )),
+      );
+      const tbody = el('tbody');
+      for (const { node, depth, isParent } of ordered) {
+        const mm = ensureMM(node);
+        const s = parseD(mm.start);
+        const e = parseD(mm.due);
+        const leftPct = Number.isFinite(s) ? ((s - minD) / span) * 100 : 0;
+        const widthPct = Number.isFinite(s) && Number.isFinite(e) ? Math.max(4, ((e - s) / span) * 100) : (isParent ? 100 : 12);
+        const barEl = el('div', {
+          class: 'vs-gantt-bar' + (isParent ? ' parent' : '') + (mm.progress >= 100 ? ' done' : ''),
+          style: `left:${leftPct.toFixed(1)}%;width:${Math.min(100 - leftPct, widthPct).toFixed(1)}%`,
+          title: `${node.label}: ${mm.start || '?'} → ${mm.due || '?'} (${mm.progress || 0}%)`,
+        }, el('i', { style: `width:${mm.progress || 0}%` }));
+        tbody.append(el('tr', null,
+          el('td', { style: `padding-left:${10 + depth * 18}px;font-weight:${isParent ? 700 : 500};cursor:pointer`, text: (node.label || 'Topic').replace(/\n/g, ' '), onclick: () => focusTopicOnMap(node.id) }),
+          el('td', { text: mm.owner || '—' }),
+          el('td', { text: `${mm.progress || 0}%` }),
+          el('td', { text: mm.cost ? `$${Number(mm.cost).toLocaleString()}` : '—' }),
+          el('td', null, el('div', { class: 'vs-gantt-track' }, barEl)),
+        ));
+      }
+      table.append(tbody);
+      body.append(table);
+    } else if (ui.mmView === 'outline') {
+      const wrap = el('div', { class: 'vs-outline' });
+      const seen = new Set();
+      const walk = (node, depth) => {
+        if (seen.has(node.id)) return;
+        seen.add(node.id);
+        const mm = ensureMM(node);
+        wrap.append(el('div', { class: 'vs-ol-row', style: `padding-left:${10 + depth * 22}px` },
+          el('span', { class: 'vs-ol-lbl', text: (node.label || 'Topic').replace(/\n/g, ' '), onclick: () => focusTopicOnMap(node.id) }),
+          mm.priority ? el('span', { class: 'vs-ktag' + (mm.priority === 1 ? ' p1' : ''), text: `P${mm.priority}` }) : null,
+          mm.owner ? el('span', { class: 'vs-ktag', text: mm.owner }) : null,
+          el('button', {
+            type: 'button',
+            class: 'fc-mini-pill',
+            text: `${mm.progress || 0}%`,
+            title: 'Cycle Progress (0 → 50 → 100%)',
+            onclick: () => {
+              pushUndo();
+              mm.progress = mm.progress >= 100 ? 0 : mm.progress >= 50 ? 100 : 50;
+              mm.status = mm.progress === 100 ? 'Done' : mm.progress > 0 ? 'In Progress' : 'Todo';
+              computeTaskRollups(b.items);
+              applySmartRules(b.items, DEFAULT_SMART_RULES);
+              save(); render(); syncMindView();
+            },
+          }),
+          el('button', {
+            type: 'button',
+            class: 'fc-mini-pill',
+            text: '+ Sub',
+            onclick: () => { setSelection([node.id]); addMindSubtopic(); syncMindView(); },
+          }),
+        ));
+        for (const k of (children.get(node.id) || [])) walk(k, depth + 1);
+      };
+      for (const r of roots) walk(r, 0);
+      body.append(wrap);
+    }
+
+    mmViewEl.append(bar, body);
+  }
+
+  // MindManager Rapid Keyboard Shortcuts (Tab = Subtopic, Alt+Enter = Sibling)
+  window.addEventListener('keydown', (e) => {
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.activeElement?.isContentEditable) return;
+    if (ui.mmView !== 'map') return;
+    const sel = [...getSelection()].map(itemById).filter((i) => i && i.type === 'box' && !i.container);
+    if (sel.length !== 1) return;
+    if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      addMindSubtopic();
+    } else if (e.key === 'Enter' && e.altKey) {
+      e.preventDefault();
+      addMindSibling();
+    }
+  });
 
   setTouchMode(ui.touchMode, true);
   renderRibbon();
