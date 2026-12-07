@@ -448,10 +448,95 @@ export function installCommands(host) {
       host.redo();
       return commands.info();
     },
+
+    // --------------------------------------------------- FlowCraft AI & Collab
+    material(args = {}) {
+      const kind = text(args.kind, 'tracing');
+      host.addMaterial(kind, args.color);
+      const added = host.board().items.at(-1);
+      return { item: clone(added) };
+    },
+
+    connect(args = {}) {
+      const from = text(args.from);
+      const to = text(args.to);
+      if (!from || !to) throw new Error('connect needs from and to item ids');
+      host.pushUndo();
+      const arrow = {
+        id: host.uid(),
+        type: 'arrow',
+        from,
+        to,
+        ...(args.fromPort ? { fromPort: text(args.fromPort) } : {}),
+        ...(args.toPort ? { toPort: text(args.toPort) } : {}),
+        line: text(args.line, 'orthogonal'),
+        ...(args.label ? { label: text(args.label) } : {}),
+        ...(args.color ? { color: text(args.color) } : {}),
+      };
+      host.addItem(arrow);
+      changed('connect');
+      return { item: clone(arrow) };
+    },
+
+    arrange(args = {}) {
+      if (Array.isArray(args.ids) && args.ids.length) host.select(args.ids);
+      host.runArrange(text(args.kind, 'align'), text(args.arg, 'top'));
+      return { ok: true };
+    },
+
+    fill(args = {}) {
+      const it = host.itemById(text(args.id));
+      if (!it) throw new Error('item not found');
+      const color = text(args.color);
+      if (!color) throw new Error('fill needs color');
+      host.pushUndo();
+      if (it.type === 'box') { it.fill = color; if (it.material) delete it.material; }
+      else if (it.type === 'note') it.customBg = color;
+      else if (it.type === 'text') it.ink = color;
+      changed('fill');
+      return { item: clone(it) };
+    },
+
+    adjust(args = {}) {
+      const it = host.itemById(text(args.id));
+      if (!it) throw new Error('item not found');
+      host.pushUndo();
+      if (isNum(args.opacity)) it.opacity = clamp(args.opacity, 0.05, 1);
+      if (isNum(args.angle)) it.angle = clamp(args.angle, -360, 360);
+      if (isNum(args.blur)) it.blur = clamp(args.blur, 0, 20);
+      changed('adjust');
+      return { item: clone(it) };
+    },
+
+    'holder.list'() {
+      return { entries: host.studioDock?.getEntries?.() || [] };
+    },
+
+    'holder.copy'(args = {}) {
+      if (Array.isArray(args.ids) && args.ids.length) host.select(args.ids);
+      const ok = Boolean(host.studioDock?.copyToHolder?.());
+      return { ok, entries: host.studioDock?.getEntries?.().length || 0 };
+    },
+
+    'holder.move'(args = {}) {
+      if (Array.isArray(args.ids) && args.ids.length) host.select(args.ids);
+      const ok = Boolean(host.studioDock?.moveToHolder?.());
+      return { ok, entries: host.studioDock?.getEntries?.().length || 0 };
+    },
+
+    'holder.pull'(args = {}) {
+      const entries = host.studioDock?.getEntries?.() || [];
+      const idx = isNum(args.index) ? args.index : 0;
+      const entry = entries[idx];
+      if (!entry) throw new Error('no holder entry at that index');
+      const at = (isNum(args.x) && isNum(args.y)) ? { x: args.x, y: args.y } : null;
+      const ok = Boolean(host.studioDock?.pullFromHolder?.(entry.id, { move: Boolean(args.move), at }));
+      return { ok, name: entry.name };
+    },
   };
 
   const board = {
-    version: '0.12.4',
+    version: '0.13.0-flowcraft',
     commands: Object.keys(commands).sort(),
     run(name, args = {}) {
       const fn = commands[name];

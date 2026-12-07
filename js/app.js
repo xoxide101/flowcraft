@@ -2874,12 +2874,24 @@ function penMove(e) {
   else render();
 }
 
-function finishStroke() {
+function finishStroke(e) {
   const stroke = drag.stroke;
   const points = stroke.points;
-  if (points.length < 4) {
+  if (e && Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
+    const p = toWorld(e);
+    const [lx, ly] = points[points.length - 1];
+    if (Math.hypot(p.x - lx, p.y - ly) > 1) {
+      points.push([round1(p.x), round1(p.y)]);
+    }
+  }
+  let totalLen = 0;
+  for (let i = 1; i < points.length; i += 1) {
+    totalLen += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
+  }
+  if (points.length < 2 || totalLen < 3) {
     board().items = board().items.filter((i) => i.id !== stroke.id);
-  } else if (points.length > 12 && penType !== 'highlighter') {
+    boardIndex.invalidate();
+  } else if (points.length > 12 && stroke.kind !== 'highlighter' && stroke.kind !== 'smudge') {
     const [fx, fy] = points[0];
     const [lx, ly] = points[points.length - 1];
     const closed = Math.hypot(lx - fx, ly - fy) < 40 / board().view.scale;
@@ -3088,7 +3100,7 @@ function onUp(e) {
         if (!drag.box.label) drag.box.label = 'group';
       }
     } else if (mode === 'pen') {
-      finishStroke();
+      finishStroke(e);
     } else if (mode === 'pan') {
       document.body.classList.remove('panning');
     }
@@ -6120,6 +6132,9 @@ installCommands({
   boardSvg,
   addSheet,
   addFlow,
+  addMaterial,
+  runArrange,
+  studioDock,
   select: selectIds,
   setLayer: setItemLayer,
   addBoard: addBoardFromJson,
