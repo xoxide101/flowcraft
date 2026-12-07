@@ -1634,6 +1634,10 @@ export function initVisioStudio(api) {
       { label: 'Auto-Layout Top-Down', cat: 'Design', run: () => runAutoLayout('TB') },
       { label: 'Auto-Layout Left-Right', cat: 'Design', run: () => runAutoLayout('LR') },
       { label: 'Fit Window', cat: 'View', run: () => fitView() },
+      { label: 'Make Board Fit Content', cat: 'Board', run: makeBoardFitContent },
+      { label: 'Make Content Fit Board (Scale Items)', cat: 'Board', run: makeContentFitBoard },
+      { label: 'Resize Board Larger (+15%)', cat: 'Board', run: () => resizeBoardBy(1.15) },
+      { label: 'Resize Board Smaller (-15%)', cat: 'Board', run: () => resizeBoardBy(0.85) },
       { label: 'Format Shape Pane', cat: 'Pane', run: () => openRightPane('format') },
       { label: 'Shape Data Pane', cat: 'Pane', run: () => openRightPane('data') },
       { label: 'Pan & Zoom Minimap', cat: 'Pane', run: () => openRightPane('map') },
@@ -1819,6 +1823,32 @@ export function initVisioStudio(api) {
       syncStatusBar();
     },
   });
+  const sbBoardControls = el('div', { id: 'vs-board-fit-group', class: 'vs-sb-group', role: 'group', 'aria-label': 'Board and content sizing' },
+    el('button', {
+      type: 'button', id: 'vs-board-fit-content', class: 'vs-sb-btn',
+      title: 'Make Board fit Content — expand/shrink board frame around your items',
+      text: 'Board→Content',
+      onclick: makeBoardFitContent,
+    }),
+    el('button', {
+      type: 'button', id: 'vs-content-fit-board', class: 'vs-sb-btn',
+      title: 'Make Content fit Board — scale and center all items inside the board',
+      text: 'Content→Board',
+      onclick: makeContentFitBoard,
+    }),
+    el('button', {
+      type: 'button', id: 'vs-board-smaller', class: 'vs-sb-btn',
+      title: 'Resize board smaller (-15%)',
+      text: 'Board−',
+      onclick: () => resizeBoardBy(0.85),
+    }),
+    el('button', {
+      type: 'button', id: 'vs-board-larger', class: 'vs-sb-btn',
+      title: 'Resize board larger (+15%)',
+      text: 'Board+',
+      onclick: () => resizeBoardBy(1.15),
+    }),
+  );
   const zoomSlider = el('input', {
     id: 'vs-zoom-slider',
     type: 'range',
@@ -1850,6 +1880,7 @@ export function initVisioStudio(api) {
     statusBar.insertBefore(pageCountEl, statusBar.firstChild);
     const zoomGroup = statusBar.querySelector('.zoom-group');
     if (zoomGroup) {
+      statusBar.insertBefore(sbBoardControls, zoomGroup);
       statusBar.insertBefore(coordsEl, zoomGroup);
       statusBar.insertBefore(sbMapBtn, zoomGroup);
       const zoomIn = zoomGroup.querySelector('#zoom-in');
@@ -1917,6 +1948,126 @@ export function initVisioStudio(api) {
   const pageSheet = el('div', { id: 'vs-page-sheet', 'aria-hidden': 'true' });
   world.insertBefore(pageSheet, world.firstChild);
 
+  function getCurrentBoardRect() {
+    const b = board();
+    if (b?.pageRect && b.pageRect.w > 0 && b.pageRect.h > 0) return { ...b.pageRect };
+    const spec = PAGE_SIZES[ui.pageSize] || PAGE_SIZES.letter;
+    const w = ui.landscape ? Math.max(spec.w, spec.h) : Math.min(spec.w, spec.h);
+    const h = ui.landscape ? Math.min(spec.w, spec.h) : Math.max(spec.w, spec.h);
+    return { x: 0, y: 0, w, h };
+  }
+
+  function getItemsBounds(items) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const it of (items || [])) {
+      if (it.type === 'arrow') continue;
+      if (it.type === 'stroke' && Array.isArray(it.points)) {
+        for (const pt of it.points) {
+          minX = Math.min(minX, pt.x);
+          minY = Math.min(minY, pt.y);
+          maxX = Math.max(maxX, pt.x);
+          maxY = Math.max(maxY, pt.y);
+        }
+        continue;
+      }
+      if (it.x == null || it.y == null) continue;
+      const w = it.w || 160;
+      const h = it.h || 60;
+      minX = Math.min(minX, it.x);
+      minY = Math.min(minY, it.y);
+      maxX = Math.max(maxX, it.x + w);
+      maxY = Math.max(maxY, it.y + h);
+    }
+    if (!Number.isFinite(minX)) return null;
+    return { x: minX, y: minY, w: Math.max(1, maxX - minX), h: Math.max(1, maxY - minY) };
+  }
+
+  function makeBoardFitContent() {
+    const b = board();
+    if (!b) return;
+    const bounds = getItemsBounds(b.items);
+    if (!bounds) return setStatus('Add some shapes first so the board can fit them.');
+    const pad = 56;
+    b.pageRect = {
+      x: Math.floor(bounds.x - pad),
+      y: Math.floor(bounds.y - pad),
+      w: Math.ceil(bounds.w + pad * 2),
+      h: Math.ceil(bounds.h + pad * 2),
+    };
+    ui.showPageFrame = true;
+    save();
+    syncPageFrame();
+    renderRibbon();
+    fitView();
+    setStatus(`Board resized to fit content (${b.pageRect.w} × ${b.pageRect.h} px).`);
+  }
+
+  function makeContentFitBoard() {
+    const b = board();
+    if (!b) return;
+    const bounds = getItemsBounds(b.items);
+    if (!bounds) return setStatus('Nothing on the board to scale.');
+    const rect = getCurrentBoardRect();
+    const pad = 44;
+    const targetW = Math.max(120, rect.w - pad * 2);
+    const targetH = Math.max(120, rect.h - pad * 2);
+    const factor = Math.min(targetW / bounds.w, targetH / bounds.h);
+    const destX = rect.x + pad + (targetW - bounds.w * factor) / 2;
+    const destY = rect.y + pad + (targetH - bounds.h * factor) / 2;
+
+    pushUndo();
+    for (const it of b.items) {
+      if (it.type === 'arrow') {
+        if (it.p1) {
+          it.p1.x = Math.round(destX + (it.p1.x - bounds.x) * factor);
+          it.p1.y = Math.round(destY + (it.p1.y - bounds.y) * factor);
+        }
+        if (it.p2) {
+          it.p2.x = Math.round(destX + (it.p2.x - bounds.x) * factor);
+          it.p2.y = Math.round(destY + (it.p2.y - bounds.y) * factor);
+        }
+        continue;
+      }
+      if (it.type === 'stroke' && Array.isArray(it.points)) {
+        for (const pt of it.points) {
+          pt.x = Math.round((destX + (pt.x - bounds.x) * factor) * 10) / 10;
+          pt.y = Math.round((destY + (pt.y - bounds.y) * factor) * 10) / 10;
+        }
+        continue;
+      }
+      if (it.x != null) it.x = Math.round(destX + (it.x - bounds.x) * factor);
+      if (it.y != null) it.y = Math.round(destY + (it.y - bounds.y) * factor);
+      if (it.w != null) it.w = Math.max(24, Math.round(it.w * factor));
+      if (it.h != null) it.h = Math.max(20, Math.round(it.h * factor));
+      if (it.fontSize) it.fontSize = Math.max(9, Math.min(48, Math.round(it.fontSize * factor)));
+      if (it.type === 'text' && it.size) it.size = Math.max(10, Math.min(54, Math.round(it.size * factor)));
+    }
+    ui.showPageFrame = true;
+    b.pageRect = rect;
+    save();
+    render();
+    syncPageFrame();
+    renderRibbon();
+    fitView();
+    setStatus(`Scaled content (${Math.round(factor * 100)}%) to fit inside ${rect.w} × ${rect.h} board.`);
+  }
+
+  function resizeBoardBy(mult) {
+    const b = board();
+    if (!b) return;
+    const cur = getCurrentBoardRect();
+    const nw = Math.max(400, Math.min(8000, Math.round(cur.w * mult)));
+    const nh = Math.max(300, Math.min(8000, Math.round(cur.h * mult)));
+    const dx = Math.round((nw - cur.w) / 2);
+    const dy = Math.round((nh - cur.h) / 2);
+    b.pageRect = { x: cur.x - dx, y: cur.y - dy, w: nw, h: nh };
+    ui.showPageFrame = true;
+    save();
+    syncPageFrame();
+    renderRibbon();
+    setStatus(`Board resized ${mult > 1 ? 'larger' : 'smaller'} (${nw} × ${nh} px).`);
+  }
+
   function syncPageFrame() {
     const spec = PAGE_SIZES[ui.pageSize];
     const show = Boolean(ui.showPageFrame && spec && spec.w);
@@ -1926,6 +2077,14 @@ export function initVisioStudio(api) {
       return;
     }
     pageSheet.hidden = false;
+    const b = board();
+    if (b?.pageRect && b.pageRect.w > 0 && b.pageRect.h > 0) {
+      pageSheet.style.left = `${b.pageRect.x}px`;
+      pageSheet.style.top = `${b.pageRect.y}px`;
+      pageSheet.style.width = `${b.pageRect.w}px`;
+      pageSheet.style.height = `${b.pageRect.h}px`;
+      return;
+    }
     const minW = ui.landscape ? Math.max(spec.w, spec.h) : Math.min(spec.w, spec.h);
     const minH = ui.landscape ? Math.min(spec.w, spec.h) : Math.max(spec.w, spec.h);
     let left = 0;
@@ -1933,8 +2092,6 @@ export function initVisioStudio(api) {
     let right = minW;
     let bottom = minH;
 
-    // Visio Auto-Size Page: smoothly expand page sheet to enclose all visible board items with clean margin
-    const b = board();
     if (b && Array.isArray(b.items)) {
       const margin = 56;
       for (const it of b.items) {

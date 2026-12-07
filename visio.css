@@ -1246,6 +1246,23 @@ body[data-surface="black"] #vs-coords {
   border-color: #3b3a39;
 }
 
+.vs-sb-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 6px;
+  border-left: 1px solid var(--vs-line);
+  flex-shrink: 0;
+}
+body[data-surface="black"] .vs-sb-group {
+  border-left-color: #3b3a39;
+}
+@media (max-width: 900px) {
+  #vs-board-fit-group {
+    display: none !important;
+  }
+}
+
 .vs-sb-btn {
   display: inline-flex;
   align-items: center;
@@ -1280,7 +1297,24 @@ body[data-surface="black"] .vs-sb-btn.on {
   color: #77b5fe !important;
   border-color: #4f7ec8 !important;
 }
-body.visio-studio.vs-touch .vs-sb-btn {
+body.visio-studio.vs-touch .vs-sb-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 6px;
+  border-left: 1px solid var(--vs-line);
+  flex-shrink: 0;
+}
+body[data-surface="black"] .vs-sb-group {
+  border-left-color: #3b3a39;
+}
+@media (max-width: 900px) {
+  #vs-board-fit-group {
+    display: none !important;
+  }
+}
+
+.vs-sb-btn {
   height: 28px !important;
   padding: 0 10px !important;
   font-size: 12px !important;
