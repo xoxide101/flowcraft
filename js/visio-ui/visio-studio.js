@@ -775,13 +775,17 @@ export function initVisioStudio(api) {
 
   function runMindLayout(mode) {
     const b = board();
+    snapshotOriginalLayout(b);
+    ui.mmView = 'map';
+    syncMindView();
     pushUndo();
     const ok = layoutMindMap(b.items, mode);
     if (!ok) return setStatus('Add topics or load a Mind Map template first.');
     save();
     render();
     fitView();
-    setStatus(`Applied MindManager layout: ${mode}.`);
+    renderRibbon();
+    setStatus(`Applied MindManager layout: ${mode} — click Original anytime to return to your Visio layout.`);
   }
 
   function runRollups() {
@@ -1051,14 +1055,57 @@ export function initVisioStudio(api) {
     setStatus('Loaded Formula & Boolean Logic Lab (A=12, B=4 -> A+B, A×B, A/B, IF A>B). Edit Input A or B in Data pane to recalculate live!');
   }
 
-  function runAutoLayout(dir) {
+  function snapshotOriginalLayout(b) {
+    if (!b || b._origLayout) return;
+    b._origLayout = b.items.map((it) => (it.type === 'arrow'
+      ? { id: it.id, fromPort: it.fromPort, toPort: it.toPort, line: it.line }
+      : { id: it.id, x: it.x, y: it.y, w: it.w, h: it.h }));
+  }
+
+  function restoreOriginalLayout() {
+    const b = board();
+    ui.mmView = 'map';
+    syncMindView();
+    if (!b || !Array.isArray(b._origLayout) || !b._origLayout.length) {
+      renderRibbon();
+      fitView();
+      return setStatus('Already on the original Visio layout.');
+    }
+    const snap = new Map(b._origLayout.map((s) => [s.id, s]));
     pushUndo();
-    const ok = autoLayoutItems(board().items, dir);
+    for (const it of b.items) {
+      const s = snap.get(it.id);
+      if (!s) continue;
+      if (it.type === 'arrow') {
+        it.fromPort = s.fromPort;
+        it.toPort = s.toPort;
+        it.line = s.line;
+      } else {
+        it.x = s.x;
+        it.y = s.y;
+        if (s.w != null) it.w = s.w;
+        if (s.h != null) it.h = s.h;
+      }
+    }
+    delete b._origLayout;
+    save();
+    render();
+    fitView();
+    renderRibbon();
+    setStatus('Restored original Visio layout and connector routing.');
+  }
+
+  function runAutoLayout(dir) {
+    const b = board();
+    snapshotOriginalLayout(b);
+    pushUndo();
+    const ok = autoLayoutItems(b.items, dir);
     if (!ok) return setStatus('Place at least 2 shapes to auto-layout.');
     save();
     render();
     fitView();
-    setStatus(`Re-laid out diagram (${dir === 'TB' ? 'Top-Down' : 'Left-Right'}).`);
+    renderRibbon();
+    setStatus(`Re-laid out diagram (${dir === 'TB' ? 'Top-Down' : 'Left-Right'}) — click Original anytime to restore.`);
   }
 
   function runValidate() {
@@ -1313,6 +1360,7 @@ export function initVisioStudio(api) {
         grp('Layout',
           rbtn('layoutTB', 'Top-Down', () => runAutoLayout('TB')),
           rbtn('layoutLR', 'Left-Right', () => runAutoLayout('LR')),
+          rbtn('undo', 'Original', restoreOriginalLayout, { tip: 'Restore original hand-arranged Visio positions & connectors' }),
         ),
         grp('Connectors',
           rbtn('connector', 'Orthogonal', () => setConnectorRouting('orthogonal'), { tip: 'Right-angle Visio orthogonal connectors' }),
@@ -1389,6 +1437,7 @@ export function initVisioStudio(api) {
           ),
         ),
         grp('Layouts',
+          rbtn('undo', 'Original', restoreOriginalLayout, { on: !board()?._origLayout && ui.mmView === 'map', tip: 'Return to the original Visio layout & orthogonal connectors' }),
           rbtn('mindmap', 'Radial', () => runMindLayout('radial')),
           stack(
             sbtn('stepR', 'Right Map', () => runMindLayout('right')),
@@ -1397,7 +1446,7 @@ export function initVisioStudio(api) {
           rbtn('flow', 'Fishbone', () => runMindLayout('fishbone')),
         ),
         grp('Enterprise Views',
-          rbtn('mindmap', 'Map View', () => setMindView('map'), { on: ui.mmView === 'map' }),
+          rbtn('rect', 'Visio View', () => setMindView('map'), { on: ui.mmView === 'map', tip: 'Return to main Visio canvas' }),
           rbtn('kanban', 'Kanban', () => setMindView('kanban'), { on: ui.mmView === 'kanban', tip: 'Agile Kanban Board synced with Mind Map topics' }),
           rbtn('gantt', 'Gantt', () => setMindView('gantt'), { on: ui.mmView === 'gantt', tip: 'Project Gantt Timeline with rolled-up parent bars' }),
           rbtn('outline', 'Outline', () => setMindView('outline'), { on: ui.mmView === 'outline', tip: 'Hierarchical Outline view' }),
@@ -1612,7 +1661,8 @@ export function initVisioStudio(api) {
       { label: 'View: Kanban Board', cat: 'Enterprise', run: () => setMindView('kanban') },
       { label: 'View: Gantt Timeline', cat: 'Enterprise', run: () => setMindView('gantt') },
       { label: 'View: Hierarchical Outline', cat: 'Enterprise', run: () => setMindView('outline') },
-      { label: 'View: Return to Map Canvas', cat: 'Enterprise', run: () => setMindView('map') },
+      { label: 'View: Return to Visio Canvas', cat: 'Enterprise', run: () => setMindView('map') },
+      { label: 'Restore Original Visio Layout', cat: 'Layout', run: restoreOriginalLayout },
       { label: 'Task Info Pane (Priority / Dates / Cost)', cat: 'Enterprise', run: () => openRightPane('task') },
       { label: 'Run Task Roll-Up (Progress / Cost / Dates)', cat: 'Enterprise', run: runRollups },
       { label: 'Run SmartRules™ Conditional Formatting', cat: 'Enterprise', run: runSmartRules },
@@ -2316,7 +2366,7 @@ export function initVisioStudio(api) {
         el('button', { type: 'button', class: 'fc-pack-tab' + (ui.mmView === 'outline' ? ' on' : ''), text: 'Outline', onclick: () => setMindView('outline') }),
         el('button', { type: 'button', class: 'fc-pack-tab', text: '↑ Roll-Up', onclick: runRollups }),
         el('button', { type: 'button', class: 'fc-pack-tab', text: '⚡ SmartRules', onclick: runSmartRules }),
-        el('button', { type: 'button', class: 'fc-pack-tab on', text: '✕ Back to Map', onclick: () => setMindView('map') }),
+        el('button', { type: 'button', class: 'fc-pack-tab on', text: '✕ Visio View', onclick: () => setMindView('map') }),
       ),
     );
     const body = el('div', { class: 'vs-mm-body' });
