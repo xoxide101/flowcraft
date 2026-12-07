@@ -1571,16 +1571,39 @@ function applyColor(id) {
   colorDot.style.background = palette(id).bg;
   if (colorName) colorName.textContent = palette(id).name;
   closeColorPop();
-  const notes = board().items.filter((i) => i.type === 'note' && selection.has(i.id));
-  if (notes.length) {
+  const items = board().items.filter((i) => (i.type === 'note' || i.type === 'box') && selection.has(i.id));
+  if (items.length) {
     pushUndo();
-    for (const n of notes) n.color = id;
+    for (const it of items) {
+      it.color = id;
+      delete it.fill; // an imported fill would otherwise win over the palette
+    }
     save();
     render();
+    setStatus(`Colour ${palette(id).name.toLowerCase()} applied to ${items.length} item${items.length === 1 ? '' : 's'}.`);
   }
+  syncColourSwatches(id);
+}
+
+function syncColourSwatches(id) {
   for (const swatch of document.querySelectorAll('.swatch')) {
     swatch.setAttribute('aria-pressed', String(swatch.dataset.color === id));
   }
+}
+
+// What the right-click menu shows beside Colour…: the one selected item's
+// current palette colour, when it has one we can name.
+function colourHint() {
+  const picked = [...selection].map(itemById).filter((i) => i && (i.type === 'note' || i.type === 'box'));
+  if (picked.length !== 1) return '';
+  const it = picked[0];
+  return it.color && !it.fill ? palette(it.color).name : '';
+}
+
+function openColourForSelection() {
+  const picked = [...selection].map(itemById).filter((i) => i && (i.type === 'note' || i.type === 'box'));
+  if (!picked.length) return setStatus('Select a note or a shape first, then pick a colour.');
+  openColorPop(menuPoint ? { left: menuPoint.x - 10, bottom: menuPoint.y } : null);
 }
 
 // -------------------------------------------------------------------- view
@@ -2721,13 +2744,19 @@ function setInkColor(next) {
   closePenPop();
 }
 
-function openColorPop() {
+function openColorPop(anchor = null) {
   closePenPop();
-  if (colorName) colorName.textContent = palette(noteColor).name;
-  const r = colorBtn.getBoundingClientRect();
+  // When the selection has one colour, the gallery opens on that colour rather
+  // than on the colour new notes would get.
+  const picked = [...selection].map(itemById).filter((i) => i && (i.type === 'note' || i.type === 'box'));
+  const shared = picked.length && picked.every((it) => it.color === picked[0].color && !it.fill);
+  const shown = shared ? picked[0].color : noteColor;
+  if (colorName) colorName.textContent = palette(shown).name;
+  syncColourSwatches(shown);
+  const r = anchor || colorBtn.getBoundingClientRect();
   colorPop.hidden = false;
   colorPop.style.left = `${Math.max(8, Math.min(r.left - 10, window.innerWidth - colorPop.offsetWidth - 8))}px`;
-  colorPop.style.top = `${r.bottom + 6}px`;
+  colorPop.style.top = `${Math.max(8, Math.min(r.bottom + 6, window.innerHeight - colorPop.offsetHeight - 8))}px`;
   colorBtn.setAttribute('aria-expanded', 'true');
 }
 
@@ -3130,8 +3159,10 @@ function sheetMenuWanted() {
 }
 
 let menuReturnFocus = null;
+let menuPoint = null;
 
 function openMenu(clientX, clientY, groups, title) {
+  menuPoint = { x: clientX, y: clientY };
   const flat = [];
   const body = groups.filter((g) => g.length).map((group, gi) => {
     const buttons = group.map((item) => {
@@ -3214,6 +3245,7 @@ function menuGroupsAt(p, itemEl) {
   } else if (target?.type === 'note') {
     groups.push([
       { label: 'Edit text', hint: 'Double-click', action: () => beginEdit(noteEls.get(target.id), target) },
+      { label: 'Colour…', hint: colourHint(), action: openColourForSelection },
       {
         label: 'Link from this note',
         hint: 'L',
@@ -3228,6 +3260,7 @@ function menuGroupsAt(p, itemEl) {
   } else if (target?.type === 'box') {
     groups.push([
       { label: 'Edit label', hint: 'Double-click', action: () => beginLabelEdit(boxEls.get(target.id), target) },
+      { label: 'Colour…', hint: colourHint(), action: openColourForSelection },
     ]);
   } else {
     groups.push([
@@ -3243,6 +3276,9 @@ function menuGroupsAt(p, itemEl) {
   if (notes.length >= 2) actions.push({ label: `Combine ${notes.length} notes into a box`, hint: 'G', action: combine });
   if (boxedNotes().length) actions.push({ label: 'Uncombine into free notes', hint: '⇧G', action: uncombine });
   if (notes.length >= 2) actions.push({ label: 'Tidy selection', hint: 'T', action: tidy });
+  if (target?.type !== 'note' && target?.type !== 'box' && sel.some((it) => it.type === 'note' || it.type === 'box')) {
+    actions.push({ label: 'Colour…', hint: colourHint(), action: openColourForSelection });
+  }
   if (sel.some((it) => ['note', 'box', 'image'].includes(it.type))) {
     actions.push({ label: 'Make bigger', action: () => resizeSelection(1.12) });
     actions.push({ label: 'Make smaller', action: () => resizeSelection(1 / 1.12) });
@@ -3969,7 +4005,9 @@ for (const p of PALETTE) {
   colorsEl.appendChild(swatch);
 }
 colorsEl.addEventListener('mouseleave', () => {
-  if (colorName) colorName.textContent = palette(noteColor).name;
+  if (!colorName) return;
+  const on = document.querySelector('.swatch[aria-pressed="true"]');
+  colorName.textContent = palette(on?.dataset.color || noteColor).name;
 });
 
 for (const btn of document.querySelectorAll('.tool[data-tool]')) {
@@ -4014,6 +4052,7 @@ function addFlow(shape, at = null) {
     type: 'box',
     shape,
     label: FLOW_SHAPES[shape],
+    color: noteColor,
     x: Math.round(point.x - 90),
     y: Math.round(point.y - 45),
     w: 180,

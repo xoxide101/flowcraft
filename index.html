@@ -7,7 +7,7 @@
     <meta name="description" content="A local-first idea board: write notes, circle them, drag them into boxes and link ideas together." />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#1a1c20" />
-    <link rel="stylesheet" href="./app.css?v=41" />
+    <link rel="stylesheet" href="./app.css?v=42" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231a1c20'/%3E%3Crect x='7' y='7' width='8' height='8' fill='%23ffd166'/%3E%3Crect x='17' y='7' width='8' height='8' fill='%23ef6f6c'/%3E%3Crect x='7' y='17' width='8' height='8' fill='%236fb3ff'/%3E%3Crect x='17' y='17' width='8' height='8' fill='%238ad07a'/%3E%3C/svg%3E" />
   </head>
   <body data-surface="white" data-tool="select" data-sheet="base" data-tracing="0" data-film="0">
@@ -64,8 +64,8 @@
           </button>
         </div>
 
-        <div class="tool-group" role="group" aria-label="Note colour">
-          <button class="tool" id="color-btn" data-tip="Note colour" aria-label="Note colour" aria-haspopup="dialog" aria-expanded="false">
+        <div class="tool-group" role="group" aria-label="Colour">
+          <button class="tool" id="color-btn" data-tip="Colour for notes and shapes" aria-label="Colour for notes and shapes" aria-haspopup="dialog" aria-expanded="false">
             <span class="color-dot" id="color-dot"></span><span class="caret">▾</span>
           </button>
         </div>
@@ -128,10 +128,10 @@
 
     <div id="color-pop" class="pen-pop color-pop" hidden>
       <div class="color-head">
-        <span class="color-title">Note colour</span>
+        <span class="color-title">Colour</span>
         <output id="color-name" class="color-name">Yellow</output>
       </div>
-      <div class="color-grid" id="colors" role="group" aria-label="Note colour"></div>
+      <div class="color-grid" id="colors" role="group" aria-label="Colour"></div>
     </div>
 
     <div id="pen-pop" class="pen-pop" hidden>
@@ -233,7 +233,7 @@
               <li><b>W</b> then click: write straight on the board. Double-click the writing to change it.</li>
               <li>Select writing with the marquee or a pen loop, then right-click and choose <b>Make it a note</b>.</li>
               <li>Drag the corner of a note to resize it.</li>
-              <li>Pick a colour, then click notes to recolour them.</li>
+              <li>Pick a colour, then click notes or shapes to recolour them — or right-click one and choose <b>Colour…</b>.</li>
             </ul>
           </div>
           <div>
@@ -266,6 +266,6 @@
       </form>
     </dialog>
 
-    <script type="module" src="./js/app.js?v=79"></script>
+    <script type="module" src="./js/app.js?v=81"></script>
   </body>
 </html>

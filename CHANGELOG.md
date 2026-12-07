@@ -3,6 +3,17 @@
 The version lives here, in `CraftBoard.version` (`js/commands.js`), in the README
 and in the zip name. They should always say the same number.
 
+## 0.12.2
+
+- **Colours for shapes and boxes.** A flowchart shape or group box can now be
+  recoloured: select it and pick a colour in the toolbar, or right-click it and
+  choose **Colour…** (the menu names its current colour). Notes work the same
+  way, including in a mixed selection, and undo puts each item's own colour back.
+- **New shapes arrive coloured.** A shape placed from the stencil takes the
+  current colour instead of starting translucent.
+- Imported exact fills are kept until you choose a palette colour, which clears
+  the imported fill so the pick actually shows.
+
 ## 0.12.1
 
 - **Middle-button panning everywhere.** The hand tool now runs on plain mouse

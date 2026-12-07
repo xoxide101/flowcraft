@@ -94,10 +94,15 @@ hand-made range). `boxId` pins the note to a box, or `null`.
 ```json
 { "id": "box1", "type": "box", "x": 80, "y": 190, "w": 520, "h": 370, "label": "Ideas" }
 { "id": "dec1", "type": "box", "shape": "decision", "label": "Is it clear?", "x": 80, "y": 620, "w": 200, "h": 110, "angle": 15, "fill": "#ffcb9a", "stroke": "#8a5a2b", "strokeWidth": 2.4, "ink": "#3b2f05" }
+{ "id": "fc1", "type": "box", "shape": "process", "label": "Write it down", "color": "yellow", "x": 310, "y": 810, "w": 190, "h": 90 }
 { "id": "lane1", "type": "box", "container": true, "label": "Swimlane", "x": 40, "y": 100, "w": 600, "h": 260 }
 { "id": "l1", "type": "arrow", "from": "n1", "to": "n2", "line": "straight", "ends": "both", "dash": "dashed", "width": 4.5 }
 { "id": "trace1", "type": "trace", "of": { "board": "b-1a2b3c", "item": "n4" }, "x": 900, "y": 260, "w": 190, "h": 150 }   // live view of another item   // shape: process decision terminator data document database hexagon circle cloud
 ```
+
+A box or flowchart shape takes the same `color` palette id as a note; `fill`
+is an exact colour (usually from Visio) and wins over `color` while it is
+present. Picking a colour in the app sets `color` and clears `fill`.
 
 ### text (writing straight on the board)
 
