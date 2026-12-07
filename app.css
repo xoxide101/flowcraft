@@ -766,6 +766,25 @@ body[data-film="1"] #overlay-film { display: block; }
   border: 1px solid #3a3f46;
   border-radius: 7px;
 }
+.sheet-eye {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--ink);
+  background: #23262b;
+  border: 1px solid #3a3f46;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.sheet-eye svg { display: block; flex: 0 0 auto; width: 15px; height: 15px; }
+.sheet-eye[aria-pressed="true"] { color: #f6d98a; border-color: #8a6f2a; background: #2f2b20; }
+.sheet-eye[aria-pressed="false"] { opacity: 0.45; }
+.sheet-eye:hover { opacity: 1; border-color: #4b515a; }
+.sheet-eye:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
 .sheet-group #sheet-detach { padding: 4px 8px; font-size: 14px; line-height: 1; }
 .sheet-group #sheet-detach:disabled { opacity: 0.35; cursor: default; }
 .sheet-group #sheet-snapshot { padding: 4px 7px; font-size: 11px; letter-spacing: 0.02em; }

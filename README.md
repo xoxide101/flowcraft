@@ -65,7 +65,8 @@ Full endpoint table, item shapes, agent recipes and the merge rules:
   on the left, the board status in the middle, zoom −/%/+/Fit on the right.
 - A sheet is a real layer, saved with its board. Pick one under Sheet and new
   notes, ink and pictures stay on it, over or under the board's own work; the
-  Tracing and Film buttons show or hide each sheet. **Snap** keeps a picture of
+  two sheet icons beside the dropdown switch the tracing paper and the film on
+  and off. **Snap** keeps a picture of
   what shows through the sheet you are on (the board, plus the tracing paper
   under the film) as one image on that sheet, so the writing and the view it was
   traced from can be carried together. ⧉ takes the sheet you are on off the board
