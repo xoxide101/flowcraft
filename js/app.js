@@ -24,7 +24,7 @@ import { SHAPE_PACKS, ALL_SHAPES, visioFlowPath } from './core/shapes.js?v=3';
 import { alignItems, distributeItems, matchSize } from './core/arrange.js?v=1';
 import { initStudioDock } from './core/studio-dock.js?v=2';
 import { initProTools } from './core/protools.js?v=2';
-import { initVisioStudio } from './visio-ui/visio-studio.js?v=14';
+import { initVisioStudio } from './visio-ui/visio-studio.js?v=15';
 
 const NOTE_W = 190;
 const NOTE_H = 150;
@@ -1496,7 +1496,7 @@ function editLinkLabel(id) {
   render();
 }
 
-function updateLinkLabelEl(parts, it, look) {
+function updateLinkLabelEl(parts, it, look, placed = null) {
   if (!parts.labelG) return;
   const text = (it.label || '').trim();
   if (!text || !look.mid) {
@@ -1505,8 +1505,24 @@ function updateLinkLabelEl(parts, it, look) {
   }
   const w = Math.max(28, text.length * 7.2 + 14);
   const h = 20;
+  let lx = look.mid.x;
+  let ly = look.mid.y;
+  if (Array.isArray(placed)) {
+    const collides = (x, y) => placed.some((p) => Math.abs(x - p.x) < (w + p.w) / 2 + 4 && Math.abs(y - p.y) < (h + p.h) / 2 + 3);
+    if (collides(lx, ly)) {
+      const offsets = [[0, -24], [0, 24], [38, 0], [-38, 0], [38, -24], [38, 24], [-38, -24], [-38, 24], [0, -48], [0, 48]];
+      for (const [dx, dy] of offsets) {
+        if (!collides(lx + dx, ly + dy)) {
+          lx += dx;
+          ly += dy;
+          break;
+        }
+      }
+    }
+    placed.push({ x: lx, y: ly, w, h });
+  }
   parts.labelG.style.display = '';
-  parts.labelG.setAttribute('transform', `translate(${round1(look.mid.x)} ${round1(look.mid.y)})`);
+  parts.labelG.setAttribute('transform', `translate(${round1(lx)} ${round1(ly)})`);
   parts.labelBg.setAttribute('x', round1(-w / 2));
   parts.labelBg.setAttribute('y', round1(-h / 2));
   parts.labelBg.setAttribute('width', round1(w));
@@ -1519,6 +1535,7 @@ function updateLinkLabelEl(parts, it, look) {
 // kept in a map so a drag can rewrite just their attributes without re-parsing.
 function drawLinks(b) {
   const live = new Set();
+  const placedLabels = [];
   for (const it of b.items) {
     if (it.type !== 'arrow') continue;
     const ends = arrowEnds(it);
@@ -1593,7 +1610,7 @@ function drawLinks(b) {
     } else {
       parts.dot.style.display = 'none';
     }
-    updateLinkLabelEl(parts, it, look);
+    updateLinkLabelEl(parts, it, look, placedLabels);
   }
   for (const [id, parts] of linkEls) {
     if (!live.has(id)) {
@@ -1629,7 +1646,7 @@ function refreshLinkPositions(movedIds = null) {
       parts.dot.setAttribute('fill', look.color);
       parts.dot.style.display = '';
     }
-    updateLinkLabelEl(parts, it, look);
+    updateLinkLabelEl(parts, it, look, placedLabels);
   }
 }
 
@@ -6407,6 +6424,7 @@ visioStudio = initVisioStudio({
   allShapes: ALL_SHAPES,
   setSheet,
   toggleSheet,
+  addSheet,
   copySelectionToSheet,
   moveSelectionToSheet,
   flipSheetSide,

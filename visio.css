@@ -1346,6 +1346,92 @@ body.visio-studio.vs-touch .vs-ac-btn {
   border-color: #bf9000;
   color: #423500;
 }
+.vs-dg-pill.is-ctrl {
+  pointer-events: auto;
+  padding: 2px 5px;
+  gap: 4px;
+  background: #ffffff;
+  border: 1.5px solid var(--vs-blue);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+}
+body[data-surface="black"] .vs-dg-pill.is-ctrl {
+  background: #252423;
+  border-color: #77b5fe;
+}
+.vs-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  border: 1px solid #c8c6c4;
+  background: #f3f2f1;
+  color: #201f1e;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  line-height: 1;
+}
+.vs-ctrl-btn:hover {
+  background: var(--vs-blue);
+  border-color: var(--vs-blue);
+  color: #ffffff;
+}
+.vs-ctrl-btn.yes {
+  background: #107c10;
+  border-color: #0b5a0b;
+  color: #ffffff;
+}
+.vs-ctrl-btn.no {
+  background: #c53929;
+  border-color: #9e2a1d;
+  color: #ffffff;
+}
+.vs-ctrl-val {
+  min-width: 24px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0 3px;
+}
+.vs-ctrl-val:hover {
+  text-decoration: underline;
+  color: var(--vs-blue);
+}
+body.visio-studio.vs-touch .vs-ctrl-btn {
+  min-width: 26px;
+  height: 26px;
+  font-size: 13px;
+}
+
+/* Focus & Presentation Mode */
+body.visio-studio.vs-focus .fc-stencil-dock,
+body.visio-studio.vs-focus #fc-edge-sliders,
+body.visio-studio.vs-focus #vs-ruler-corner,
+body.visio-studio.vs-focus #vs-ruler-h,
+body.visio-studio.vs-focus #vs-ruler-v {
+  display: none !important;
+}
+#vs-focus-exit {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  z-index: 30;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--vs-blue);
+  background: rgba(57, 85, 163, 0.92);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+}
+#vs-focus-exit[hidden] { display: none !important; }
 body[data-surface="black"] .vs-dg-pill {
   background: rgba(31, 30, 29, 0.94);
   border-color: #4f7ec8;

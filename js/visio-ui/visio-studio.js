@@ -185,6 +185,7 @@ export function initVisioStudio(api) {
     allShapes = {},
     setSheet,
     toggleSheet,
+    addSheet,
     copySelectionToSheet,
     moveSelectionToSheet,
     flipSheetSide,
@@ -205,6 +206,7 @@ export function initVisioStudio(api) {
     showAutoConnect: true,
     showDataBadges: true,
     mmView: 'map',
+    focusMode: false,
   };
 
   document.body.classList.add('visio-studio');
@@ -588,6 +590,108 @@ export function initVisioStudio(api) {
     fitView();
     setStatus('Preparing clean full-page Visio print…');
     setTimeout(() => window.print(), 120);
+  }
+
+  function exportSummaryReport() {
+    const b = board();
+    const boxes = b.items.filter((i) => i.type === 'box' && !i.container && !i.material);
+    const arrows = b.items.filter((i) => i.type === 'arrow');
+    const formulas = boxes.filter((i) => i.data?.Formula || i.data?.Expr);
+    const inputs = boxes.filter((i) => i.data?.Value != null && !i.data?.Formula);
+    const tasks = boxes.filter((i) => i.mm && (i.mm.priority || i.mm.progress || i.mm.cost || i.mm.owner));
+    const lines = [
+      `# ${b.name || 'FlowCraft Board'} — Summary Report`,
+      '',
+      `- **Shapes:** ${boxes.length}  |  **Connectors:** ${arrows.length}  |  **Generated:** ${new Date().toLocaleString()}`,
+      '',
+    ];
+    if (inputs.length) {
+      lines.push('## Inputs & Variables', '| Variable | Node | Value |', '| --- | --- | --- |');
+      for (const n of inputs) {
+        lines.push(`| ${n.data.Var || '—'} | ${(n.label || '').replace(/\n/g, ' ')} | ${n.data.Value} |`);
+      }
+      lines.push('');
+    }
+    if (formulas.length) {
+      lines.push('## Evaluated Logic & Formulas', '| Node | Formula | Result |', '| --- | --- | --- |');
+      for (const f of formulas) {
+        lines.push(`| ${(f.label || '').replace(/\n/g, ' ')} | \`${f.data.Formula || f.data.Expr}\` | **${f.data.Result ?? '—'}** |`);
+      }
+      lines.push('');
+    }
+    if (tasks.length) {
+      lines.push('## Project Tasks & Roll-Ups', '| Topic | Status | Progress | Owner | Due | Cost |', '| --- | --- | --- | --- | --- | --- |');
+      for (const t of tasks) {
+        const m = t.mm;
+        lines.push(`| ${(t.label || '').replace(/\n/g, ' ')} | ${m.status || 'Todo'} | ${m.progress || 0}% | ${m.owner || '—'} | ${m.due || '—'} | ${m.cost ? '$' + Number(m.cost).toLocaleString() : '—'} |`);
+      }
+      lines.push('');
+    }
+    const slug = (b.name || 'report').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'report';
+    downloadTextFile(`flowcraft-${slug}-report.md`, lines.join('\n'), 'text/markdown;charset=utf-8');
+    setStatus('Exported Markdown Summary Report (.md).');
+  }
+
+  function snapshotScenario() {
+    const b = board();
+    const baseItems = b.items.filter((i) => !i.layer || i.layer === 'base');
+    if (!baseItems.length) return setStatus('Nothing on the base board to snapshot as a scenario.');
+    const existingCount = (b.sheets || []).filter((s) => /^Scenario /i.test(s.name || '')).length;
+    const label = window.prompt('Scenario snapshot name (saved onto a toggleable Tracing Paper overlay):', `Scenario ${existingCount + 1}`);
+    if (!label || !label.trim()) return;
+    if (addSheet) addSheet(label.trim());
+    const sheet = (b.sheets || [])[b.sheets.length - 1];
+    if (!sheet) return;
+    pushUndo();
+    const idMap = new Map(baseItems.map((it) => [it.id, uid()]));
+    for (const orig of baseItems) {
+      const copy = JSON.parse(JSON.stringify(orig));
+      copy.id = idMap.get(orig.id);
+      copy.layer = sheet.id;
+      if (copy.boxId && idMap.has(copy.boxId)) copy.boxId = idMap.get(copy.boxId);
+      if (copy.type === 'arrow') {
+        if (copy.from && idMap.has(copy.from)) copy.from = idMap.get(copy.from);
+        if (copy.to && idMap.has(copy.to)) copy.to = idMap.get(copy.to);
+      }
+      b.items.push(copy);
+    }
+    sheet.shown = false;
+    b.sheet = 'base';
+    save();
+    render();
+    setStatus(`Saved "${sheet.name}" (${baseItems.length} items) — tweak board inputs & toggle the sheet tab to compare!`);
+  }
+
+  const focusExitBtn = el('button', {
+    type: 'button',
+    id: 'vs-focus-exit',
+    text: '✕ Exit Focus Mode',
+    hidden: true,
+    onclick: () => setFocusMode(false),
+  });
+  stage.append(focusExitBtn);
+
+  function setFocusMode(on) {
+    ui.focusMode = Boolean(on);
+    ui.ribbonCollapsed = ui.focusMode;
+    document.body.classList.toggle('vs-focus', ui.focusMode);
+    focusExitBtn.hidden = !ui.focusMode;
+    renderRibbon();
+    requestAnimationFrame(() => {
+      syncRulers();
+      syncAutoConnect();
+      syncDataBadges();
+      syncLogicSimulator();
+    });
+    setStatus(ui.focusMode ? 'Focus Mode ON — distraction-free canvas.' : 'Returned to full Visio Studio.');
+  }
+
+  function startPresentation() {
+    setFocusMode(true);
+    fitView();
+    if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    }
   }
 
   // ------------------------------------------------------- MindManager Enterprise Actions
@@ -1060,7 +1164,10 @@ export function initVisioStudio(api) {
             sbtn('copyImg', 'Copy PNG', copyDiagramPng, { tip: 'Copy crisp diagram PNG to clipboard' }),
             sbtn('png', 'Selection PNG', () => exportSelection?.(), { tip: 'Export only selected shapes as PNG' }),
           ),
-          rbtn('print', 'Print / PDF', printDiagram, { tip: 'Clean full-page print or Save as PDF (Ctrl+P)' }),
+          stack(
+            sbtn('page', 'Report .md', exportSummaryReport, { tip: 'Export Markdown Executive Summary of inputs, formulas, and tasks' }),
+            sbtn('print', 'Print / PDF', printDiagram, { tip: 'Clean full-page print or Save as PDF (Ctrl+P)' }),
+          ),
         ),
       );
     } else if (ui.tab === 'home') {
@@ -1355,6 +1462,7 @@ export function initVisioStudio(api) {
             sbtn('check', 'Commit Sheet', () => commitSheetToBoard?.(activeSheet !== 'base' ? activeSheet : 'tracing', 'copy'), { tip: 'Copy all items on the current overlay sheet onto the board' }),
             sbtn('star', 'Carry Sheet', () => carrySheetToHolder?.(activeSheet !== 'base' ? activeSheet : 'tracing'), { tip: 'Save overlay sheet into My Holder to reuse on other boards' }),
           ),
+          rbtn('layers', 'Snapshot', snapshotScenario, { tip: 'Save current board & live results as a named Scenario overlay sheet for side-by-side comparison' }),
         ),
       );
     } else if (ui.tab === 'view') {
@@ -1378,6 +1486,10 @@ export function initVisioStudio(api) {
             sbtn(null, '100%', () => { board().view.scale = 1; render(); }),
             sbtn(null, '75%', () => { board().view.scale = 0.75; render(); }),
           ),
+        ),
+        grp('Workspace Mode',
+          rbtn('fit', 'Focus Mode', () => setFocusMode(!ui.focusMode), { on: ui.focusMode, tip: 'Hide sidebars & ribbon for distraction-free canvas work' }),
+          rbtn('play', 'Present', startPresentation, { tip: 'Fullscreen presentation mode' }),
         ),
       );
     }
@@ -1435,6 +1547,10 @@ export function initVisioStudio(api) {
       { label: 'Export SVG', cat: 'Export', run: () => exportSvg() },
       { label: 'Export PNG', cat: 'Export', run: () => exportPng() },
       { label: 'Export Selection PNG', cat: 'Export', run: () => exportSelection?.() },
+      { label: 'Export Summary Report (.md)', cat: 'Export', run: exportSummaryReport },
+      { label: 'Snapshot Scenario onto Tracing Sheet', cat: 'Review', run: snapshotScenario },
+      { label: 'Toggle Focus Mode (Distraction-Free)', cat: 'View', run: () => setFocusMode(!ui.focusMode) },
+      { label: 'Start Fullscreen Presentation', cat: 'View', run: startPresentation },
       { label: 'Copy Diagram PNG to Clipboard', cat: 'Export', run: copyDiagramPng },
       { label: 'Print / Save PDF', cat: 'File', run: printDiagram },
       { label: 'Insert Picture (Image File)', cat: 'Insert', run: () => openImageFile?.() },
@@ -1507,6 +1623,14 @@ export function initVisioStudio(api) {
     ];
     for (const t of VISIO_THEMES) {
       entries.push({ label: `Theme: ${t.name}`, cat: 'Theme', run: () => applyTheme(t) });
+    }
+    const bNow = board();
+    if (bNow?.items) {
+      for (const it of bNow.items) {
+        const lbl = (it.label || it.text || '').trim().replace(/\n/g, ' ');
+        if (!lbl || (it.type !== 'box' && it.type !== 'note')) continue;
+        entries.push({ label: `Jump to: ${lbl.slice(0, 40)}`, cat: 'On Board', run: () => focusTopicOnMap(it.id) });
+      }
     }
     if (Array.isArray(shapePacks) && shapePacks.length) {
       for (const pack of shapePacks) {
@@ -2079,21 +2203,77 @@ export function initVisioStudio(api) {
       if (!it.data || typeof it.data !== 'object') continue;
       const entries = Object.entries(it.data).filter(([, v]) => String(v ?? '').trim() !== '');
       if (!entries.length) continue;
-      // Prioritize live Result & Formula/Value so evaluated outputs always appear prominently on the badge
-      const priorityKeys = { Result: 0, Value: 1, Formula: 2, Status: 3, Progress: 4, Priority: 5 };
-      entries.sort(([a], [b]) => (priorityKeys[a] ?? 99) - (priorityKeys[b] ?? 99));
       const w = it.w || 140;
       const h = it.h || 60;
       const px = (it.x + w / 2) * sc + b.view.x;
       const py = (it.y + h) * sc + b.view.y;
-      const summary = entries.slice(0, 2).map(([k, v]) => `${k}: ${v}`).join(' · ');
       const pillScale = Math.max(0.45, Math.min(1, sc));
+      const baseStyle = `left:${Math.round(px)}px;top:${Math.round(py)}px;transform:translate(-50%,2px) scale(${pillScale.toFixed(2)});transform-origin:top center`;
+
+      // Interactive on-canvas What-If controls for Input/Variable nodes (data.Value without Formula)
+      const isInputNode = it.data.Value != null && String(it.data.Value).trim() !== '' && !it.data.Formula && !it.data.Expr && !it.data.Rule;
+      if (isInputNode) {
+        const rawStr = String(it.data.Value).trim();
+        const up = rawStr.toUpperCase();
+        const isBool = up === 'YES' || up === 'NO' || up === 'TRUE' || up === 'FALSE';
+        const numVal = Number(rawStr.replace(/[$,%\s]/g, ''));
+        const isNum = !isBool && Number.isFinite(numVal) && rawStr !== '';
+        const applyVal = (nextVal) => {
+          pushUndo();
+          it.data.Value = String(nextVal);
+          evaluateBoardLogic(b.items);
+          save();
+          render();
+          syncDataBadges();
+        };
+        const pill = el('span', { class: 'vs-dg-pill is-ctrl', style: baseStyle, onpointerdown: (ev) => ev.stopPropagation() });
+        if (it.data.Var) pill.append(el('span', { text: `${it.data.Var}:` }));
+        if (isBool) {
+          const truthy = up === 'YES' || up === 'TRUE';
+          pill.append(el('button', {
+            type: 'button',
+            class: `vs-ctrl-btn ${truthy ? 'yes' : 'no'}`,
+            title: 'Click to toggle YES / NO',
+            text: truthy ? '✓ YES' : '✗ NO',
+            onclick: (ev) => { ev.stopPropagation(); applyVal(truthy ? 'NO' : 'YES'); },
+          }));
+        } else if (isNum) {
+          const step = Math.abs(numVal) >= 5000 ? 1000 : Math.abs(numVal) >= 500 ? 100 : Math.abs(numVal) >= 50 ? 10 : 1;
+          pill.append(
+            el('button', {
+              type: 'button', class: 'vs-ctrl-btn', title: `Decrease by ${step}`, text: '−',
+              onclick: (ev) => { ev.stopPropagation(); applyVal(Math.round((numVal - step) * 1000) / 1000); },
+            }),
+            el('span', {
+              class: 'vs-ctrl-val', title: 'Click to type a custom value', text: rawStr,
+              onclick: (ev) => {
+                ev.stopPropagation();
+                const next = window.prompt(`Set ${it.data.Var || it.label || 'Value'}:`, rawStr);
+                if (next !== null && next.trim() !== '') applyVal(next.trim());
+              },
+            }),
+            el('button', {
+              type: 'button', class: 'vs-ctrl-btn', title: `Increase by ${step}`, text: '+',
+              onclick: (ev) => { ev.stopPropagation(); applyVal(Math.round((numVal + step) * 1000) / 1000); },
+            }),
+          );
+        } else {
+          pill.append(el('span', { text: rawStr }));
+        }
+        dgLayer.append(pill);
+        continue;
+      }
+
+      // Prioritize live Result & Formula/Value so evaluated outputs always appear prominently on the badge
+      const priorityKeys = { Result: 0, Value: 1, Formula: 2, Status: 3, Progress: 4, Priority: 5 };
+      entries.sort(([a], [b]) => (priorityKeys[a] ?? 99) - (priorityKeys[b] ?? 99));
+      const summary = entries.slice(0, 2).map(([k, v]) => `${k}: ${v}`).join(' · ');
       const resVal = String(it.data.Result || '').toUpperCase();
       const resCls = resVal === 'YES' ? ' is-yes' : resVal === 'NO' ? ' is-no' : resVal === 'MAYBE' ? ' is-maybe' : '';
       dgLayer.append(el('span', {
         class: `vs-dg-pill${resCls}`,
         text: summary,
-        style: `left:${Math.round(px)}px;top:${Math.round(py)}px;transform:translate(-50%,2px) scale(${pillScale.toFixed(2)});transform-origin:top center`,
+        style: baseStyle,
       }));
     }
   }
