@@ -366,9 +366,19 @@ export function initVisioStudio(api) {
     render();
   }
 
+  function targetBoardForTemplate() {
+    let b = board();
+    if (b && b.items && b.items.length > 0 && typeof newBoard === 'function') {
+      newBoard();
+      b = board();
+    }
+    if (b) delete b._origLayout;
+    return b;
+  }
+
   function loadTemplate(tplId) {
     const tpl = makeTemplateItems(tplId, uid);
-    const b = board();
+    const b = targetBoardForTemplate();
     pushUndo();
     b.name = tpl.name;
     b.items = tpl.items;
@@ -378,7 +388,7 @@ export function initVisioStudio(api) {
     save();
     render();
     fitView();
-    setStatus(`Loaded Visio template: ${tpl.name}.`);
+    setStatus(`Opened Visio template on a clean page: ${tpl.name}.`);
   }
 
   function downloadVsdx() {
@@ -707,7 +717,7 @@ export function initVisioStudio(api) {
 
   function loadMindMapTemplate(kind) {
     const tpl = makeMindMapTemplate(kind, uid);
-    const b = board();
+    const b = targetBoardForTemplate();
     pushUndo();
     b.name = tpl.name;
     b.items = tpl.items;
@@ -719,7 +729,7 @@ export function initVisioStudio(api) {
     render();
     fitView();
     syncMindView();
-    setStatus(`Loaded MindManager template: ${tpl.name}.`);
+    setStatus(`Opened MindManager template on a clean page: ${tpl.name}.`);
   }
 
   function addMindSubtopic(label = 'Subtopic') {
@@ -889,7 +899,7 @@ export function initVisioStudio(api) {
 
   function loadLogicTemplate(kind) {
     const tpl = makeLogicTemplate(kind, uid);
-    const b = board();
+    const b = targetBoardForTemplate();
     pushUndo();
     b.name = tpl.name;
     b.items = tpl.items;
@@ -905,7 +915,7 @@ export function initVisioStudio(api) {
     fitView();
     syncMindView();
     syncLogicSimulator();
-    setStatus(`Loaded Logic Template: ${tpl.name} — click Simulate to walk YES / NO paths!`);
+    setStatus(`Opened Logic Template on a clean page: ${tpl.name} — click Simulate to walk YES / NO paths!`);
   }
 
   function startLogicSim() {
@@ -1038,7 +1048,7 @@ export function initVisioStudio(api) {
 
   function loadFormulaTemplate() {
     const tpl = makeFormulaLogicTemplate(uid);
-    const b = board();
+    const b = targetBoardForTemplate();
     pushUndo();
     b.name = tpl.name;
     b.items = tpl.items;
@@ -1052,7 +1062,7 @@ export function initVisioStudio(api) {
     fitView();
     syncMindView();
     syncLogicSimulator();
-    setStatus('Loaded Formula & Boolean Logic Lab (A=12, B=4 -> A+B, A×B, A/B, IF A>B). Edit Input A or B in Data pane to recalculate live!');
+    setStatus('Opened Formula & Boolean Logic Lab on a clean page (A=12, B=4 -> A+B, A×B, A/B, IF A>B).');
   }
 
   function snapshotOriginalLayout(b) {
