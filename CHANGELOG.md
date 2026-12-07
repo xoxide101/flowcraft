@@ -3,6 +3,14 @@
 The version lives here, in `CraftBoard.version` (`js/commands.js`), in the README
 and in the zip name. They should always say the same number.
 
+## 0.11.3
+
+- **The download now includes the engine.** The zip carries `wasm/` (Rust
+  crate, built `wbcraft_engine.wasm`, JS glue, smoke test and demo) so one
+  download has the app and the alpha library. Rust's `target/` is excluded from
+  packaging; `wasm/build.sh` rebuilds the artifact.
+- The app still does not load the engine; it remains a separate alpha package.
+
 ## 0.11.2
 
 - **The “latest” link was being served stale.** GitHub's `raw/main/...` path

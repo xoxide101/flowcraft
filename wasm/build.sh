@@ -15,9 +15,13 @@ fi
 
 rustup target add wasm32-unknown-unknown >/dev/null 2>&1 || true
 
+# Keep cargo's build output out of the app folder, so packaging never picks up
+# tens of megabytes of intermediate files.
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/.cache/wbcraft-engine-target}"
+
 cd "$here/engine"
 cargo build --release --target wasm32-unknown-unknown
-cp target/wasm32-unknown-unknown/release/wbcraft_engine.wasm "$here/dist/wbcraft_engine.wasm"
+cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/wbcraft_engine.wasm" "$here/dist/wbcraft_engine.wasm"
 
 bytes=$(wc -c < "$here/dist/wbcraft_engine.wasm")
 echo "built wasm/dist/wbcraft_engine.wasm (${bytes} bytes)"
