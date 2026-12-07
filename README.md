@@ -6,9 +6,10 @@ step, no dependencies, no server — open it and start writing.
 
 ## Download
 
-The current build is [build/wbcraft-0.5.0.zip](build/wbcraft-0.5.0.zip) (75 KB,
-SHA-256 `e469173baa628e1e9a8ee60d0aba4489fbf032e0d6ac7d86aed19855f877efc1`).
-Earlier builds sit beside it ([0.4.0](build/wbcraft-0.4.0.zip),
+The current build is [build/wbcraft-0.6.0.zip](build/wbcraft-0.6.0.zip) (76 KB,
+SHA-256 `4f8d4a150823d065630ed066152d34d5d3868f88cafd5a1963a6187cac504193`).
+Earlier builds sit beside it ([0.5.0](build/wbcraft-0.5.0.zip),
+[0.4.0](build/wbcraft-0.4.0.zip),
 [0.3.0](build/wbcraft-0.3.0.zip),
 [0.2.0](build/wbcraft-0.2.0.zip), [0.1.0](build/wbcraft-0.1.0.zip)), and
 [wbcraft-latest.zip](build/wbcraft-latest.zip) always holds the newest one.
@@ -54,7 +55,9 @@ CraftBoard.run('stack', { id: note.id, mode: 'back' });
 CraftBoard.run('board.save').json;   // a board file, in memory
 ```
 
-`export` gives a PNG data URL or the board JSON without downloading anything;
+`export` gives a PNG data URL or the board JSON without downloading anything
+(pass `ids` for just a selection), and the right-click menu can export the
+selection as a PNG;
 `share` and `import` move items between boards (and apps) as a self-contained
 packet. Commands, arguments and events:
 [docs/API.md](docs/API.md#in-the-page-windowcraftboard); the item rules and the

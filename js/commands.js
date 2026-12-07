@@ -302,7 +302,8 @@ export function installCommands(host) {
       const format = text(args.format, 'png');
       if (format === 'json') return commands['board.save'](args);
       if (format !== 'png') throw new Error('format must be png or json');
-      const png = await host.boardPng();
+      const ids = Array.isArray(args.ids) ? args.ids : [args.id].filter(Boolean);
+      const png = await host.boardPng(ids);
       return { format: 'png', width: png.width, height: png.height, name: png.name, dataUrl: png.dataUrl };
     },
 

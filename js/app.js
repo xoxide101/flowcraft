@@ -12,7 +12,7 @@ import {
 } from './vendor/sketch.js';
 import { startSync } from './sync.js?v=3';
 import { sampleBoard } from './samples.js?v=3';
-import { installCommands } from './commands.js?v=5';
+import { installCommands } from './commands.js?v=6';
 
 const NOTE_W = 190;
 const NOTE_H = 150;
@@ -382,7 +382,7 @@ function arrowEnds(a) {
   return null;
 }
 
-function contentBounds() {
+function contentBounds(only = null) {
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
@@ -394,6 +394,7 @@ function contentBounds() {
     if (y > maxY) maxY = y;
   };
   for (const it of board().items) {
+    if (only && !only.has(it.id)) continue;
     if (!sheetShown(layerOf(it))) continue;
     if (it.type === 'note' || it.type === 'box' || it.type === 'text' || it.type === 'image') {
       grow(it.x, it.y);
@@ -2640,6 +2641,7 @@ function menuGroupsAt(p, itemEl) {
   if (clipboard.length) actions.push({ label: 'Paste here', hint: '⌘V', action: pasteClipboard });
   if (sel.length) actions.push({ label: sel.length > 1 ? `Duplicate ${sel.length} items` : 'Duplicate', hint: '⌘D', action: duplicate });
   if (sel.length) actions.push({ label: 'Copy as items (JSON)', action: shareSelection });
+  if (sel.length) actions.push({ label: 'Export selection as PNG', action: exportSelection });
   if (sel.length) actions.push({ label: sel.length > 1 ? `Delete ${sel.length} items` : 'Delete', hint: '⌫', action: deleteSelection });
   if (actions.length) groups.push(actions);
 
@@ -2902,10 +2904,11 @@ function paintItems(ctx, b, items, images) {
 
 // One picture of the board, as a data URL, for the Export button and for
 // window.CraftBoard.run('export').
-async function boardPng() {
+async function boardPng(ids = null) {
   const b = board();
-  const bounds = contentBounds();
-  if (!bounds) throw new Error('nothing on this board to export yet');
+  const only = Array.isArray(ids) && ids.length ? new Set(ids) : null;
+  const bounds = contentBounds(only);
+  if (!bounds) throw new Error(only ? 'nothing selected to export' : 'nothing on this board to export yet');
 
   const pad = 70;
   const dpr = 2;
@@ -2924,12 +2927,12 @@ async function boardPng() {
   if (b.surface === 'cork') drawCork(ctx, bounds, pad, w, h);
 
   // hidden sheets stay out of the export, just as they are out of sight
-  const exportItems = b.items.filter((it) => sheetShown(layerOf(it)));
+  const exportItems = b.items.filter((it) => sheetShown(layerOf(it)) && (!only || only.has(it.id)));
 
   const imageSources = await loadItemImages(exportItems);
   paintItems(ctx, b, exportItems, imageSources);
 
-  return { dataUrl: canvas.toDataURL('image/png'), width: w, height: h, name: `${slug(b.name)}.png` };
+  return { dataUrl: canvas.toDataURL('image/png'), width: w, height: h, name: `${slug(b.name)}${only ? '-selection' : ''}.png` };
 }
 
 async function exportPng() {
@@ -2944,6 +2947,20 @@ async function exportPng() {
   a.download = `wbcraft-${png.name}`;
   a.click();
   setStatus(`Exported ${png.width}×${png.height} PNG.`);
+}
+
+async function exportSelection() {
+  let png;
+  try {
+    png = await boardPng([...selection]);
+  } catch {
+    return setStatus('Select something first — a selection export is just those items.');
+  }
+  const a = document.createElement('a');
+  a.href = png.dataUrl;
+  a.download = `wbcraft-${png.name}`;
+  a.click();
+  setStatus(`Exported ${png.width}×${png.height} PNG of the selection.`);
 }
 
 // The sheets are transparent, so a snapshot is a picture of what shows through

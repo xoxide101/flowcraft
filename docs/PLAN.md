@@ -105,6 +105,16 @@ Today a board has exactly three sheets and a `sheet` name. Make it a list:
   thousands of items; measure before changing anything.
 - Ink: pressure (already in the pen events) and a smoothing pass for fine tip.
 - Rust core only when a board we care about gets slow in the browser.
+- **Per-sheet worlds** (the next slice of step 1): a paper tint and container
+  group per added sheet, so `+` can add more than the three fixed ones.
+- **Export SVG** as well as PNG: notes, text, boxes and ink are vectors, so a
+  board can print sharp and be edited elsewhere.
+- A **command palette** (`?` or `:` ) that lists `CraftBoard` commands — the
+  command layer already exists, this is just a keyboard front door.
+- Packets with a **preview PNG** and a **Send to board…** menu item, so sharing
+  inside one browser is two clicks.
+- **Board timeline**: a named snapshot every so often, kept with the board, on
+  top of the existing undo stack.
 
 ## Decided, for the record
 
