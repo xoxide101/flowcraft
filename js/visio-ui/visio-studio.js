@@ -29,6 +29,12 @@ import {
   parseMarkdownOutline,
   exportHtml5Interactive,
 } from './mindmap-engine.js?v=2';
+import {
+  addYesNoBranch,
+  findEntryNode,
+  getOutgoingChoices,
+  makeLogicTemplate,
+} from './logic-engine.js?v=1';
 
 // Crisp monochrome Microsoft Office Fluent SVG icon paths (20x20 viewBox)
 const ICO = {
@@ -95,6 +101,8 @@ const ICO = {
   rules: '<path d="M11 3L5.5 11H10l-1 6 5.5-8H10z"/>',
   rollup: '<path d="M10 16V4.5M6 8.5L10 4.5l4 4"/><path d="M4 16h12"/>',
   html5: '<path d="M7 6L3.5 10 7 14M13 6l3.5 4-3.5 4M11 4.5l-2 11"/>',
+  play: '<path d="M6.5 4.5l9 5.5-9 5.5z"/>',
+  yesno: '<path d="M10 3.5l4.5 3.5-4.5 3.5-4.5-3.5z"/><path d="M14.5 7h2.5v8M5.5 7H3v8"/>',
 };
 
 function svgIco(name) {
@@ -741,6 +749,76 @@ export function initVisioStudio(api) {
     renderRibbon();
   }
 
+  // ------------------------------------------------------- Interactive YES / NO Logic Builder & Simulator
+  const sim = {
+    active: false,
+    currentId: null,
+    history: [], // [{ id, via }]
+  };
+
+  function runAddYesNo() {
+    const b = board();
+    const sel = [...getSelection()].map(itemById).filter((i) => i && i.type === 'box' && !i.container);
+    const src = sel[0];
+    if (!src) {
+      loadLogicTemplate('server');
+      return;
+    }
+    const res = addYesNoBranch(b.items, src.id, uid);
+    if (!res) return;
+    pushUndo();
+    for (const it of res.items) addItem(it);
+    setSelection([res.decisionId]);
+    save();
+    render();
+    setStatus('Added YES / NO boolean decision branch.');
+  }
+
+  function loadLogicTemplate(kind) {
+    const tpl = makeLogicTemplate(kind, uid);
+    const b = board();
+    pushUndo();
+    b.name = tpl.name;
+    b.items = tpl.items;
+    b.sheet = 'base';
+    for (const s of (b.sheets || [])) { if (s.kind !== 'board') s.shown = false; }
+    sim.active = false;
+    sim.currentId = null;
+    sim.history = [];
+    setSelection([]);
+    ui.mmView = 'map';
+    save();
+    render();
+    fitView();
+    syncMindView();
+    syncLogicSimulator();
+    setStatus(`Loaded Logic Template: ${tpl.name} — click Simulate to walk YES / NO paths!`);
+  }
+
+  function startLogicSim() {
+    const b = board();
+    const sel = [...getSelection()].map(itemById).filter((i) => i && i.type === 'box' && !i.container);
+    const entry = sel[0] || findEntryNode(b.items);
+    if (!entry) return setStatus('Add shapes or load a Logic Template to simulate.');
+    ui.mmView = 'map';
+    syncMindView();
+    sim.active = true;
+    sim.currentId = entry.id;
+    sim.history = [{ id: entry.id, via: '' }];
+    setSelection([entry.id]);
+    syncLogicSimulator();
+    renderRibbon();
+    setStatus(`Logic Simulator started at "${(entry.label || 'Start').replace(/\n/g, ' ')}".`);
+  }
+
+  function stopLogicSim() {
+    sim.active = false;
+    sim.currentId = null;
+    sim.history = [];
+    syncLogicSimulator();
+    renderRibbon();
+  }
+
   function runAutoLayout(dir) {
     pushUndo();
     const ok = autoLayoutItems(board().items, dir);
@@ -1029,6 +1107,17 @@ export function initVisioStudio(api) {
       );
     } else if (ui.tab === 'process') {
       ribbonBody.append(
+        grp('Boolean Logic',
+          rbtn('yesno', '+ YES / NO', runAddYesNo, { tip: 'Add a YES / NO decision diamond & color-coded branches from selected shape' }),
+          rbtn('play', sim.active ? 'Stop Sim' : 'Simulate', () => (sim.active ? stopLogicSim() : startLogicSim()), { primary: !sim.active, on: sim.active, tip: 'Walk through YES / NO logic paths live step-by-step' }),
+        ),
+        grp('Logic Templates',
+          stack(
+            sbtn('net', 'Web Traffic', () => loadLogicTemplate('traffic'), { tip: 'Web Traffic & Conversion Funnel (YES/NO)' }),
+            sbtn('rules', 'Server Logic', () => loadLogicTemplate('server'), { tip: 'Computer / Server Request Logic (Rate Limit -> Auth -> Cache)' }),
+          ),
+          rbtn('check', 'Go / No-Go', () => loadLogicTemplate('planner'), { tip: 'Project Go / No-Go Decision Planner' }),
+        ),
         grp('AutoConnect',
           rbtn('stepR', 'Add Step →', () => autoConnectNext('e', 'process')),
           rbtn('stepD', 'Add Step ↓', () => autoConnectNext('s', 'process')),
@@ -1036,7 +1125,7 @@ export function initVisioStudio(api) {
           rbtn('chain', 'Link Chain', linkSelectedChain, { tip: 'Connect 2+ selected objects in sequence' }),
         ),
         grp('Diagram Validation',
-          rbtn('check', 'Check Diagram', runValidate, { primary: true }),
+          rbtn('check', 'Check Diagram', runValidate),
           rbtn('swim', 'Swimlane', () => addFlow('swimlane')),
         ),
       );
@@ -1222,6 +1311,11 @@ export function initVisioStudio(api) {
       { label: 'Toggle AutoConnect Arrows', cat: 'View', run: () => { ui.showAutoConnect = !ui.showAutoConnect; syncAutoConnect(); renderRibbon(); } },
       { label: 'Export Shape Data CSV', cat: 'Data', run: exportShapeDataCsv },
       { label: 'Check Diagram (Validate)', cat: 'Process', run: runValidate },
+      { label: 'Add YES / NO Decision Branch', cat: 'Logic', run: runAddYesNo },
+      { label: 'Start YES / NO Logic Simulator', cat: 'Logic', run: startLogicSim },
+      { label: 'Template: Web Traffic Funnel (YES/NO)', cat: 'Logic', run: () => loadLogicTemplate('traffic') },
+      { label: 'Template: Server Request Logic (YES/NO)', cat: 'Logic', run: () => loadLogicTemplate('server') },
+      { label: 'Template: Project Go / No-Go Planner', cat: 'Logic', run: () => loadLogicTemplate('planner') },
       { label: 'Auto-Layout Top-Down', cat: 'Design', run: () => runAutoLayout('TB') },
       { label: 'Auto-Layout Left-Right', cat: 'Design', run: () => runAutoLayout('LR') },
       { label: 'Fit Window', cat: 'View', run: () => fitView() },
@@ -2079,6 +2173,107 @@ export function initVisioStudio(api) {
     }
   });
 
+  // ------------------------------------------------------- 5. Interactive YES / NO Logic Simulator Bar & Ring
+  const logicBar = el('div', { id: 'vs-logic-bar', role: 'region', 'aria-label': 'Boolean Logic Simulator', hidden: true });
+  const logicRing = el('div', { id: 'vs-logic-ring', 'aria-hidden': 'true', hidden: true });
+  logicBar.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+  stage.append(logicRing, logicBar);
+
+  function syncLogicSimulator() {
+    if (!sim.active || !sim.currentId) {
+      logicBar.hidden = true;
+      logicRing.hidden = true;
+      return;
+    }
+    const b = board();
+    const cur = itemById(sim.currentId);
+    if (!cur) {
+      stopLogicSim();
+      return;
+    }
+    const sc = b.view.scale || 1;
+    const pad = 6;
+    logicRing.hidden = false;
+    logicRing.style.left = `${Math.round(cur.x * sc + b.view.x - pad)}px`;
+    logicRing.style.top = `${Math.round(cur.y * sc + b.view.y - pad)}px`;
+    logicRing.style.width = `${Math.round((cur.w || 150) * sc + pad * 2)}px`;
+    logicRing.style.height = `${Math.round((cur.h || 60) * sc + pad * 2)}px`;
+
+    const choices = getOutgoingChoices(b.items, cur.id);
+    const curTitle = (cur.label || cur.text || 'Step').replace(/\n/g, ' ');
+    const btns = el('div', { class: 'vs-lg-btns' });
+
+    if (choices.length) {
+      for (const ch of choices) {
+        const prefix = ch.kind === 'yes' ? '✓ ' : ch.kind === 'no' ? '✗ ' : '';
+        btns.append(el('button', {
+          type: 'button',
+          class: `vs-lg-btn ${ch.kind}`,
+          title: `Go to: ${ch.targetLabel}`,
+          text: `${prefix}${ch.label}`,
+          onclick: () => {
+            sim.currentId = ch.toId;
+            sim.history.push({ id: ch.toId, via: ch.label });
+            setSelection([ch.toId]);
+            syncLogicSimulator();
+          },
+        }));
+      }
+    } else {
+      btns.append(el('span', { class: 'vs-ktag done', text: '✓ Outcome Reached' }));
+    }
+
+    if (sim.history.length > 1) {
+      btns.append(el('button', {
+        type: 'button',
+        class: 'vs-lg-btn',
+        text: '← Back',
+        onclick: () => {
+          sim.history.pop();
+          sim.currentId = sim.history[sim.history.length - 1].id;
+          setSelection([sim.currentId]);
+          syncLogicSimulator();
+        },
+      }));
+    }
+    btns.append(
+      el('button', {
+        type: 'button',
+        class: 'vs-lg-btn',
+        text: '↺ Restart',
+        onclick: () => {
+          const first = sim.history[0]?.id || findEntryNode(b.items)?.id;
+          if (!first) return;
+          sim.currentId = first;
+          sim.history = [{ id: first, via: '' }];
+          setSelection([first]);
+          syncLogicSimulator();
+        },
+      }),
+      el('button', {
+        type: 'button',
+        class: 'vs-lg-btn',
+        text: '✕ Stop',
+        onclick: stopLogicSim,
+      }),
+    );
+
+    const trailText = sim.history.map((h) => {
+      const node = itemById(h.id);
+      const lbl = (node?.label || node?.text || 'Step').replace(/\n/g, ' ');
+      return h.via ? `[${h.via}] → ${lbl}` : lbl;
+    }).join('  ');
+
+    logicBar.hidden = false;
+    logicBar.innerHTML = '';
+    logicBar.append(
+      el('span', { class: 'vs-lg-badge', text: 'Logic Sim' }),
+      el('span', { class: 'vs-lg-step', text: curTitle }),
+      btns,
+      el('div', { class: 'vs-lg-trail', text: `Path: ${trailText}` }),
+    );
+  }
+
   setTouchMode(ui.touchMode, true);
   renderRibbon();
   syncPageFrame();
@@ -2086,11 +2281,13 @@ export function initVisioStudio(api) {
   syncStatusBar();
   syncAutoConnect();
   syncDataBadges();
+  syncLogicSimulator();
   if (typeof ResizeObserver !== 'undefined') {
     new ResizeObserver(() => {
       syncRulers();
       syncAutoConnect();
       syncDataBadges();
+      syncLogicSimulator();
     }).observe(stage);
   }
 
@@ -2100,6 +2297,7 @@ export function initVisioStudio(api) {
       syncStatusBar();
       syncAutoConnect();
       syncDataBadges();
+      syncLogicSimulator();
       if (ui.rightOpen && ui.rightTab === 'map') renderRightBody();
     },
     syncSelection() {
