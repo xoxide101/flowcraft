@@ -24,7 +24,7 @@ import { SHAPE_PACKS, ALL_SHAPES, visioFlowPath } from './core/shapes.js?v=3';
 import { alignItems, distributeItems, matchSize } from './core/arrange.js?v=1';
 import { initStudioDock } from './core/studio-dock.js?v=2';
 import { initProTools } from './core/protools.js?v=2';
-import { initVisioStudio } from './visio-ui/visio-studio.js?v=17';
+import { initVisioStudio } from './visio-ui/visio-studio.js?v=18';
 
 const NOTE_W = 190;
 const NOTE_H = 150;
@@ -5010,9 +5010,11 @@ async function snapshotUnderlay() {
 
 // ------------------------------------------------------------------ boards
 
-function newBoard() {
-  const name = window.prompt('Name this board', `Board ${state.boards.length + 1}`);
-  if (name === null) return;
+function newBoard(presetName) {
+  const name = typeof presetName === 'string'
+    ? presetName
+    : window.prompt('Name this board', `Board ${state.boards.length + 1}`);
+  if (name === null) return null;
   const b = normaliseBoard({
     name: name.trim() || 'Untitled board',
     surface: board()?.surface || 'white',
@@ -5020,11 +5022,13 @@ function newBoard() {
   });
   state.boards.push(b);
   state.active = state.boards.length - 1;
+  boardIndex.invalidate();
   selection.clear();
   save();
   render();
   fitView();
   setStatus('New board ready. Press N and click to write.');
+  return b;
 }
 
 function renameBoard() {

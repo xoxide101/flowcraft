@@ -366,10 +366,10 @@ export function initVisioStudio(api) {
     render();
   }
 
-  function targetBoardForTemplate() {
+  function targetBoardForTemplate(defaultName = 'Diagram') {
     let b = board();
     if (b && b.items && b.items.length > 0 && typeof newBoard === 'function') {
-      newBoard();
+      newBoard(defaultName);
       b = board();
     }
     if (b) delete b._origLayout;
@@ -378,7 +378,7 @@ export function initVisioStudio(api) {
 
   function loadTemplate(tplId) {
     const tpl = makeTemplateItems(tplId, uid);
-    const b = targetBoardForTemplate();
+    const b = targetBoardForTemplate(tpl.name);
     pushUndo();
     b.name = tpl.name;
     b.items = tpl.items;
@@ -717,7 +717,7 @@ export function initVisioStudio(api) {
 
   function loadMindMapTemplate(kind) {
     const tpl = makeMindMapTemplate(kind, uid);
-    const b = targetBoardForTemplate();
+    const b = targetBoardForTemplate(tpl.name);
     pushUndo();
     b.name = tpl.name;
     b.items = tpl.items;
@@ -899,7 +899,7 @@ export function initVisioStudio(api) {
 
   function loadLogicTemplate(kind) {
     const tpl = makeLogicTemplate(kind, uid);
-    const b = targetBoardForTemplate();
+    const b = targetBoardForTemplate(tpl.name);
     pushUndo();
     b.name = tpl.name;
     b.items = tpl.items;
@@ -1048,7 +1048,7 @@ export function initVisioStudio(api) {
 
   function loadFormulaTemplate() {
     const tpl = makeFormulaLogicTemplate(uid);
-    const b = targetBoardForTemplate();
+    const b = targetBoardForTemplate(tpl.name);
     pushUndo();
     b.name = tpl.name;
     b.items = tpl.items;
