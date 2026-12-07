@@ -3147,9 +3147,46 @@ function renameBoard() {
   render();
 }
 
-function deleteBoard() {
+// A dialog of our own, not window.confirm: browsers ignore confirm() inside a
+// sandboxed frame (and after "prevent additional dialogs"), which made Close
+// board look like it hung.
+function askConfirm(message, okLabel = 'Delete') {
+  return new Promise((resolve) => {
+    const dlg = document.createElement('dialog');
+    dlg.className = 'confirm';
+    const text = document.createElement('p');
+    text.textContent = message;
+    const row = document.createElement('menu');
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'btn ghost';
+    cancel.textContent = 'Cancel';
+    const ok = document.createElement('button');
+    ok.type = 'button';
+    ok.className = 'btn';
+    ok.textContent = okLabel;
+    row.append(cancel, ok);
+    dlg.append(text, row);
+    document.body.append(dlg);
+    const finish = (value) => {
+      dlg.close();
+      dlg.remove();
+      resolve(value);
+    };
+    cancel.addEventListener('click', () => finish(false));
+    ok.addEventListener('click', () => finish(true));
+    dlg.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      finish(false);
+    });
+    dlg.showModal();
+    ok.focus();
+  });
+}
+
+async function deleteBoard() {
   if (state.boards.length === 1) {
-    if (!window.confirm('This is the only board. Clear everything on it?')) return;
+    if (!(await askConfirm('This is the only board. Clear everything on it?', 'Clear it'))) return;
     pushUndo();
     board().items = [];
     selection.clear();
@@ -3158,7 +3195,7 @@ function deleteBoard() {
     setStatus('Board cleared.');
     return;
   }
-  if (!window.confirm(`Delete “${board().name}”? Other boards stay.`)) return;
+  if (!(await askConfirm(`Delete “${board().name}”? Other boards stay.`))) return;
   state.boards.splice(state.active, 1);
   state.active = clamp(state.active, 0, state.boards.length - 1);
   selection.clear();

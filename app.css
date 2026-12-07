@@ -644,6 +644,15 @@ dialog textarea {
 }
 dialog textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
+dialog.confirm {
+  width: min(380px, calc(100vw - 40px));
+}
+dialog.confirm p {
+  margin: 0;
+  line-height: 1.5;
+  font-size: 13.5px;
+}
+
 dialog menu {
   display: flex;
   justify-content: flex-end;
