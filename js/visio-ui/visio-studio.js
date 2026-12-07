@@ -28,7 +28,7 @@ import {
   exportMarkdownOutline,
   parseMarkdownOutline,
   exportHtml5Interactive,
-} from './mindmap-engine.js?v=1';
+} from './mindmap-engine.js?v=2';
 
 // Crisp monochrome Microsoft Office Fluent SVG icon paths (20x20 viewBox)
 const ICO = {
@@ -1803,10 +1803,11 @@ export function initVisioStudio(api) {
       const px = (it.x + w / 2) * sc + b.view.x;
       const py = (it.y + h) * sc + b.view.y;
       const summary = entries.slice(0, 2).map(([k, v]) => `${k}: ${v}`).join(' · ');
+      const pillScale = Math.max(0.45, Math.min(1, sc));
       dgLayer.append(el('span', {
         class: 'vs-dg-pill',
         text: summary,
-        style: `left:${Math.round(px)}px;top:${Math.round(py)}px`,
+        style: `left:${Math.round(px)}px;top:${Math.round(py)}px;transform:translate(-50%,2px) scale(${pillScale.toFixed(2)});transform-origin:top center`,
       }));
     }
   }

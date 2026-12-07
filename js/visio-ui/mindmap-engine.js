@@ -221,13 +221,13 @@ export function layoutMindMap(items, mode = 'radial') {
     seen.add(node.id);
     const kids = node.mm?.collapsed ? [] : (children.get(node.id) || []);
     if (!kids.length) {
-      const h = (node.h || 46) + 22;
+      const h = (node.h || 46) + 36;
       subtreeH.set(node.id, h);
       return h;
     }
     let sum = 0;
     for (const k of kids) sum += calcH(k, seen);
-    const h = Math.max((node.h || 46) + 22, sum);
+    const h = Math.max((node.h || 46) + 36, sum);
     subtreeH.set(node.id, h);
     return h;
   };
