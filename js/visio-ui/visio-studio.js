@@ -60,6 +60,9 @@ const ICO = {
   star: '<path d="M10 3.5l2 4.2 4.5.6-3.3 3.2.8 4.5L10 13.8 6 16l.8-4.5-3.3-3.2 4.5-.6z"/>',
   layers: '<path d="M10 3.5L16.5 7 10 10.5 3.5 7zM3.5 10.5L10 14l6.5-3.5M3.5 14L10 17.5 16.5 14"/>',
   theme: '<circle cx="10" cy="10" r="6.5"/><path d="M10 3.5v13a6.5 6.5 0 0 0 0-13z" fill="currentColor"/>',
+  rotate: '<path d="M15.5 8.5A6 6 0 1 0 16 12"/><path d="M15.5 4.5v4h-4"/>',
+  comment: '<path d="M3.5 4.5h13v8.5h-7l-3.5 3v-3h-2.5z"/>',
+  commit: '<path d="M5 10.5l3.5 3.5L15.5 6.5"/><path d="M4 16h12"/>',
 };
 
 function svgIco(name) {
@@ -129,6 +132,14 @@ export function initVisioStudio(api) {
     duplicateSelection,
     deleteSelection,
     reorderSelection,
+    shapePacks = [],
+    allShapes = {},
+    setSheet,
+    toggleSheet,
+    copySelectionToSheet,
+    moveSelectionToSheet,
+    commitSheetToBoard,
+    carrySheetToHolder,
   } = api;
 
   const ui = {
@@ -140,14 +151,85 @@ export function initVisioStudio(api) {
     landscape: true,
     rightOpen: false,
     rightTab: 'format',
+    touchMode: false,
   };
 
   document.body.classList.add('visio-studio');
 
-  // ------------------------------------------------------- 1. Office Menu Bar + Ribbon
+  // ------------------------------------------------------- 0. Touch / Slim Desktop Mode Toggle
+  function readSavedTouch() {
+    try {
+      const saved = localStorage.getItem('flowcraft.touch');
+      if (saved === '1') return true;
+      if (saved === '0') return false;
+    } catch {}
+    return Boolean(window.matchMedia?.('(pointer: coarse)')?.matches && window.innerWidth <= 900);
+  }
+  ui.touchMode = readSavedTouch();
+
+  const touchBtn = el('button', {
+    type: 'button',
+    id: 'vs-touch-toggle',
+    'aria-pressed': String(ui.touchMode),
+    title: 'Toggle Touch Mode (spacious touch controls vs. slim desktop ribbon)',
+    onclick: () => setTouchMode(!ui.touchMode),
+  },
+    el('span', { class: 'vs-touch-dot', 'aria-hidden': 'true' }),
+    el('span', { text: 'TOUCH' }),
+  );
+
+  function setTouchMode(on, silent = false) {
+    ui.touchMode = Boolean(on);
+    document.body.classList.toggle('vs-touch', ui.touchMode);
+    touchBtn.classList.toggle('on', ui.touchMode);
+    touchBtn.setAttribute('aria-pressed', String(ui.touchMode));
+    try { localStorage.setItem('flowcraft.touch', ui.touchMode ? '1' : '0'); } catch {}
+    requestAnimationFrame(() => {
+      updateRibbonArrows();
+      updateTabArrows();
+      syncRulers();
+    });
+    if (!silent) setStatus(ui.touchMode ? 'Touch Mode ON — spacious touch controls enabled.' : 'Touch Mode OFF — slim desktop Office ribbon enabled.');
+  }
+
+  // ------------------------------------------------------- 1. Office Menu Bar + Ribbon (< > Scroll Chevrons, No Scrollbars)
   const ribbonShell = el('section', { id: 'vs-ribbon-shell', 'aria-label': 'Visio Ribbon' });
+  const tabBarWrap = el('div', { id: 'vs-tabbar-wrap' });
+  const tabPrev = el('button', { type: 'button', id: 'vs-tab-prev', class: 'vs-tab-scroll', 'aria-label': 'Scroll tabs left', text: '‹', hidden: true });
+  const tabNext = el('button', { type: 'button', id: 'vs-tab-next', class: 'vs-tab-scroll', 'aria-label': 'Scroll tabs right', text: '›', hidden: true });
   const tabBar = el('nav', { id: 'vs-tabbar', role: 'tablist', 'aria-label': 'Office menu tabs' });
+  tabBarWrap.append(tabPrev, tabBar, tabNext);
+
+  const ribbonWrap = el('div', { id: 'vs-ribbon-wrap' });
+  const ribPrev = el('button', { type: 'button', id: 'vs-rib-prev', class: 'vs-scroll-btn prev', 'aria-label': 'Scroll ribbon left', text: '‹', hidden: true });
+  const ribNext = el('button', { type: 'button', id: 'vs-rib-next', class: 'vs-scroll-btn next', 'aria-label': 'Scroll ribbon right', text: '›', hidden: true });
   const ribbonBody = el('div', { id: 'vs-ribbon', role: 'toolbar', 'aria-label': 'Ribbon commands' });
+  ribbonWrap.append(ribPrev, ribbonBody, ribNext);
+
+  function wireScrollChevrons(scroller, prevBtn, nextBtn, step) {
+    const update = () => {
+      const overflow = scroller.scrollWidth - scroller.clientWidth > 4;
+      prevBtn.hidden = !overflow || scroller.scrollLeft <= 2;
+      nextBtn.hidden = !overflow || scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 2;
+    };
+    prevBtn.addEventListener('click', () => {
+      scroller.scrollBy({ left: -step, behavior: 'smooth' });
+      setTimeout(update, 260);
+    });
+    nextBtn.addEventListener('click', () => {
+      scroller.scrollBy({ left: step, behavior: 'smooth' });
+      setTimeout(update, 260);
+    });
+    scroller.addEventListener('scroll', update, { passive: true });
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(update).observe(scroller);
+    }
+    window.addEventListener('resize', update, { passive: true });
+    return update;
+  }
+
+  const updateRibbonArrows = wireScrollChevrons(ribbonBody, ribPrev, ribNext, 240);
+  const updateTabArrows = wireScrollChevrons(tabBar, tabPrev, tabNext, 160);
 
   const TABS = [
     ['file', 'File'],
@@ -156,8 +238,21 @@ export function initVisioStudio(api) {
     ['design', 'Design'],
     ['data', 'Data'],
     ['process', 'Process'],
+    ['review', 'Review'],
     ['view', 'View'],
   ];
+
+  function rotateSelection(delta = 90) {
+    const sel = [...getSelection()].map(itemById).filter((i) => i && (i.type === 'box' || i.type === 'note' || i.type === 'text' || i.type === 'image'));
+    if (!sel.length) return setStatus('Select a shape or note to rotate.');
+    pushUndo();
+    for (const it of sel) {
+      it.angle = (((Number(it.angle) || 0) + delta) % 360 + 360) % 360;
+    }
+    save();
+    render();
+    setStatus(`Rotated selection ${delta > 0 ? '+' : ''}${delta}°.`);
+  }
 
   function applyTheme(theme) {
     const b = board();
@@ -395,9 +490,12 @@ export function initVisioStudio(api) {
       }),
     );
 
-    ribbonBody.hidden = ui.ribbonCollapsed;
+    ribbonWrap.hidden = ui.ribbonCollapsed;
     ribbonBody.innerHTML = '';
-    if (ui.ribbonCollapsed) return;
+    if (ui.ribbonCollapsed) {
+      requestAnimationFrame(updateTabArrows);
+      return;
+    }
 
     if (ui.tab === 'file') {
       ribbonBody.append(
@@ -486,7 +584,11 @@ export function initVisioStudio(api) {
           ),
           stack(
             sbtn('size', 'Match Size', () => runArrange('match', 'both')),
+            sbtn('rotate', 'Rotate 90°', () => rotateSelection(90)),
+          ),
+          stack(
             sbtn('front', 'Bring Front', () => reorderSelection('front')),
+            sbtn('back', 'Send Back', () => reorderSelection('back')),
           ),
         ),
       );
@@ -584,6 +686,41 @@ export function initVisioStudio(api) {
           rbtn('swim', 'Swimlane', () => addFlow('swimlane')),
         ),
       );
+    } else if (ui.tab === 'review') {
+      const b = board();
+      const activeSheet = b?.sheet || 'base';
+      ribbonBody.append(
+        grp('Comments',
+          rbtn('comment', 'Callout', () => addFlow('callout')),
+          rbtn('rect', 'Sticky Note', () => addMaterial('note')),
+        ),
+        grp('Tracing Paper & Film',
+          rbtn('page', 'Tracing Paper', () => {
+            if (toggleSheet) toggleSheet('tracing', true);
+            if (setSheet) setSheet('tracing');
+            renderRibbon();
+          }, { on: activeSheet === 'tracing', tip: 'Sketch review feedback on Tracing Paper without altering the main board' }),
+          rbtn('layers', 'Clear Film', () => {
+            if (toggleSheet) toggleSheet('film', true);
+            if (setSheet) setSheet('film');
+            renderRibbon();
+          }, { on: activeSheet === 'film', tip: 'Overlay annotations on Clear Film' }),
+          rbtn('rect', 'Base Board', () => {
+            if (setSheet) setSheet('base');
+            renderRibbon();
+          }, { on: activeSheet === 'base' }),
+        ),
+        grp('Commit to Board',
+          stack(
+            sbtn('dup', 'Copy → Board', () => copySelectionToSheet?.('base'), { tip: 'Copy selected overlay items onto the main board' }),
+            sbtn('commit', 'Move → Board', () => moveSelectionToSheet?.('base'), { tip: 'Move selected overlay items onto the main board' }),
+          ),
+          stack(
+            sbtn('check', 'Commit Sheet', () => commitSheetToBoard?.(activeSheet !== 'base' ? activeSheet : 'tracing', 'copy'), { tip: 'Copy all items on the current overlay sheet onto the board' }),
+            sbtn('star', 'Carry Sheet', () => carrySheetToHolder?.(activeSheet !== 'base' ? activeSheet : 'tracing'), { tip: 'Save overlay sheet into My Holder to reuse on other boards' }),
+          ),
+        ),
+      );
     } else if (ui.tab === 'view') {
       ribbonBody.append(
         grp('Show',
@@ -604,6 +741,10 @@ export function initVisioStudio(api) {
         ),
       );
     }
+    requestAnimationFrame(() => {
+      updateRibbonArrows();
+      updateTabArrows();
+    });
   }
 
   function addQuickProp(k, v) {
@@ -619,11 +760,166 @@ export function initVisioStudio(api) {
     setStatus(`Added Shape Data field "${k}".`);
   }
 
-  ribbonShell.append(tabBar, ribbonBody);
+  ribbonShell.append(tabBarWrap, ribbonWrap);
   const topbar = document.querySelector('header.topbar');
   if (topbar && topbar.parentNode) {
     topbar.parentNode.insertBefore(ribbonShell, topbar.nextSibling);
   }
+
+  // Mount Circular TOUCH Toggle in Titlebar
+  const topActions = topbar?.querySelector('.top-actions');
+  if (topActions) {
+    topActions.insertBefore(touchBtn, topActions.firstChild);
+  }
+
+  // Mount Office "Tell me what you want to do" Quick-Search (Alt+Q / Ctrl+K)
+  const tellMeWrap = el('div', { id: 'vs-tellme-wrap' });
+  const tellMeIconWrap = document.createElement('span');
+  tellMeIconWrap.innerHTML = '<svg id="vs-tellme-ico" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4 4"/></svg>';
+  const tellMeInput = el('input', {
+    id: 'vs-tellme',
+    type: 'search',
+    autocomplete: 'off',
+    placeholder: 'Tell me what you want to do... (Alt+Q)',
+    'aria-label': 'Tell me what you want to do',
+  });
+  const tellMePop = el('div', { id: 'vs-tellme-pop', role: 'listbox', hidden: true });
+  tellMeWrap.append(tellMeIconWrap.firstChild, tellMeInput, tellMePop);
+  const toolsArea = topbar?.querySelector('.tools');
+  if (toolsArea) toolsArea.append(tellMeWrap);
+
+  function buildTellMeCatalog() {
+    const entries = [
+      { label: 'Save Visio (.vsdx)', cat: 'File', run: downloadVsdx },
+      { label: 'Open Visio (.vsdx) or JSON', cat: 'File', run: () => openBoardFile() },
+      { label: 'Export SVG', cat: 'Export', run: () => exportSvg() },
+      { label: 'Export PNG', cat: 'Export', run: () => exportPng() },
+      { label: 'Export Shape Data CSV', cat: 'Data', run: exportShapeDataCsv },
+      { label: 'Check Diagram (Validate)', cat: 'Process', run: runValidate },
+      { label: 'Auto-Layout Top-Down', cat: 'Design', run: () => runAutoLayout('TB') },
+      { label: 'Auto-Layout Left-Right', cat: 'Design', run: () => runAutoLayout('LR') },
+      { label: 'Fit Window', cat: 'View', run: () => fitView() },
+      { label: 'Format Shape Pane', cat: 'Pane', run: () => openRightPane('format') },
+      { label: 'Shape Data Pane', cat: 'Pane', run: () => openRightPane('data') },
+      { label: 'Pan & Zoom Minimap', cat: 'Pane', run: () => openRightPane('map') },
+      { label: 'Toggle Touch Mode', cat: 'Mode', run: () => setTouchMode(!ui.touchMode) },
+      { label: 'Toggle Rulers', cat: 'View', run: () => { ui.showRulers = !ui.showRulers; syncRulers(); renderRibbon(); } },
+      { label: 'Toggle Page Sheet', cat: 'View', run: () => { ui.showPageFrame = !ui.showPageFrame; syncPageFrame(); renderRibbon(); } },
+      { label: 'Rotate Selection 90°', cat: 'Arrange', run: () => rotateSelection(90) },
+      { label: 'Align Left', cat: 'Arrange', run: () => runArrange('align', 'left') },
+      { label: 'Align Center', cat: 'Arrange', run: () => runArrange('align', 'center') },
+      { label: 'Align Top', cat: 'Arrange', run: () => runArrange('align', 'top') },
+      { label: 'Align Middle', cat: 'Arrange', run: () => runArrange('align', 'middle') },
+      { label: 'Distribute Horizontally', cat: 'Arrange', run: () => runArrange('dist', 'h') },
+      { label: 'Distribute Vertically', cat: 'Arrange', run: () => runArrange('dist', 'v') },
+      { label: 'Match Size', cat: 'Arrange', run: () => runArrange('match', 'both') },
+      { label: 'Tracing Paper Overlay', cat: 'Review', run: () => { toggleSheet?.('tracing', true); setSheet?.('tracing'); renderRibbon(); } },
+      { label: 'Clear Film Overlay', cat: 'Review', run: () => { toggleSheet?.('film', true); setSheet?.('film'); renderRibbon(); } },
+      { label: 'Template: Flowchart', cat: 'Template', run: () => loadTemplate('flowchart') },
+      { label: 'Template: Swimlanes', cat: 'Template', run: () => loadTemplate('swimlane') },
+      { label: 'Template: Network Diagram', cat: 'Template', run: () => loadTemplate('network') },
+      { label: 'Template: Org Chart', cat: 'Template', run: () => loadTemplate('orgchart') },
+      { label: 'Template: UML Architecture', cat: 'Template', run: () => loadTemplate('uml') },
+    ];
+    for (const t of VISIO_THEMES) {
+      entries.push({ label: `Theme: ${t.name}`, cat: 'Theme', run: () => applyTheme(t) });
+    }
+    if (Array.isArray(shapePacks) && shapePacks.length) {
+      for (const pack of shapePacks) {
+        for (const [id, name] of pack.shapes || []) {
+          entries.push({ label: `Add Shape: ${name}`, cat: pack.name || 'Shape', run: () => addFlow(id) });
+        }
+      }
+    } else if (allShapes && typeof allShapes === 'object') {
+      for (const [id, name] of Object.entries(allShapes)) {
+        entries.push({ label: `Add Shape: ${name}`, cat: 'Shape', run: () => addFlow(id) });
+      }
+    }
+    return entries;
+  }
+
+  let tmMatches = [];
+  let tmIdx = 0;
+
+  function renderTellMe() {
+    const q = tellMeInput.value.trim().toLowerCase();
+    const all = buildTellMeCatalog();
+    tmMatches = q
+      ? all.filter((e) => e.label.toLowerCase().includes(q) || e.cat.toLowerCase().includes(q)).slice(0, 12)
+      : all.slice(0, 10);
+    tmIdx = Math.min(tmIdx, Math.max(0, tmMatches.length - 1));
+    tellMePop.innerHTML = '';
+    if (!tmMatches.length) {
+      tellMePop.append(el('div', { class: 'vs-tm-item', text: 'No matching Visio commands or shapes' }));
+    } else {
+      tmMatches.forEach((m, i) => {
+        const btn = el('button', {
+          type: 'button',
+          class: 'vs-tm-item' + (i === tmIdx ? ' active' : ''),
+          onmousedown: (ev) => {
+            ev.preventDefault();
+            execTellMe(m);
+          },
+        },
+          el('span', { text: m.label }),
+          el('span', { class: 'vs-tm-cat', text: m.cat }),
+        );
+        tellMePop.append(btn);
+      });
+    }
+    tellMePop.hidden = false;
+  }
+
+  function execTellMe(entry) {
+    tellMePop.hidden = true;
+    tellMeInput.value = '';
+    tellMeInput.blur();
+    if (entry && entry.run) entry.run();
+  }
+
+  tellMeInput.addEventListener('focus', () => { tmIdx = 0; renderTellMe(); });
+  tellMeInput.addEventListener('input', () => { tmIdx = 0; renderTellMe(); });
+  tellMeInput.addEventListener('blur', () => { setTimeout(() => { tellMePop.hidden = true; }, 120); });
+  tellMeInput.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (tmMatches.length) { tmIdx = (tmIdx + 1) % tmMatches.length; renderTellMe(); }
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (tmMatches.length) { tmIdx = (tmIdx - 1 + tmMatches.length) % tmMatches.length; renderTellMe(); }
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (tmMatches[tmIdx]) execTellMe(tmMatches[tmIdx]);
+    } else if (e.key === 'Escape') {
+      tellMePop.hidden = true;
+      tellMeInput.blur();
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if ((e.altKey && (e.key === 'q' || e.key === 'Q')) || ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K'))) {
+      e.preventDefault();
+      tellMeInput.focus();
+      tellMeInput.select();
+    }
+  });
+
+  // Live Cursor X, Y Coordinate Readout in Statusbar
+  const coordsEl = el('span', { id: 'vs-coords', text: 'X: 0  Y: 0', 'aria-label': 'Cursor coordinates' });
+  const statusBar = document.querySelector('.statusbar');
+  if (statusBar) {
+    const zoomGroup = statusBar.querySelector('.zoom');
+    if (zoomGroup) statusBar.insertBefore(coordsEl, zoomGroup);
+    else statusBar.append(coordsEl);
+  }
+  stage.addEventListener('pointermove', (e) => {
+    const b = board();
+    if (!b) return;
+    const sr = stage.getBoundingClientRect();
+    const wx = Math.round((e.clientX - sr.left - b.view.x) / (b.view.scale || 1));
+    const wy = Math.round((e.clientY - sr.top - b.view.y) / (b.view.scale || 1));
+    coordsEl.textContent = `X: ${wx}  Y: ${wy}`;
+  }, { passive: true });
 
   // ------------------------------------------------------- 2. Live Rulers & Page Sheet Frame
   const rulerH = el('canvas', { id: 'vs-ruler-h', height: '20', 'aria-hidden': 'true' });
@@ -854,6 +1150,7 @@ export function initVisioStudio(api) {
     );
   }
 
+  setTouchMode(ui.touchMode, true);
   renderRibbon();
   syncPageFrame();
   syncRulers();
@@ -871,5 +1168,6 @@ export function initVisioStudio(api) {
     },
     downloadVsdx,
     openRightPane,
+    setTouchMode,
   };
 }

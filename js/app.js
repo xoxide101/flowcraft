@@ -20,11 +20,11 @@ import { saveToIDB, loadFromIDB } from './core/storage.js?v=1';
 import {
   shapePorts, portPoint, nearestPort, bestPortPair, routeOrthogonal, computeSnapGuides, itemRect,
 } from './core/geometry.js?v=1';
-import { SHAPE_PACKS, ALL_SHAPES, visioFlowPath } from './core/shapes.js?v=1';
+import { SHAPE_PACKS, ALL_SHAPES, visioFlowPath } from './core/shapes.js?v=2';
 import { alignItems, distributeItems, matchSize } from './core/arrange.js?v=1';
 import { initStudioDock } from './core/studio-dock.js?v=1';
 import { initProTools } from './core/protools.js?v=1';
-import { initVisioStudio } from './visio-ui/visio-studio.js?v=2';
+import { initVisioStudio } from './visio-ui/visio-studio.js?v=3';
 
 const NOTE_W = 190;
 const NOTE_H = 150;
@@ -6337,6 +6337,14 @@ visioStudio = initVisioStudio({
   duplicateSelection: duplicate,
   deleteSelection,
   reorderSelection,
+  shapePacks: SHAPE_PACKS,
+  allShapes: ALL_SHAPES,
+  setSheet,
+  toggleSheet,
+  copySelectionToSheet,
+  moveSelectionToSheet,
+  commitSheetToBoard,
+  carrySheetToHolder,
 });
 
 // Hydrate from IndexedDB if newer/larger boards are stored there (non-blocking)
