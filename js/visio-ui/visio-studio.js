@@ -41,6 +41,12 @@ import {
   makeFormulaLogicTemplate,
   buildTruthTable,
 } from '../core/logic.js?v=2';
+import {
+  buildGroupExplorerModel,
+  createGroupAroundItems,
+  ungroupContainer,
+  itemLabel,
+} from '../core/groups.js?v=1';
 
 // Crisp monochrome Microsoft Office Fluent SVG icon paths (20x20 viewBox)
 const ICO = {
@@ -1221,6 +1227,242 @@ export function initVisioStudio(api) {
     draw();
   }
 
+  function groupSelectedItems() {
+    const b = board();
+    const selIds = [...getSelection()];
+    if (!selIds.length) return setStatus('Select 1 or more shapes, notes, or papers to group.');
+    const name = window.prompt('Group name:', `Group ${(b.items.filter((i) => i.container).length) + 1}`);
+    if (name === null) return;
+    const res = createGroupAroundItems(b.items, selIds, uid, name.trim() || 'Group');
+    if (!res) return setStatus('Select shapes or notes to wrap in a Group.');
+    pushUndo();
+    b.items.unshift(res.groupBox);
+    setSelection([res.groupBox.id]);
+    save();
+    render();
+    setStatus(`Created group "${res.groupBox.label}" containing ${res.memberIds.length} item${res.memberIds.length === 1 ? '' : 's'}.`);
+  }
+
+  function ungroupSelected(explicitId = null) {
+    const b = board();
+    const targetId = explicitId || [...getSelection()].find((id) => {
+      const it = itemById(id);
+      return it && (it.container || it.shape === 'swimlane' || it.material === 'fileFolder');
+    });
+    if (!targetId) return setStatus('Select a Group container to ungroup.');
+    const grpItem = itemById(targetId);
+    pushUndo();
+    const { nextItems, releasedIds } = ungroupContainer(b.items, targetId);
+    b.items = nextItems;
+    setSelection(releasedIds);
+    save();
+    render();
+    setStatus(`Ungrouped "${grpItem?.label || 'Group'}" — released ${releasedIds.length} item${releasedIds.length === 1 ? '' : 's'}.`);
+  }
+
+  function openGroupExplorer(initialTarget = '__all_links__') {
+    let selectedKey = initialTarget;
+    let query = '';
+    mmViewEl.hidden = false;
+
+    const draw = () => {
+      const b = board();
+      const model = buildGroupExplorerModel(b.items);
+      const q = query.trim().toLowerCase();
+      mmViewEl.innerHTML = '';
+
+      const searchIn = el('input', {
+        type: 'search',
+        class: 'vs-num',
+        style: 'width:210px;height:26px;',
+        placeholder: 'Filter groups, items, links…',
+        value: query,
+      });
+      searchIn.addEventListener('input', () => {
+        query = searchIn.value;
+        draw();
+        const nextInp = mmViewEl.querySelector('input[type="search"]');
+        if (nextInp) { nextInp.focus(); nextInp.setSelectionRange(query.length, query.length); }
+      });
+
+      const bar = el('div', { class: 'vs-mm-bar' },
+        el('div', { class: 'vs-mm-title', text: `Group & Connection Explorer — ${b.name || 'Board'}` }),
+        el('div', { class: 'vs-mm-pills' },
+          searchIn,
+          el('button', { type: 'button', class: 'fc-pack-tab', text: '+ Group Selected', onclick: () => { groupSelectedItems(); draw(); } }),
+          el('button', { type: 'button', class: 'fc-pack-tab on', text: '✕ Visio View', onclick: () => { mmViewEl.hidden = true; } }),
+        ),
+      );
+
+      // Left Tree Pane
+      const tree = el('div', { class: 'vs-exp-tree' });
+      tree.append(
+        el('button', {
+          type: 'button',
+          class: 'vs-exp-node' + (selectedKey === '__all_links__' ? ' on' : ''),
+          onclick: () => { selectedKey = '__all_links__'; draw(); },
+        }, el('span', { text: '🔗 All Connections' }), el('span', { class: 'vs-ktag', text: String(model.links.length) })),
+      );
+
+      for (const g of model.groups) {
+        const members = model.membersByGroup.get(g.id) || [];
+        const gName = itemLabel(g);
+        const matchG = !q || gName.toLowerCase().includes(q) || members.some((m) => itemLabel(m).toLowerCase().includes(q));
+        if (!matchG) continue;
+        tree.append(
+          el('button', {
+            type: 'button',
+            class: 'vs-exp-node' + (selectedKey === g.id ? ' on' : ''),
+            onclick: () => { selectedKey = g.id; draw(); },
+          }, el('span', { text: `📁 ${gName}` }), el('span', { class: 'vs-ktag', text: String(members.length) })),
+        );
+        for (const m of members) {
+          const mName = itemLabel(m);
+          if (q && !mName.toLowerCase().includes(q) && !gName.toLowerCase().includes(q)) continue;
+          tree.append(
+            el('button', {
+              type: 'button',
+              class: 'vs-exp-node vs-exp-child' + (selectedKey === m.id ? ' on' : ''),
+              onclick: () => { selectedKey = m.id; draw(); },
+            }, el('span', { text: `▪ ${mName}` }), el('span', { class: 'vs-ktag', text: m.shape || m.material || m.type })),
+          );
+        }
+      }
+
+      const visUngrouped = model.ungrouped.filter((u) => !q || itemLabel(u).toLowerCase().includes(q));
+      if (visUngrouped.length) {
+        tree.append(el('div', { class: 'vs-exp-sec', text: `Ungrouped (${visUngrouped.length})` }));
+        for (const u of visUngrouped) {
+          tree.append(
+            el('button', {
+              type: 'button',
+              class: 'vs-exp-node' + (selectedKey === u.id ? ' on' : ''),
+              onclick: () => { selectedKey = u.id; draw(); },
+            }, el('span', { text: `📄 ${itemLabel(u)}` }), el('span', { class: 'vs-ktag', text: u.shape || u.material || u.type })),
+          );
+        }
+      }
+
+      // Right Detail Pane
+      const detail = el('div', { class: 'vs-exp-detail' });
+      const selectedItem = model.byId.get(selectedKey);
+      const isSelectedGroup = selectedItem && model.membersByGroup.has(selectedItem.id);
+
+      if (selectedKey === '__all_links__' || !selectedItem) {
+        if (model.groupConnections.length) {
+          detail.append(el('div', { class: 'vs-exp-sec', text: `Cross-Group Connections (${model.groupConnections.length})` }));
+          for (const ge of model.groupConnections) {
+            const lbls = ge.links.map((l) => l.label).filter(Boolean).join(', ');
+            detail.append(el('div', { class: 'vs-exp-row' },
+              el('span', { text: `📁 ${ge.fromGroupLabel}  →  📁 ${ge.toGroupLabel}${lbls ? ` (${lbls})` : ''}` }),
+              el('span', { class: 'vs-ktag', text: `${ge.links.length} link${ge.links.length === 1 ? '' : 's'}` }),
+            ));
+          }
+        }
+        detail.append(el('div', { class: 'vs-exp-sec', text: `All Connections (${model.links.length})` }));
+        if (!model.links.length) {
+          detail.append(el('p', { class: 'fc-dock-tip', text: 'No connections on this page yet.' }));
+        } else {
+          for (const l of model.links) {
+            if (q && !`${l.fromLabel} ${l.label} ${l.toLabel} ${l.fromGroupLabel || ''} ${l.toGroupLabel || ''}`.toLowerCase().includes(q)) continue;
+            const fromTag = l.fromGroupLabel ? `[${l.fromGroupLabel}] ${l.fromLabel}` : l.fromLabel;
+            const toTag = l.toGroupLabel ? `[${l.toGroupLabel}] ${l.toLabel}` : l.toLabel;
+            detail.append(el('div', { class: 'vs-exp-row' },
+              el('span', { text: `${fromTag}  —${l.label ? ` ${l.label} ` : ''}→  ${toTag}` }),
+              el('button', { type: 'button', class: 'fc-mini-pill', text: 'Focus', onclick: () => focusTopicOnMap(l.fromId) }),
+            ));
+          }
+        }
+      } else if (isSelectedGroup) {
+        const members = model.membersByGroup.get(selectedItem.id) || [];
+        const inc = (model.incomingByItem.get(selectedItem.id) || []).filter((l) => l.fromGroupId !== selectedItem.id);
+        const out = (model.outgoingByItem.get(selectedItem.id) || []).filter((l) => l.toGroupId !== selectedItem.id);
+
+        detail.append(
+          el('div', { class: 'vs-mm-title', text: `📁 ${itemLabel(selectedItem)}` }),
+          el('div', { class: 'vs-exp-actions' },
+            el('button', { type: 'button', class: 'fc-mini-pill on', text: 'Focus on Canvas', onclick: () => focusTopicOnMap(selectedItem.id) }),
+            el('button', { type: 'button', class: 'fc-mini-pill', text: 'Select All Inside', onclick: () => { mmViewEl.hidden = true; setSelection([selectedItem.id, ...members.map((m) => m.id)]); } }),
+            el('button', {
+              type: 'button', class: 'fc-mini-pill', text: 'Rename',
+              onclick: () => {
+                const next = window.prompt('Rename group:', selectedItem.label || '');
+                if (next !== null && next.trim()) { pushUndo(); selectedItem.label = next.trim(); save(); render(); draw(); }
+              },
+            }),
+            el('button', { type: 'button', class: 'fc-mini-pill', text: 'Ungroup', onclick: () => { ungroupSelected(selectedItem.id); selectedKey = '__all_links__'; draw(); } }),
+          ),
+          el('div', { class: 'vs-exp-sec', text: `Contains (${members.length} item${members.length === 1 ? '' : 's'})` }),
+        );
+        if (!members.length) {
+          detail.append(el('p', { class: 'fc-dock-tip', text: 'This group is empty — drag shapes inside it or use Move to Group.' }));
+        } else {
+          for (const m of members) {
+            detail.append(el('div', { class: 'vs-exp-row' },
+              el('span', { style: 'cursor:pointer;font-weight:600;', text: itemLabel(m), onclick: () => { selectedKey = m.id; draw(); } }),
+              el('span', { class: 'vs-mm-pills' },
+                el('button', { type: 'button', class: 'fc-mini-pill', text: 'Focus', onclick: () => focusTopicOnMap(m.id) }),
+                el('button', {
+                  type: 'button', class: 'fc-mini-pill', text: 'Remove', title: 'Detach from this group',
+                  onclick: () => { pushUndo(); delete m.boxId; save(); render(); draw(); },
+                }),
+              ),
+            ));
+          }
+        }
+        detail.append(el('div', { class: 'vs-exp-sec', text: `External Connections (← ${inc.length} In · → ${out.length} Out)` }));
+        for (const l of inc) {
+          detail.append(el('div', { class: 'vs-exp-row' },
+            el('span', { text: `← From ${l.fromGroupLabel ? `[${l.fromGroupLabel}] ` : ''}${l.fromLabel}${l.label ? ` (${l.label})` : ''} → ${l.toLabel}` }),
+            el('button', { type: 'button', class: 'fc-mini-pill', text: 'Inspect', onclick: () => { selectedKey = l.fromId; draw(); } }),
+          ));
+        }
+        for (const l of out) {
+          detail.append(el('div', { class: 'vs-exp-row' },
+            el('span', { text: `→ ${l.fromLabel}${l.label ? ` (${l.label})` : ''} → ${l.toGroupLabel ? `[${l.toGroupLabel}] ` : ''}${l.toLabel}` }),
+            el('button', { type: 'button', class: 'fc-mini-pill', text: 'Inspect', onclick: () => { selectedKey = l.toId; draw(); } }),
+          ));
+        }
+      } else {
+        const ownerId = model.groupOfItem.get(selectedItem.id) || '';
+        const inc = model.incomingByItem.get(selectedItem.id) || [];
+        const out = model.outgoingByItem.get(selectedItem.id) || [];
+        const grpSel = el('select', { class: 'vs-num', style: 'width:auto;' },
+          el('option', { value: '', selected: !ownerId, text: 'No Group (Ungrouped)' }),
+          ...model.groups.map((g) => el('option', { value: g.id, selected: ownerId === g.id, text: `📁 ${itemLabel(g)}` })),
+        );
+        grpSel.addEventListener('change', () => {
+          pushUndo();
+          if (grpSel.value) selectedItem.boxId = grpSel.value;
+          else delete selectedItem.boxId;
+          save(); render(); draw();
+        });
+
+        detail.append(
+          el('div', { class: 'vs-mm-title', text: `📄 ${itemLabel(selectedItem)}` }),
+          el('div', { class: 'vs-exp-actions' },
+            el('button', { type: 'button', class: 'fc-mini-pill on', text: 'Focus on Canvas', onclick: () => focusTopicOnMap(selectedItem.id) }),
+            el('span', { style: 'font-size:11.5px;font-weight:600;', text: 'Group:' }),
+            grpSel,
+          ),
+          el('div', { class: 'vs-exp-sec', text: `Incoming Connections (${inc.length})` }),
+          ...(!inc.length ? [el('p', { class: 'fc-dock-tip', text: 'No incoming links.' })] : inc.map((l) => el('div', { class: 'vs-exp-row' },
+            el('span', { text: `← ${l.fromGroupLabel ? `[${l.fromGroupLabel}] ` : ''}${l.fromLabel}${l.label ? ` (${l.label})` : ''}` }),
+            el('button', { type: 'button', class: 'fc-mini-pill', text: 'Jump', onclick: () => { selectedKey = l.fromId; draw(); } }),
+          ))),
+          el('div', { class: 'vs-exp-sec', text: `Outgoing Connections (${out.length})` }),
+          ...(!out.length ? [el('p', { class: 'fc-dock-tip', text: 'No outgoing links.' })] : out.map((l) => el('div', { class: 'vs-exp-row' },
+            el('span', { text: `→ ${l.label ? `(${l.label}) ` : ''}${l.toGroupLabel ? `[${l.toGroupLabel}] ` : ''}${l.toLabel}` }),
+            el('button', { type: 'button', class: 'fc-mini-pill', text: 'Jump', onclick: () => { selectedKey = l.toId; draw(); } }),
+          ))),
+        );
+      }
+
+      mmViewEl.append(bar, el('div', { class: 'vs-mm-body' }, el('div', { class: 'vs-explorer' }, tree, detail)));
+    };
+    draw();
+  }
+
   function renderRibbon() {
     tabBar.innerHTML = '';
     for (const [id, lbl] of TABS) {
@@ -1367,6 +1609,11 @@ export function initVisioStudio(api) {
             sbtn('front', 'Bring Front', () => reorderSelection('front')),
             sbtn('back', 'Send Back', () => reorderSelection('back')),
           ),
+          stack(
+            sbtn('rect', 'Group', groupSelectedItems, { tip: 'Wrap selected items into a named Group container' }),
+            sbtn('del', 'Ungroup', () => ungroupSelected(), { tip: 'Release items from selected Group container' }),
+          ),
+          rbtn('layers', 'Explorer', () => openGroupExplorer(), { tip: 'Open Group & Connection Explorer (inspect groups, contents & cross-group links)' }),
         ),
       );
     } else if (ui.tab === 'insert') {
@@ -1621,6 +1868,7 @@ export function initVisioStudio(api) {
             sbtn('shapes', 'Shapes Pane', () => studioDock?.openTab('shapes')),
             sbtn('format', 'Task Pane', () => { ui.rightOpen = !ui.rightOpen; syncRightPane(); renderRibbon(); }, { on: ui.rightOpen }),
           ),
+          rbtn('layers', 'Explorer', () => openGroupExplorer(), { tip: 'Open 2-pane Group & Connection Explorer' }),
         ),
         grp('Zoom',
           rbtn('fit', 'Fit Window', () => fitView()),
@@ -1742,6 +1990,9 @@ export function initVisioStudio(api) {
       { label: 'Toggle Rulers', cat: 'View', run: () => { ui.showRulers = !ui.showRulers; syncRulers(); renderRibbon(); } },
       { label: 'Toggle Page Sheet', cat: 'View', run: () => { ui.showPageFrame = !ui.showPageFrame; syncPageFrame(); renderRibbon(); } },
       { label: 'Rotate Selection 90°', cat: 'Arrange', run: () => rotateSelection(90) },
+      { label: 'Group Selected Items', cat: 'Groups', run: groupSelectedItems },
+      { label: 'Ungroup Selected Container', cat: 'Groups', run: () => ungroupSelected() },
+      { label: 'Open Group & Connection Explorer', cat: 'Groups', run: () => openGroupExplorer() },
       { label: 'Align Left', cat: 'Arrange', run: () => runArrange('align', 'left') },
       { label: 'Align Center', cat: 'Arrange', run: () => runArrange('align', 'center') },
       { label: 'Align Top', cat: 'Arrange', run: () => runArrange('align', 'top') },

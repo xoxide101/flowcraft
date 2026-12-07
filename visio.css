@@ -1798,6 +1798,96 @@ body[data-surface="black"] .vs-tpl-cat { color: #77b5fe; }
 }
 body[data-surface="black"] .vs-tpl-desc { color: #c8c6c4; }
 
+/* 2-Pane Group & Connection Explorer Dialog */
+.vs-explorer {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 12px;
+  height: 100%;
+  min-height: 360px;
+}
+@media (max-width: 720px) {
+  .vs-explorer {
+    grid-template-columns: 1fr;
+  }
+}
+.vs-exp-tree,
+.vs-exp-detail {
+  background: #ffffff;
+  border: 1px solid var(--vs-line);
+  border-radius: 6px;
+  padding: 10px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+body[data-surface="black"] .vs-exp-tree,
+body[data-surface="black"] .vs-exp-detail {
+  background: #252423;
+  border-color: #3b3a39;
+}
+.vs-exp-node {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.vs-exp-node:hover { background: var(--vs-blue-l); }
+.vs-exp-node.on {
+  background: var(--vs-blue);
+  color: #ffffff;
+  font-weight: 600;
+}
+body[data-surface="black"] .vs-exp-node:hover { background: #323130; }
+.vs-exp-child {
+  padding-left: 22px;
+  font-size: 11.5px;
+}
+.vs-exp-sec {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--vs-blue);
+  margin-top: 8px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--vs-line-s);
+}
+body[data-surface="black"] .vs-exp-sec {
+  color: #77b5fe;
+  border-bottom-color: #3b3a39;
+}
+.vs-exp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--vs-line-s);
+  font-size: 12px;
+}
+body[data-surface="black"] .vs-exp-row {
+  border-color: #3b3a39;
+}
+.vs-exp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--vs-line-s);
+}
+
 /* 10b. Interactive YES / NO Boolean Logic Simulator Bar & Live Step Highlight */
 #vs-logic-bar {
   position: absolute;
