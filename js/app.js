@@ -26,9 +26,9 @@ import {
   normalizeRuns, runsText, runsEqual, runsToHtml, displayRuns, cleanRich, trimRuns, wrapRuns, splitRunsLines,
 } from './core/rich.js?v=1';
 import { alignItems, distributeItems, matchSize } from './core/arrange.js?v=1';
-import { initStudioDock } from './core/studio-dock.js?v=3';
+import { initStudioDock } from './core/studio-dock.js?v=4';
 import { initProTools } from './core/protools.js?v=2';
-import { initVisioStudio } from './visio-ui/visio-studio.js?v=24';
+import { initVisioStudio } from './visio-ui/visio-studio.js?v=25';
 
 const NOTE_W = 190;
 const NOTE_H = 150;
@@ -7321,6 +7321,12 @@ function addMaterial(kind, colorId) {
       id: uid(), type: 'box', material: 'binderStack',
       x: Math.round(c.x - 150), y: Math.round(c.y - 180), w: 300, h: 360,
       label: 'Binder stack',
+    };
+  } else if (kind === 'fileFolder') {
+    it = {
+      id: uid(), type: 'box', material: 'fileFolder', container: true,
+      x: Math.round(c.x - 170), y: Math.round(c.y - 125), w: 340, h: 250,
+      label: 'File Folder', fill: '#f3d9a4', stroke: '#b7893b', ink: '#3d2a08',
     };
   } else {
     it = {
