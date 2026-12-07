@@ -52,6 +52,7 @@ hand-made range). `boxId` pins the note to a box, or `null`.
 
 ```json
 { "id": "box1", "type": "box", "x": 80, "y": 190, "w": 520, "h": 370, "label": "Ideas" }
+{ "id": "dec1", "type": "box", "shape": "decision", "label": "Is it clear?", "x": 80, "y": 620, "w": 200, "h": 110 }   // shape: process decision terminator data document database hexagon circle cloud
 ```
 
 ### text (writing straight on the board)

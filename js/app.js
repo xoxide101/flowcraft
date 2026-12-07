@@ -435,6 +435,16 @@ function edgePoint(it, toward) {
   const dx = toward.x - c.x;
   const dy = toward.y - c.y;
   if (!dx && !dy) return c;
+  // A shape's outline is not its bounding box: an arrow should leave a diamond
+  // at its slanted edge and a circle at its rim, not at the box corner.
+  if (it.shape === 'decision' || it.shape === 'hexagon') {
+    const s = 1 / (Math.abs(dx) / (it.w / 2) + Math.abs(dy) / (it.h / 2));
+    return { x: c.x + dx * s, y: c.y + dy * s };
+  }
+  if (it.shape === 'circle' || it.shape === 'cloud' || it.shape === 'terminator') {
+    const s = 1 / Math.hypot(dx / (it.w / 2), dy / (it.h / 2));
+    return { x: c.x + dx * s, y: c.y + dy * s };
+  }
   const sx = dx ? it.w / 2 / Math.abs(dx) : Infinity;
   const sy = dy ? it.h / 2 / Math.abs(dy) : Infinity;
   const s = Math.min(sx, sy);

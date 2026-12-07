@@ -110,6 +110,8 @@ Today a board has exactly three sheets and a `sheet` name. Make it a list:
   drift — and it is the seam a Rust core would slot into.
 - **A small test script.** `node test/commands.mjs`: run `CraftBoard` commands
   against the sample board through the API on :8093 and check the results.
+- **Trace diffs.** A trace could show what changed in its source since it was taken, not just that it changed.
+- **Arrow labels and waypoints.** Route around shapes, let a link carry a word (yes/no), and keep a mid-point you can drag.
 - **Command palette soon.** An S job now that the command layer exists: a `?`
   palette over `CraftBoard` commands gives keyboard users a front door.
 - **`CHANGELOG.md` and one version.** `CraftBoard.version`, the README and the
