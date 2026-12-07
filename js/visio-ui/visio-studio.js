@@ -2017,14 +2017,19 @@ export function initVisioStudio(api) {
       if (!it.data || typeof it.data !== 'object') continue;
       const entries = Object.entries(it.data).filter(([, v]) => String(v ?? '').trim() !== '');
       if (!entries.length) continue;
+      // Prioritize live Result & Formula/Value so evaluated outputs always appear prominently on the badge
+      const priorityKeys = { Result: 0, Value: 1, Formula: 2, Status: 3, Progress: 4, Priority: 5 };
+      entries.sort(([a], [b]) => (priorityKeys[a] ?? 99) - (priorityKeys[b] ?? 99));
       const w = it.w || 140;
       const h = it.h || 60;
       const px = (it.x + w / 2) * sc + b.view.x;
       const py = (it.y + h) * sc + b.view.y;
       const summary = entries.slice(0, 2).map(([k, v]) => `${k}: ${v}`).join(' · ');
       const pillScale = Math.max(0.45, Math.min(1, sc));
+      const resVal = String(it.data.Result || '').toUpperCase();
+      const resCls = resVal === 'YES' ? ' is-yes' : resVal === 'NO' ? ' is-no' : '';
       dgLayer.append(el('span', {
-        class: 'vs-dg-pill',
+        class: `vs-dg-pill${resCls}`,
         text: summary,
         style: `left:${Math.round(px)}px;top:${Math.round(py)}px;transform:translate(-50%,2px) scale(${pillScale.toFixed(2)});transform-origin:top center`,
       }));

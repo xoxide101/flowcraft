@@ -1312,6 +1312,16 @@ body.visio-studio.vs-touch .vs-ac-btn {
   white-space: nowrap;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
 }
+.vs-dg-pill.is-yes {
+  background: #e6f4ea;
+  border-color: #107c10;
+  color: #143d18;
+}
+.vs-dg-pill.is-no {
+  background: #fce8e6;
+  border-color: #c53929;
+  color: #4a1410;
+}
 body[data-surface="black"] .vs-dg-pill {
   background: rgba(31, 30, 29, 0.94);
   border-color: #4f7ec8;
