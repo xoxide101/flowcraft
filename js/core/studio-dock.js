@@ -44,8 +44,10 @@ export function initStudioDock(ctx) {
     setPenConfig,
     setRuleConfig,
     styleLinks,
-    getSelectionItems,
-    stampHolderItem,
+    bundleSelection,
+    removeBundleFromBoard,
+    stampHolderBundle,
+    openHolderMenu,
     toastStatus,
   } = ctx;
 
@@ -387,40 +389,94 @@ export function initStudioDock(ctx) {
     bodyEl.append(secConn, secRule);
   }
 
-  function saveSelectedToHolder() {
-    const sel = getSelectionItems();
-    if (!sel.length) {
-      toastStatus('Select any shape, note, tracing paper, or film first to save it to your Holder.');
-      return;
+  function saveSelectionToHolder(move = false) {
+    const bundle = bundleSelection();
+    if (!bundle || !bundle.items.length) {
+      toastStatus('Select a shape, note, or group first to put it in your Holder.');
+      return false;
     }
-    const it = sel[0];
-    const clone = JSON.parse(JSON.stringify(it));
-    delete clone.id;
-    delete clone.origin;
-    const defaultName = clone.label || clone.text || clone.material || clone.shape || clone.type || 'Custom';
-    const name = String(defaultName).trim().slice(0, 22) || 'Custom';
-    holder.unshift({ id: 'h' + Date.now().toString(36), name, item: clone });
+    const entry = {
+      id: 'h' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+      name: bundle.name,
+      count: bundle.items.length,
+      items: bundle.items,
+    };
+    holder.unshift(entry);
     if (holder.length > 30) holder.pop();
     saveHolder(holder);
+    if (move && removeBundleFromBoard) {
+      removeBundleFromBoard(bundle.rawIds);
+    }
     activeTab = 'holder';
-    renderTabs();
+    isOpen = true;
+    syncHeader();
     renderBody();
-    toastStatus(`Saved “${name}” to your Custom Shape Holder.`);
+    const verb = move ? 'Moved' : 'Copied';
+    const what = bundle.items.length > 1 ? `group “${entry.name}” (${bundle.items.length} items)` : `“${entry.name}”`;
+    toastStatus(`${verb} ${what} to Holder.`);
+    return true;
+  }
+
+  function normalizeEntryItems(entry) {
+    if (Array.isArray(entry.items) && entry.items.length) return entry.items;
+    if (entry.item) return [entry.item];
+    return [];
+  }
+
+  function pullFromHolder(entryId, { move = false, at = null } = {}) {
+    const idx = entryId ? holder.findIndex((x) => x.id === entryId) : 0;
+    if (idx < 0 || !holder[idx]) {
+      toastStatus('Holder is empty.');
+      return false;
+    }
+    const entry = holder[idx];
+    const items = normalizeEntryItems(entry);
+    if (!items.length) return false;
+    stampHolderBundle({ ...entry, items }, at);
+    if (move) {
+      holder.splice(idx, 1);
+      saveHolder(holder);
+      syncHeader();
+      if (activeTab === 'holder') renderBody();
+      toastStatus(`Moved “${entry.name}” from Holder to board.`);
+    } else {
+      toastStatus(`Copied “${entry.name}” from Holder to board.`);
+    }
+    return true;
+  }
+
+  function removeHolderEntry(entryId) {
+    holder = holder.filter((x) => x.id !== entryId);
+    saveHolder(holder);
+    syncHeader();
+    if (activeTab === 'holder') renderBody();
   }
 
   function renderHolderTab() {
     bodyEl.innerHTML = '';
-    const saveBtn = document.createElement('button');
-    saveBtn.type = 'button';
-    saveBtn.className = 'fc-action-btn primary';
-    saveBtn.textContent = '＋ Save Selected to Holder';
-    saveBtn.addEventListener('click', saveSelectedToHolder);
-    bodyEl.appendChild(saveBtn);
+    const actRow = document.createElement('div');
+    actRow.className = 'fc-holder-actions';
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'fc-action-btn primary';
+    copyBtn.textContent = '📋 Copy to Holder';
+    copyBtn.title = 'Save a reusable copy of selected shape(s) or group to Holder';
+    copyBtn.addEventListener('click', () => saveSelectionToHolder(false));
+
+    const moveBtn = document.createElement('button');
+    moveBtn.type = 'button';
+    moveBtn.className = 'fc-action-btn';
+    moveBtn.textContent = '📦 Move to Holder';
+    moveBtn.title = 'Move selected shape(s) or group off this board into Holder';
+    moveBtn.addEventListener('click', () => saveSelectionToHolder(true));
+
+    actRow.append(copyBtn, moveBtn);
+    bodyEl.appendChild(actRow);
 
     if (!holder.length) {
       const empty = document.createElement('p');
       empty.className = 'fc-dock-tip';
-      empty.textContent = 'Your Custom Shape Holder is empty. Resize or rip a piece of Tracing Paper, style a Shape or Post-it, select it, and tap “Save Selected to Holder” to reuse it anytime!';
+      empty.textContent = 'Select any shape, Post-it, Tracing Paper, or Group — Copy or Move it here, switch sheets or boards, and tap (copy) or ↗ (move) to pull it back!';
       bodyEl.appendChild(empty);
       return;
     }
@@ -428,24 +484,52 @@ export function initStudioDock(ctx) {
     const grid = document.createElement('div');
     grid.className = 'fc-dock-grid';
     for (const entry of holder) {
+      const items = normalizeEntryItems(entry);
+      const lead = items[0] || {};
       const wrap = document.createElement('div');
       wrap.className = 'fc-holder-wrap';
       const tile = document.createElement('button');
       tile.type = 'button';
       tile.className = 'fc-dock-tile';
-      tile.title = `Place “${entry.name}” onto the board`;
-      const it = entry.item;
+      tile.title = `Tap to COPY “${entry.name}” (${items.length} item${items.length > 1 ? 's' : ''}) onto this board · Right-click for Move/Copy options`;
+
       let preview = '<span class="fc-mat-swatch mat-frame"></span>';
-      if (it.material === 'tracing') preview = '<span class="fc-mat-swatch mat-tracing"></span>';
-      else if (it.material === 'film') preview = '<span class="fc-mat-swatch mat-film"></span>';
-      else if (it.material === 'indexCard') preview = '<span class="fc-mat-swatch mat-index"></span>';
-      else if (it.shape) preview = stencilPreview(it.shape, 46, 28);
-      else if (it.type === 'note') {
-        const pal = PALETTE.find((p) => p.id === it.color) || PALETTE[0];
+      if (items.length > 1) preview = `<span class="fc-mat-swatch mat-group">${items.length}×</span>`;
+      else if (lead.material === 'tracing') preview = '<span class="fc-mat-swatch mat-tracing"></span>';
+      else if (lead.material === 'film') preview = '<span class="fc-mat-swatch mat-film"></span>';
+      else if (lead.material === 'indexCard') preview = '<span class="fc-mat-swatch mat-index"></span>';
+      else if (lead.shape) preview = stencilPreview(lead.shape, 46, 28);
+      else if (lead.type === 'note') {
+        const pal = PALETTE.find((p) => p.id === lead.color) || PALETTE[0];
         preview = `<span class="fc-mat-swatch" style="background:${pal.bg}"></span>`;
       }
       tile.innerHTML = `${preview}<span>${esc(entry.name)}</span>`;
-      tile.addEventListener('click', () => stampHolderItem(entry.item));
+      tile.addEventListener('click', () => pullFromHolder(entry.id, { move: false }));
+      tile.addEventListener('contextmenu', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (openHolderMenu) {
+          openHolderMenu(ev.clientX, ev.clientY, [
+            [
+              { label: `Copy “${entry.name}” to board`, action: () => pullFromHolder(entry.id, { move: false }) },
+              { label: `Move “${entry.name}” to board`, action: () => pullFromHolder(entry.id, { move: true }) },
+            ],
+            [
+              { label: 'Remove from Holder', action: () => removeHolderEntry(entry.id) },
+            ],
+          ], entry.name);
+        }
+      });
+
+      const moveOut = document.createElement('button');
+      moveOut.type = 'button';
+      moveOut.className = 'fc-holder-move';
+      moveOut.title = 'Move to board (and remove from Holder)';
+      moveOut.textContent = '↗';
+      moveOut.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        pullFromHolder(entry.id, { move: true });
+      });
 
       const del = document.createElement('button');
       del.type = 'button';
@@ -454,12 +538,9 @@ export function initStudioDock(ctx) {
       del.textContent = '×';
       del.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        holder = holder.filter((x) => x.id !== entry.id);
-        saveHolder(holder);
-        renderTabs();
-        renderHolderTab();
+        removeHolderEntry(entry.id);
       });
-      wrap.append(tile, del);
+      wrap.append(tile, moveOut, del);
       grid.appendChild(wrap);
     }
     bodyEl.appendChild(grid);
@@ -551,7 +632,11 @@ export function initStudioDock(ctx) {
   renderBody();
 
   return {
-    saveSelectedToHolder,
+    saveSelectedToHolder: () => saveSelectionToHolder(false),
+    copyToHolder: () => saveSelectionToHolder(false),
+    moveToHolder: () => saveSelectionToHolder(true),
+    pullFromHolder,
+    getEntries: () => holder.slice(),
     openTab(id) {
       activeTab = id;
       isOpen = true;

@@ -3928,6 +3928,16 @@ function menuGroupsAt(p, itemEl) {
     if (one !== 'film') actions.push({ label: 'Make into clear film', action: () => moveSelectionToSheet('film') });
     if (one !== 'base') actions.push({ label: 'Put back on the board', action: () => moveSelectionToSheet('base') });
   }
+  if (sel.length) {
+    actions.push({ label: 'Copy to Holder', hint: '⭐', action: () => studioDock?.copyToHolder() });
+    actions.push({ label: 'Move to Holder', hint: '📦', action: () => studioDock?.moveToHolder() });
+  }
+  const held = studioDock?.getEntries?.() || [];
+  if (held.length) {
+    const top = held[0];
+    actions.push({ label: `Copy from Holder: “${top.name}”`, action: () => studioDock.pullFromHolder(top.id, { move: false, at: p }) });
+    actions.push({ label: `Move from Holder: “${top.name}”`, action: () => studioDock.pullFromHolder(top.id, { move: true, at: p }) });
+  }
   if (sel.length) actions.push({ label: sel.length > 1 ? `Delete ${sel.length} items` : 'Delete', hint: '⌫', action: deleteSelection });
   if (actions.length) groups.push(actions);
 
@@ -5647,6 +5657,132 @@ function ripOrTrimSelected() {
 const ripBtn = $('#fc-rip-btn');
 if (ripBtn) ripBtn.addEventListener('click', ripOrTrimSelected);
 
+function bundleSelection() {
+  const b = board();
+  const rawIds = new Set([...selection].filter((id) => itemById(id)));
+  if (!rawIds.size) return null;
+
+  // Include grouped notes (boxId) and items inside selected container/swimlane boxes
+  for (const id of [...rawIds]) {
+    const box = itemById(id);
+    if (!box || box.type !== 'box') continue;
+    for (const it of b.items) {
+      if (rawIds.has(it.id)) continue;
+      if (it.type === 'note' && it.boxId === box.id) {
+        rawIds.add(it.id);
+      } else if ((box.container || box.shape === 'swimlane') && it.w != null && it.h != null && layerOf(it) === layerOf(box)) {
+        const cx = it.x + it.w / 2;
+        const cy = it.y + it.h / 2;
+        if (cx >= box.x && cx <= box.x + box.w && cy >= box.y && cy <= box.y + box.h) {
+          rawIds.add(it.id);
+        }
+      }
+    }
+  }
+  // Include internal connectors whose both endpoints are in the bundle
+  for (const it of b.items) {
+    if (it.type === 'arrow' && it.from && it.to && rawIds.has(it.from) && rawIds.has(it.to)) {
+      rawIds.add(it.id);
+    }
+  }
+
+  const ordered = b.items.filter((it) => rawIds.has(it.id));
+  if (!ordered.length) return null;
+
+  let minX = Infinity;
+  let minY = Infinity;
+  for (const it of ordered) {
+    if (it.type === 'stroke' && Array.isArray(it.points)) {
+      for (const [px, py] of it.points) {
+        minX = Math.min(minX, px);
+        minY = Math.min(minY, py);
+      }
+    } else if (Number.isFinite(it.x) && Number.isFinite(it.y)) {
+      minX = Math.min(minX, it.x);
+      minY = Math.min(minY, it.y);
+    }
+  }
+  if (!Number.isFinite(minX)) { minX = 0; minY = 0; }
+
+  const items = ordered.map((orig) => {
+    const clone = JSON.parse(JSON.stringify(orig));
+    delete clone.origin;
+    delete clone.layer;
+    if (clone.type === 'stroke' && Array.isArray(clone.points)) {
+      clone.points = clone.points.map(([px, py]) => [round1(px - minX), round1(py - minY)]);
+    } else if (Number.isFinite(clone.x) && Number.isFinite(clone.y)) {
+      clone.x = Math.round(clone.x - minX);
+      clone.y = Math.round(clone.y - minY);
+    }
+    return clone;
+  });
+
+  const lead = ordered.find((it) => it.type === 'box' && it.label) || ordered[0];
+  const rawName = lead.label || lead.text || lead.material || lead.shape || lead.type || 'Group';
+  const name = String(rawName).trim().slice(0, 22) || (items.length > 1 ? `Group (${items.length})` : 'Custom');
+  return { items, rawIds, name };
+}
+
+function removeBundleFromBoard(rawIds) {
+  if (!rawIds || !rawIds.size) return;
+  const b = board();
+  pushUndo();
+  b.items = b.items.filter((it) => !rawIds.has(it.id) && !(it.type === 'arrow' && (rawIds.has(it.from) || rawIds.has(it.to))));
+  boardIndex.invalidate();
+  selection.clear();
+  save();
+  render();
+}
+
+function stampHolderBundle(entry, at) {
+  const items = entry.items || [];
+  if (!items.length) return;
+
+  let maxX = 0;
+  let maxY = 0;
+  for (const it of items) {
+    if (it.type === 'stroke' && Array.isArray(it.points)) {
+      for (const [px, py] of it.points) { maxX = Math.max(maxX, px); maxY = Math.max(maxY, py); }
+    } else if (Number.isFinite(it.x) && Number.isFinite(it.y)) {
+      maxX = Math.max(maxX, it.x + (it.w || 120));
+      maxY = Math.max(maxY, it.y + (it.h || 80));
+    }
+  }
+  const anchor = at || viewportCenter();
+  const baseX = Math.round(anchor.x - maxX / 2);
+  const baseY = Math.round(anchor.y - maxY / 2);
+
+  const idMap = new Map();
+  for (const it of items) {
+    idMap.set(it.id || uid(), uid());
+  }
+
+  pushUndo();
+  const newSel = new Set();
+  for (const tpl of items) {
+    const copy = JSON.parse(JSON.stringify(tpl));
+    const oldId = copy.id;
+    copy.id = idMap.get(oldId) || uid();
+    if (copy.boxId && idMap.has(copy.boxId)) copy.boxId = idMap.get(copy.boxId);
+    else if (copy.boxId) copy.boxId = null;
+    if (copy.type === 'arrow') {
+      if (copy.from && idMap.has(copy.from)) copy.from = idMap.get(copy.from);
+      if (copy.to && idMap.has(copy.to)) copy.to = idMap.get(copy.to);
+    } else if (copy.type === 'stroke' && Array.isArray(copy.points)) {
+      copy.points = copy.points.map(([px, py]) => [round1(px + baseX), round1(py + baseY)]);
+    } else {
+      copy.x = Math.round((copy.x || 0) + baseX);
+      copy.y = Math.round((copy.y || 0) + baseY);
+    }
+    addItem(copy);
+    if (copy.type !== 'arrow') newSel.add(copy.id);
+  }
+  selection = newSel;
+  setTool('select');
+  save();
+  render();
+}
+
 const studioDock = initStudioDock({
   dock: $('#fc-stencil-dock'),
   headerTabsEl: $('#fc-header-tabs'),
@@ -5676,21 +5812,10 @@ const studioDock = initStudioDock({
     if (width) ruleWidth = width;
   },
   styleLinks,
-  getSelectionItems: () => [...selection].map(itemById).filter(Boolean),
-  stampHolderItem(template) {
-    const c = viewportCenter();
-    pushUndo();
-    const copy = JSON.parse(JSON.stringify(template));
-    copy.id = uid();
-    copy.x = Math.round(c.x - (copy.w || 160) / 2);
-    copy.y = Math.round(c.y - (copy.h || 100) / 2);
-    addItem(copy);
-    selection = new Set([copy.id]);
-    setTool('select');
-    save();
-    render();
-    setStatus(`Placed “${copy.label || copy.text || copy.shape || copy.type}” from Holder.`);
-  },
+  bundleSelection,
+  removeBundleFromBoard,
+  stampHolderBundle,
+  openHolderMenu: (x, y, groups, title) => openMenu(x, y, groups, title),
   toastStatus: setStatus,
 });
 
