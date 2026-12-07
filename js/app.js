@@ -22,6 +22,7 @@ import {
 } from './core/geometry.js?v=1';
 import { SHAPE_PACKS, ALL_SHAPES, visioFlowPath } from './core/shapes.js?v=1';
 import { alignItems, distributeItems, matchSize } from './core/arrange.js?v=1';
+import { initStudioDock } from './core/studio-dock.js?v=1';
 
 const NOTE_W = 190;
 const NOTE_H = 150;
@@ -981,6 +982,14 @@ function drawBoxes(b) {
     el.classList.toggle('selected', selection.has(it.id));
     el.classList.toggle('flow', Boolean(it.shape));
     el.classList.toggle('container', Boolean(it.container));
+    el.classList.toggle('ripped', Boolean(it.ripped));
+    if (it.material) {
+      el.dataset.material = it.material;
+      el.style.clipPath = it.ripped ? paperClip(it.id) : '';
+    } else {
+      delete el.dataset.material;
+      el.style.clipPath = '';
+    }
     if (it.shape) el.dataset.shape = it.shape;
     else delete el.dataset.shape;
     const label = el.querySelector('.box-label');
@@ -1327,6 +1336,9 @@ function fitFlowLabel(label) {
 }
 
 function boxShapeMarkup(it, stroke) {
+  if (it.material) {
+    return `<path class="sel" d="${pointsPath(roughRectPoints(-7, -7, it.w + 14, it.h + 14, `${it.id}-sel`, 34))}" fill="none" stroke="#0078d4" stroke-width="3" stroke-linejoin="round" opacity="0.85"${selection.has(it.id) ? '' : ' style="display:none"'}/>`;
+  }
   const fill = it.fill || (it.color ? palette(it.color).bg : 'rgba(255,255,255,0.05)');
   const line = it.stroke || stroke;
   const width = Number(it.strokeWidth) || 2.4;
@@ -1358,7 +1370,7 @@ function drawShapes(b) {
     g.setAttribute('transform', angle
       ? `translate(${it.x} ${it.y}) rotate(${angle} ${it.w / 2} ${it.h / 2})`
       : `translate(${it.x} ${it.y})`);
-    const sig = `${it.shape || ''}|${it.w}|${it.h}|${it.fill || ''}|${it.color || ''}|${it.stroke || ''}|${it.strokeWidth || ''}|${it.fillOpacity ?? ''}|${it.container ? 1 : 0}|${stroke}`;
+    const sig = `${it.material || ''}|${it.shape || ''}|${it.w}|${it.h}|${it.fill || ''}|${it.color || ''}|${it.stroke || ''}|${it.strokeWidth || ''}|${it.fillOpacity ?? ''}|${it.container ? 1 : 0}|${stroke}`;
     if (g.dataset.sig !== sig) {
       g.innerHTML = boxShapeMarkup(it, stroke);
       g.dataset.sig = sig;
@@ -5530,65 +5542,142 @@ for (const btn of document.querySelectorAll('[data-arrange]')) {
   });
 }
 
-// Docked Collapsible Visio Stencil Sidebar
-(function initVisioDock() {
-  const dock = $('#fc-stencil-dock');
-  const toggle = $('#fc-dock-toggle');
-  const tabs = $('#fc-dock-tabs');
-  const grid = $('#fc-dock-grid');
-  const search = $('#fc-dock-search');
-  if (!dock || !tabs || !grid) return;
-
-  let activePack = 'all';
-  const renderDock = () => {
-    const q = (search?.value || '').trim().toLowerCase();
-    const packs = activePack === 'all' ? SHAPE_PACKS : SHAPE_PACKS.filter((p) => p.id === activePack);
-    grid.innerHTML = '';
-    for (const pack of packs) {
-      for (const [id, name] of pack.shapes) {
-        if (q && !name.toLowerCase().includes(q) && !pack.name.toLowerCase().includes(q)) continue;
-        const tile = document.createElement('button');
-        tile.type = 'button';
-        tile.className = 'fc-dock-tile';
-        tile.title = `${name} (${pack.name}) — click or drag onto canvas`;
-        tile.innerHTML = `${stencilPreview(id, 46, 28)}<span>${escapeHtml(name)}</span>`;
-        tile.addEventListener('pointerdown', (ev) => {
-          if (ev.button === 0) beginStencilDrag(ev, id);
-        });
-        tile.addEventListener('keydown', (ev) => {
-          if (ev.key === 'Enter' || ev.key === ' ') {
-            ev.preventDefault();
-            addFlow(id);
-          }
-        });
-        grid.appendChild(tile);
-      }
-    }
+// Unified Touch-Friendly Studio Dock (Shapes, Papers & Materials, Pens, Lines, Custom Holder)
+function viewportCenter() {
+  const r = stage.getBoundingClientRect();
+  const v = board().view;
+  return {
+    x: Math.round((r.width / 2 - v.x) / v.scale),
+    y: Math.round((r.height / 2 - v.y) / v.scale),
   };
+}
 
-  const packList = [{ id: 'all', name: 'All' }, ...SHAPE_PACKS];
-  for (const p of packList) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'fc-pack-tab' + (p.id === activePack ? ' on' : '');
-    b.textContent = p.name.replace(' & Infra', '').replace(' & Arch', '').replace(' & Basic', '');
-    b.addEventListener('click', () => {
-      activePack = p.id;
-      for (const el of tabs.children) el.classList.toggle('on', el === b);
-      renderDock();
-    });
-    tabs.appendChild(b);
+function addMaterial(kind, colorId) {
+  if (kind === 'text') {
+    setTool('write');
+    setStatus('Tap anywhere on the board to write text.');
+    return;
   }
-  if (search) search.addEventListener('input', renderDock);
-  if (toggle) {
-    toggle.addEventListener('click', () => {
-      const collapsed = dock.classList.toggle('collapsed');
-      toggle.setAttribute('aria-expanded', String(!collapsed));
-      toggle.textContent = collapsed ? '▸ Shapes' : '◂';
-    });
+  const c = viewportCenter();
+  pushUndo();
+  let it;
+  if (kind === 'note') {
+    it = {
+      id: uid(),
+      type: 'note',
+      x: Math.round(c.x - NOTE_W / 2),
+      y: Math.round(c.y - NOTE_H / 2),
+      w: NOTE_W,
+      h: NOTE_H,
+      text: '',
+      color: colorId || noteColor,
+      rot: round1((Math.random() - 0.5) * 3.2),
+      boxId: null,
+    };
+  } else if (kind === 'tracing') {
+    it = {
+      id: uid(), type: 'box', material: 'tracing',
+      x: Math.round(c.x - 150), y: Math.round(c.y - 110), w: 300, h: 220,
+      label: 'Tracing paper', ripped: false,
+    };
+  } else if (kind === 'film') {
+    it = {
+      id: uid(), type: 'box', material: 'film',
+      x: Math.round(c.x - 150), y: Math.round(c.y - 110), w: 300, h: 220,
+      label: 'Clear film',
+    };
+  } else if (kind === 'indexCard') {
+    it = {
+      id: uid(), type: 'box', material: 'indexCard',
+      x: Math.round(c.x - 130), y: Math.round(c.y - 82), w: 260, h: 164,
+      label: 'Index card',
+    };
+  } else {
+    it = {
+      id: uid(), type: 'box', container: true,
+      x: Math.round(c.x - 160), y: Math.round(c.y - 110), w: 320, h: 220,
+      label: 'Group',
+    };
   }
-  renderDock();
-})();
+  addItem(it);
+  selection = new Set([it.id]);
+  setTool('select');
+  save();
+  render();
+  setStatus(`Placed ${it.label || it.type}.`);
+}
+
+function ripOrTrimSelected() {
+  const items = [...selection].map(itemById).filter((it) => it && it.type === 'box');
+  if (!items.length) return setStatus('Select a Tracing Paper, Clear Film, Index Card, or Box to rip/trim.');
+  pushUndo();
+  for (const it of items) {
+    if (it.material === 'tracing' && !it.ripped) {
+      it.ripped = true;
+    } else {
+      it.w = Math.max(96, Math.round(it.w * 0.85));
+      it.h = Math.max(72, Math.round(it.h * 0.85));
+      if (it.material === 'tracing') it.ripped = true;
+    }
+  }
+  save();
+  render();
+  setStatus('Trimmed / ripped selection.');
+}
+
+const ripBtn = $('#fc-rip-btn');
+if (ripBtn) ripBtn.addEventListener('click', ripOrTrimSelected);
+
+const studioDock = initStudioDock({
+  dock: $('#fc-stencil-dock'),
+  tabsEl: $('#fc-main-tabs'),
+  bodyEl: $('#fc-dock-body'),
+  toggleBtn: $('#fc-dock-toggle'),
+  SHAPE_PACKS,
+  PALETTE,
+  INKS,
+  stencilPreview,
+  beginStencilDrag,
+  addFlow,
+  addMaterial,
+  setTool,
+  setNoteColor(id) {
+    noteColor = id;
+    const pal = palette(id);
+    if (colorDot) colorDot.style.background = pal.bg;
+    if (colorName) colorName.textContent = pal.name;
+  },
+  setPenConfig({ penType: pt, inkColor: ic }) {
+    if (pt) penType = pt;
+    if (ic) inkColor = ic;
+  },
+  setRuleConfig({ style, width }) {
+    if (style) ruleStyle = style;
+    if (width) ruleWidth = width;
+  },
+  styleLinks,
+  getSelectionItems: () => [...selection].map(itemById).filter(Boolean),
+  stampHolderItem(template) {
+    const c = viewportCenter();
+    pushUndo();
+    const copy = JSON.parse(JSON.stringify(template));
+    copy.id = uid();
+    copy.x = Math.round(c.x - (copy.w || 160) / 2);
+    copy.y = Math.round(c.y - (copy.h || 100) / 2);
+    addItem(copy);
+    selection = new Set([copy.id]);
+    setTool('select');
+    save();
+    render();
+    setStatus(`Placed “${copy.label || copy.text || copy.shape || copy.type}” from Holder.`);
+  },
+  toastStatus: setStatus,
+});
+
+const saveHolderBtn = $('#fc-save-holder-btn');
+if (saveHolderBtn && studioDock) {
+  saveHolderBtn.addEventListener('click', () => studioDock.saveSelectedToHolder());
+}
 
 // Hydrate from IndexedDB if newer/larger boards are stored there (non-blocking)
 loadFromIDB().then((idbData) => {
