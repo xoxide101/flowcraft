@@ -68,6 +68,7 @@ export const PAGE_SIZES = {
 export const TEMPLATE_CATALOG = [
   { id: 'concept', name: 'Concept Map', cat: 'Concepts & Strategy', desc: 'Central concept linked to drivers, insights & open questions', kind: 'visio' },
   { id: 'crm', name: 'CRM Sales Pipeline', cat: 'Business & CRM', desc: 'Lead intake, qualification gate, demo, proposal & closed won', kind: 'visio' },
+  { id: 'callcenter', name: 'Call Center & Support', cat: 'Business & CRM', desc: 'Inbound phones, IVR menu, voicemails/mailboxes & Tier 1/2 queues', kind: 'visio' },
   { id: 'company', name: 'Company Hierarchy', cat: 'Business & CRM', desc: 'Executive C-Suite, VPs, Directors & department headcount', kind: 'visio' },
   { id: 'swot', name: 'SWOT Strategy Matrix', cat: 'Concepts & Strategy', desc: '4-quadrant Strengths, Weaknesses, Opportunities & Threats', kind: 'visio' },
   { id: 'journey', name: 'Customer Journey', cat: 'Business & CRM', desc: '5-stage Awareness -> Advocacy funnel with conversion metrics', kind: 'visio' },
@@ -133,6 +134,34 @@ export function makeTemplateItems(templateId, uid) {
         { id: id(), type: 'arrow', from: s3, fromPort: 's', to: d2, toPort: 'n', line: 'orthogonal', color: '#2f5597' },
         { id: id(), type: 'arrow', from: d2, fromPort: 'e', to: won, toPort: 'w', line: 'orthogonal', label: 'YES', color: '#107c10' },
         { id: id(), type: 'arrow', from: d2, fromPort: 'w', to: lost, toPort: 'e', line: 'orthogonal', label: 'NO', color: '#c53929' },
+      ],
+    };
+  }
+
+  if (templateId === 'callcenter') {
+    const call = id(), hrs = id(), vm = id(), ivr = id(), qSales = id(), t1 = id(), bill = id(), res = id(), t2 = id(), done = id();
+    return {
+      name: 'Call Center & Support',
+      items: [
+        { id: call, type: 'box', shape: 'terminator', x: 60, y: 170, w: 175, h: 58, label: 'Inbound Phone /\nEmail / Chat', fill: '#d9e2f3', stroke: '#2f5597', ink: '#1f2d4a', data: { Volume: '420 / day' } },
+        { id: hrs, type: 'box', shape: 'decision', x: 285, y: 152, w: 150, h: 94, label: 'Business\nHours?', fill: '#fff2cc', stroke: '#bf9000', ink: '#3b2f05', data: { Hours: '8am–6pm' } },
+        { id: vm, type: 'box', shape: 'queue', x: 275, y: 315, w: 172, h: 64, label: 'After-Hours Voicemail\n& Support Mailbox', fill: '#f3e8fd', stroke: '#7719aa', ink: '#310b47', data: { Box: 'support@' } },
+        { id: ivr, type: 'box', shape: 'process', x: 495, y: 166, w: 170, h: 66, label: 'IVR Auto-Attendant\n1:Sales · 2:Supp · 3:Bill', fill: '#deecf9', stroke: '#0078d4', ink: '#062640', data: { Hold: '< 45s' } },
+        { id: qSales, type: 'box', shape: 'queue', x: 730, y: 48, w: 170, h: 62, label: 'Sales Ring Group\n& Callback Queue', fill: '#e6f4ea', stroke: '#107c10', ink: '#143d18', data: { Ext: '100' } },
+        { id: t1, type: 'box', shape: 'workstation', x: 730, y: 160, w: 170, h: 78, label: 'Tier 1 Support Desk\nLive Agent', fill: '#edf2fa', stroke: '#2f5597', ink: '#1f2d4a', data: { FCR: '78%' } },
+        { id: bill, type: 'box', shape: 'queue', x: 730, y: 292, w: 170, h: 62, label: 'Billing Mailbox\n& Account Queue', fill: '#fbe5d6', stroke: '#c55a11', ink: '#3d1c00', data: { Box: 'billing@' } },
+        { id: res, type: 'box', shape: 'decision', x: 960, y: 152, w: 150, h: 94, label: 'Resolved on\nTier 1?', fill: '#fff2cc', stroke: '#bf9000', ink: '#3b2f05', data: { SLA: '< 15m' } },
+        { id: done, type: 'box', shape: 'terminator', x: 1170, y: 170, w: 170, h: 58, label: 'Close Ticket &\nCSAT Survey', fill: '#e6f4ea', stroke: '#107c10', ink: '#143d18', data: { CSAT: '94%' } },
+        { id: t2, type: 'box', shape: 'process', x: 950, y: 312, w: 172, h: 64, label: 'Escalate Tier 2\nEngineering Queue', fill: '#fce8e6', stroke: '#c53929', ink: '#4a1410', data: { Priority: 'P1/P2' } },
+        { id: id(), type: 'arrow', from: call, fromPort: 'e', to: hrs, toPort: 'w', line: 'orthogonal', color: '#2f5597' },
+        { id: id(), type: 'arrow', from: hrs, fromPort: 's', to: vm, toPort: 'n', line: 'orthogonal', label: 'NO', color: '#7719aa' },
+        { id: id(), type: 'arrow', from: hrs, fromPort: 'e', to: ivr, toPort: 'w', line: 'orthogonal', label: 'YES', color: '#107c10' },
+        { id: id(), type: 'arrow', from: ivr, fromPort: 'n', to: qSales, toPort: 'w', line: 'orthogonal', label: '1: Sales', color: '#107c10' },
+        { id: id(), type: 'arrow', from: ivr, fromPort: 'e', to: t1, toPort: 'w', line: 'orthogonal', label: '2: Support', color: '#2f5597' },
+        { id: id(), type: 'arrow', from: ivr, fromPort: 's', to: bill, toPort: 'w', line: 'orthogonal', label: '3: Billing', color: '#c55a11' },
+        { id: id(), type: 'arrow', from: t1, fromPort: 'e', to: res, toPort: 'w', line: 'orthogonal', color: '#2f5597' },
+        { id: id(), type: 'arrow', from: res, fromPort: 'e', to: done, toPort: 'w', line: 'orthogonal', label: 'YES', color: '#107c10' },
+        { id: id(), type: 'arrow', from: res, fromPort: 's', to: t2, toPort: 'n', line: 'orthogonal', label: 'NO', color: '#c53929' },
       ],
     };
   }

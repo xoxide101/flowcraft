@@ -10,7 +10,7 @@ import {
   makeTemplateItems,
   autoLayoutItems,
   validateDiagram,
-} from './themes-templates.js?v=2';
+} from './themes-templates.js?v=3';
 import { exportVsdxBytes } from './vsdx-export.js?v=1';
 import {
   MM_STATUSES,
@@ -1245,7 +1245,7 @@ export function initVisioStudio(api) {
     if (ui.tab === 'file') {
       ribbonBody.append(
         grp('New from Template',
-          rbtn('shapes', 'All 20 Templates', () => openTemplateGallery('All'), { primary: true, tip: 'Browse all 20 Visio, Office, CRM, Concept, MindManager & Logic templates' }),
+          rbtn('shapes', `All ${TEMPLATE_CATALOG.length} Templates`, () => openTemplateGallery('All'), { primary: true, tip: `Browse all ${TEMPLATE_CATALOG.length} Visio, Office, CRM, Call Center, Concept, MindManager & Logic templates` }),
           stack(
             sbtn('mindmap', 'Concept Map', () => loadTemplate('concept')),
             sbtn('flow', 'CRM Pipeline', () => loadTemplate('crm')),
@@ -1744,7 +1744,7 @@ export function initVisioStudio(api) {
       { label: 'Template: Network Diagram', cat: 'Template', run: () => loadTemplate('network') },
       { label: 'Template: Org Chart', cat: 'Template', run: () => loadTemplate('orgchart') },
       { label: 'Template: UML Architecture', cat: 'Template', run: () => loadTemplate('uml') },
-      { label: 'Browse All 20 Templates (Gallery)', cat: 'Template', run: () => openTemplateGallery('All') },
+      { label: `Browse All ${TEMPLATE_CATALOG.length} Templates (Gallery)`, cat: 'Template', run: () => openTemplateGallery('All') },
       ...TEMPLATE_CATALOG.filter((t) => t.kind === 'visio' && !['flowchart', 'swimlane', 'network', 'orgchart', 'uml'].includes(t.id)).map((t) => ({
         label: `Template: ${t.name}`,
         cat: t.cat,
