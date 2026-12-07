@@ -6,7 +6,7 @@ engine owns the board.
 
 **Status: alpha.** The board JSON is compatible with the app's format
 (`../docs/FORMAT.md`), but the API may change between 0.1.0-alpha builds.
-Release: `engine-v0.1.0-alpha.1`.
+Release: `engine-v0.1.0-alpha.2`.
 
 ## Files
 
@@ -15,7 +15,7 @@ wasm/
   engine/                     Rust crate (source of truth)
   dist/wbcraft_engine.wasm    built artifact, 243 KB, no imports
   dist/engine.js              ESM glue: loadEngine(), engine methods
-  test/smoke.mjs              Node smoke test (26 checks)
+  test/smoke.mjs              Node smoke test (31 checks)
   example.html                canvas demo, no framework
   build.sh                    cargo build + copy artifact
 ```
@@ -72,13 +72,33 @@ For a single-file build, inline the wasm as base64 and pass the decoded
 
 ```bash
 cd wasm
-npm pack                # wbcraft-engine-0.1.0-alpha.1.tgz, ~86 KB
+npm pack                # wbcraft-engine-0.1.0-alpha.2.tgz, ~87 KB
 npm test                # node test/smoke.mjs
 ```
 
 Once published (not on npm yet), hosts use `import { loadEngine } from
 'wbcraft-engine'`. The tarball carries only `dist/engine.js`,
 `dist/wbcraft_engine.wasm`, `README.md`, `LICENSE` and `package.json`.
+
+### Traces in `scene()`
+
+Every trace item appears in `scene().traces`, already resolved:
+
+```json
+{
+  "id": "t1",
+  "of": { "board": "b1", "item": "n1" },
+  "box": { "x": 300, "y": 60, "w": 200, "h": 160 },
+  "kind": "note",
+  "missing": false,
+  "source": { "id": "n1", "type": "note", "text": "hello", "x": 40, "y": 50, "w": 180, "h": 110 }
+}
+```
+
+`source` is the live item (so edits show up on the next `scene()`), `kind` is its
+type, and `missing` is true with `source: null` when the item was deleted or the
+trace points at another board. The host still draws the ghost card; the engine
+only supplies the data and the trace box.
 
 ### Web Worker
 
@@ -113,7 +133,7 @@ Methods on `Engine`:
 | `resize(id, w, h)` | Convenience for `apply('resize', …)`. |
 | `remove(id)` | Convenience for `apply('rm', { id })`. |
 | `state()` | The board JSON. This is the contract to persist. |
-| `scene()` | Render data: `{ version, board, links, bounds }`. |
+| `scene()` | Render data: `{ version, board, links, traces, bounds }`; traces resolve their source. |
 | `info()` | `{ version, items, counts }` — counts by item type. |
 
 Errors throw `Error` with the engine's message (`no item with id …`,
@@ -241,7 +261,7 @@ engine state per wasm instance; create a new instance for a second board.
 
 ```bash
 wasm/build.sh                  # rustup target add wasm32-unknown-unknown; cargo build --release
-node wasm/test/smoke.mjs       # 26 checks, exits non-zero on failure
+node wasm/test/smoke.mjs       # 31 checks, exits non-zero on failure
 ```
 
 Only `serde_json` is used; no wasm-bindgen, so the artifact can be loaded by any
@@ -265,7 +285,7 @@ right-hand pane is the live `scene()` JSON.
 - `stack` only supports front/back (not forward/backward by type).
 - Arrow geometry is recomputed against item centres/edges at scene time; no
   waypoints or orthogonal routing yet.
-- Traces are accepted as items but not resolved to their source in `scene()`.
+- Cross-board traces resolve to `missing` in `scene()`; only same-board sources are available to the engine.
 - No `updatedAt`; no PNG export (host renders `scene()` itself).
 - The wasm is ~240 KB beyond `opt-level="s"` + LTO; a `wasm-opt` pass and a
   smaller JSON stack can shrink it later.

@@ -701,7 +701,39 @@ fn scene(board: &Value) -> Value {
     } else {
         Value::Null
     };
-    json!({ "version": VERSION, "board": board, "links": links, "bounds": bounds })
+
+    // Traces resolve to their source here: the host gets the live item, not a
+    // copy it has to look up itself. Cross-board traces report missing.
+    let board_id = board.get("id").and_then(Value::as_str).unwrap_or("");
+    let mut traces = Vec::new();
+    for it in &items {
+        if it.get("type").and_then(Value::as_str) != Some("trace") {
+            continue;
+        }
+        let of = it.get("of").cloned().unwrap_or(Value::Null);
+        let of_board = of.get("board").and_then(Value::as_str).unwrap_or("");
+        let of_item = of.get("item").and_then(Value::as_str).unwrap_or("");
+        let source = if of_board.is_empty() || of_board == board_id {
+            by_id(of_item).cloned()
+        } else {
+            None
+        };
+        traces.push(json!({
+            "id": it.get("id").cloned().unwrap_or(Value::Null),
+            "of": of,
+            "box": {
+                "x": num(it, "x", 0.0),
+                "y": num(it, "y", 0.0),
+                "w": num(it, "w", 190.0),
+                "h": num(it, "h", 150.0)
+            },
+            "kind": source.as_ref().and_then(|s| s.get("type")).cloned().unwrap_or(Value::Null),
+            "missing": source.is_none(),
+            "source": source.unwrap_or(Value::Null)
+        }));
+    }
+
+    json!({ "version": VERSION, "board": board, "links": links, "traces": traces, "bounds": bounds })
 }
 
 fn geometry(args: Value) -> Result<Value, String> {

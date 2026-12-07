@@ -3999,6 +3999,12 @@ sync = startSync({
   onStatus: setLiveBadge,
 });
 
+// Optional Rust/WASM engine, opt-in with ?engine=wasm. The JS board stays the
+// source of truth and the renderer; the engine is a read-only second opinion
+// for scripts (`CraftBoard.run('engine', { cmd: 'scene' })`).
+let wasmEngine = null;
+let wasmError = null;
+
 // The board as commands: window.CraftBoard in the page, so scripts and AI can
 // drive a local board the same way the CLI drives a shared one.
 installCommands({
@@ -4028,4 +4034,30 @@ installCommands({
   removeBoard: removeBoardById,
   selection: () => selection,
   isLive: () => Boolean(sync?.isLive?.()),
+  engineStatus: () => ({
+    loaded: Boolean(wasmEngine),
+    version: wasmEngine ? wasmEngine.version : null,
+    error: wasmError ? String(wasmError.message || wasmError) : null,
+  }),
+  engineRun({ cmd = 'info', args = {} } = {}) {
+    if (!wasmEngine) throw new Error('the wasm engine is not loaded');
+    // Every call starts from the current board, so the answer cannot go stale
+    // while the engine is a read-only bridge.
+    wasmEngine.load(JSON.parse(JSON.stringify(board())));
+    return wasmEngine.apply(cmd, args && typeof args === 'object' ? args : {});
+  },
 });
+
+(async function startWasmEngine() {
+  if (new URLSearchParams(location.search).get('engine') !== 'wasm') return;
+  try {
+    const { loadEngine } = await import('../wasm/dist/engine.js');
+    wasmEngine = await loadEngine();
+    document.documentElement.dataset.engine = 'wasm';
+    console.info(`wbcraft: wasm engine ${wasmEngine.version} ready`);
+  } catch (error) {
+    wasmError = error;
+    document.documentElement.dataset.engine = 'unavailable';
+    console.warn('wbcraft: wasm engine failed to load, staying on the JS path', error);
+  }
+})();

@@ -3,6 +3,19 @@
 The version lives here, in `CraftBoard.version` (`js/commands.js`), in the README
 and in the zip name. They should always say the same number.
 
+## 0.11.5
+
+- **Traces resolve in the engine's `scene()`.** `scene().traces` now carries the
+  trace box, its `of`, the resolved live `source` item, its `kind`, and
+  `missing: true` for deleted or cross-board sources. Editing the source shows
+  up on the next `scene()`; 31 engine checks cover it.
+- **Optional wasm bridge in the app.** Open the page with `?engine=wasm` and
+  `CraftBoard.run('engine', { cmd: 'scene' })` answers from Rust; supported
+  commands are `info`, `state`, `scene` and `geometry` (read-only). Without the
+  flag, or if the wasm fails to load, the app stays entirely on the JS path and
+  the command says so.
+- Engine 0.1.0-alpha.2: rebuilt artifact (247,715 bytes) and npm metadata.
+
 ## 0.11.4
 
 - **Engine has npm metadata.** `wasm/package.json` (name `wbcraft-engine`,

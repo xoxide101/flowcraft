@@ -410,6 +410,24 @@ export function installCommands(host) {
       return { zoom: Math.round((host.board().view?.scale || 1) * 100) };
     },
 
+    // Read-only bridge to the optional Rust/WASM engine (?engine=wasm).
+    engine(args = {}) {
+      const status = host.engineStatus ? host.engineStatus() : { loaded: false, error: null };
+      if (!status.loaded) {
+        const why = status.error ? ` (${status.error})` : '';
+        throw new Error(`the wasm engine is not loaded${why}; open this page with ?engine=wasm`);
+      }
+      const cmd = text(args.cmd, 'info');
+      if (!['info', 'state', 'scene', 'geometry'].includes(cmd)) {
+        throw new Error('the app bridge is read-only: info, state, scene, geometry');
+      }
+      if (cmd === 'geometry' && !args.args) throw new Error('geometry needs args');
+      return {
+        status,
+        engine: host.engineRun({ cmd, args: args.args || {} }),
+      };
+    },
+
     undo() {
       host.undo();
       return commands.info();
@@ -422,7 +440,7 @@ export function installCommands(host) {
   };
 
   const board = {
-    version: '0.11.4',
+    version: '0.11.5',
     commands: Object.keys(commands).sort(),
     run(name, args = {}) {
       const fn = commands[name];

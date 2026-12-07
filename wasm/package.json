@@ -1,6 +1,6 @@
 {
   "name": "wbcraft-engine",
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0-alpha.2",
   "description": "Headless WBcraft board engine: items, commands and hand-drawn geometry in Rust/WebAssembly",
   "type": "module",
   "main": "./dist/engine.js",

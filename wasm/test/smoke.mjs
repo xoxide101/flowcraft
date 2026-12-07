@@ -18,7 +18,7 @@ const initial = engine.load({ id: 'b1', name: 'engine test', items: [] });
 check('load empty board', initial.ok === true);
 
 const info = engine.info();
-check('info reports version 0.1.0', info.version === '0.1.0', JSON.stringify(info));
+check('info reports version 0.1.0-alpha.2', info.version === '0.1.0-alpha.2', JSON.stringify(info));
 check('info counts nothing yet', info.items === 0);
 
 const n1 = engine.add({ type: 'note', text: 'First', x: 10, y: 20 });
@@ -97,6 +97,35 @@ check('clear empties the board', engine.state().items.length === 0);
 
 engine.load(JSON.stringify({ id: 'b2', items: [] }));
 check('load accepts JSON text', engine.state().id === 'b2');
+
+// Traces resolve in scene(): source item, live updates and missing sources.
+engine.load({
+  id: 'tb',
+  items: [
+    { id: 'n1', type: 'note', x: 40, y: 50, w: 180, h: 110, text: 'hello', color: 'yellow' },
+    { id: 't1', type: 'trace', x: 300, y: 60, w: 200, h: 160, of: { board: 'tb', item: 'n1' } },
+  ],
+});
+let sc = engine.scene();
+let tr = sc.traces && sc.traces[0];
+check('scene lists the trace', sc.traces.length === 1, JSON.stringify(sc.traces));
+check('trace resolves its source', tr && !tr.missing && tr.source.text === 'hello', JSON.stringify(tr));
+check('trace reports the source kind', tr && tr.kind === 'note', JSON.stringify(tr && tr.kind));
+engine.apply('update', { id: 'n1', text: 'edited' });
+tr = engine.scene().traces[0];
+check('trace follows live edits', tr.source.text === 'edited', JSON.stringify(tr.source.text));
+engine.apply('rm', { ids: ['n1'] });
+tr = engine.scene().traces[0];
+check('removed source is missing', tr.missing === true && tr.source === null, JSON.stringify(tr));
+engine.load({
+  id: 'tb',
+  items: [
+    { id: 't2', type: 'trace', x: 0, y: 0, of: { board: 'other', item: 'n9' } },
+    { id: 't3', type: 'trace', x: 0, y: 300, of: { board: 'tb', item: 'gone' } },
+  ],
+});
+sc = engine.scene();
+check('cross-board and unknown sources are missing', sc.traces.every((t) => t.missing && t.source === null), JSON.stringify(sc.traces));
 
 console.log(failures ? `\n${failures} failure(s)` : '\nall engine checks passed');
 process.exit(failures ? 1 : 0);

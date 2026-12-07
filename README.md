@@ -8,9 +8,10 @@ step, no dependencies, no server — open it and start writing.
 
 **[Download wbcraft-latest.zip](https://github.com/xoxide101/wbcraft/raw/refs/heads/main/build/wbcraft-latest.zip)**
 — the newest build. This file is replaced on every release, so the link never
-changes; the current one is 0.11.4.
+changes; the current one is 0.11.5.
 
-Pin a version instead: [0.11.4](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.4.zip),
+Pin a version instead: [0.11.5](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.5.zip),
+[0.11.4](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.4.zip),
 [0.11.3](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.3.zip),
 [0.11.2](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.2.zip),
 [0.11.1](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.1.zip),
@@ -44,13 +45,15 @@ the extracted folder too.
 
 `wasm/` holds a headless engine: the board model, commands and hand-drawn
 geometry compiled to WebAssembly, for embedding in other apps. It is an alpha
-separate from the app — nothing in `index.html` uses it yet.
+separate from the app; the renderer stays JS. Opt in to the read-only bridge with
+`?engine=wasm`, then `CraftBoard.run('engine', { cmd: 'scene' })` answers from
+Rust, and without the flag (or if the wasm fails) the app runs entirely on JS.
 
 - [wasm/README.md](wasm/README.md) — API, build and limits
 - [wasm/example.html](wasm/example.html) — canvas demo (needs HTTP, not `file://`)
 - [wasm/dist/wbcraft_engine.wasm](wasm/dist/wbcraft_engine.wasm) — built artifact, no imports
-- `node wasm/test/smoke.mjs` — 26 checks
-- `wasm/package.json` — npm metadata; `cd wasm && npm pack` builds an ~86 KB tarball
+- `node wasm/test/smoke.mjs` — 31 checks, including trace resolution in `scene()`
+- `wasm/package.json` — npm metadata; `cd wasm && npm pack` builds an ~87 KB tarball
 
 Build with `wasm/build.sh` (Rust + `wasm32-unknown-unknown`). Licensed MIT inside
 `wasm/`; the app's own license is unchanged.
