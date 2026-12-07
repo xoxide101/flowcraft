@@ -95,5 +95,8 @@ check('unknown command is an error', unknown);
 engine.apply('clear');
 check('clear empties the board', engine.state().items.length === 0);
 
+engine.load(JSON.stringify({ id: 'b2', items: [] }));
+check('load accepts JSON text', engine.state().id === 'b2');
+
 console.log(failures ? `\n${failures} failure(s)` : '\nall engine checks passed');
 process.exit(failures ? 1 : 0);

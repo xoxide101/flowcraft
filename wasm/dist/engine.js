@@ -61,7 +61,7 @@ class Engine {
   }
 
   load(board) {
-    return this._call('load', board);
+    return this._call('load', typeof board === 'string' ? JSON.parse(board) : board);
   }
 
   apply(cmd, args = {}) {

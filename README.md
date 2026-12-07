@@ -47,7 +47,7 @@ separate from the app — nothing in `index.html` uses it yet.
 - [wasm/README.md](wasm/README.md) — API, build and limits
 - [wasm/example.html](wasm/example.html) — canvas demo (needs HTTP, not `file://`)
 - [wasm/dist/wbcraft_engine.wasm](wasm/dist/wbcraft_engine.wasm) — built artifact, no imports
-- `node wasm/test/smoke.mjs` — 25 checks
+- `node wasm/test/smoke.mjs` — 26 checks
 
 Build with `wasm/build.sh` (Rust + `wasm32-unknown-unknown`). Licensed MIT inside
 `wasm/`; the app's own license is unchanged.
