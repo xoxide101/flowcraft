@@ -2330,3 +2330,61 @@ body[data-surface="black"] .fc-stencil-dock {
     max-height: 45dvh !important;
   }
 }
+
+/* High-Visibility Left-Edge Minimize / Expand Tab */
+.fc-dock-toggle {
+  min-width: 28px;
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 120, 212, 0.1);
+  border-color: rgba(0, 120, 212, 0.35);
+  color: #0078d4;
+  font-weight: 700;
+}
+.fc-dock-toggle:hover {
+  background: #0078d4;
+  color: #ffffff;
+}
+.fc-stencil-dock.collapsed {
+  left: 0 !important;
+  width: auto !important;
+  padding: 0 !important;
+  border-radius: 0 12px 12px 0 !important;
+  border-left: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+.fc-stencil-dock.collapsed .fc-dock-head {
+  display: block !important;
+}
+.fc-stencil-dock.collapsed .fc-dock-title,
+.fc-stencil-dock.collapsed .fc-dock-drag,
+.fc-stencil-dock.collapsed .fc-dock-body {
+  display: none !important;
+}
+.fc-stencil-dock.collapsed .fc-dock-toggle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 38px;
+  min-height: 76px;
+  padding: 8px 4px;
+  border-radius: 0 12px 12px 0;
+  background: #0078d4;
+  border: 1px solid #005a9e;
+  border-left: none;
+  color: #ffffff;
+  box-shadow: 2px 4px 14px rgba(0, 0, 0, 0.24);
+  cursor: pointer;
+}
+.fc-stencil-dock.collapsed .fc-dock-toggle:hover {
+  background: #106ebe;
+  width: 44px;
+}
+.fc-exp-ico { font-size: 16px; line-height: 1; }
+.fc-exp-arr { font-size: 12px; line-height: 1; }

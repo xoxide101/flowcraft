@@ -71,8 +71,24 @@ export function initStudioDock(ctx) {
   let curRuleWidth = 2.6;
   let holder = loadHolder();
 
+  const TAB_ICONS = {
+    shapes: '🔷',
+    papers: '📄',
+    pens: '✏️',
+    lines: '↗',
+    holder: '⭐',
+  };
+
   function syncHeader() {
-    dock.hidden = !isOpen;
+    dock.hidden = false;
+    dock.classList.toggle('collapsed', !isOpen);
+    if (toggleBtn) {
+      toggleBtn.setAttribute('aria-expanded', String(isOpen));
+      toggleBtn.title = isOpen ? 'Minimize Studio panel to left edge' : 'Expand Studio panel';
+      toggleBtn.innerHTML = isOpen
+        ? '◀'
+        : `<span class="fc-exp-ico">${TAB_ICONS[activeTab] || '🔷'}</span><span class="fc-exp-arr">▶</span>`;
+    }
     if (titleEl) {
       const count = activeTab === 'holder' && holder.length ? ` (${holder.length})` : '';
       titleEl.textContent = (TAB_TITLES[activeTab] || 'Studio') + count;
@@ -556,7 +572,12 @@ export function initStudioDock(ctx) {
 
   if (toggleBtn) {
     toggleBtn.addEventListener('click', () => {
-      isOpen = false;
+      isOpen = !isOpen;
+      if (!isOpen) {
+        delete dock.dataset.floating;
+        dock.style.removeProperty('--fc-dock-left');
+        dock.style.removeProperty('--fc-dock-top');
+      }
       syncHeader();
     });
   }
