@@ -267,17 +267,21 @@ export function initStudioDock(ctx) {
       { id: 'marker', name: 'Marker', w: 6, op: 0.85 },
       { id: 'finetip', name: 'Fine Tip', w: 1.5, op: 1 },
       { id: 'highlighter', name: 'Highlighter', w: 14, op: 0.35 },
-      { id: 'eraser', name: 'Eraser (E)', eraser: true },
+      { id: 'smudge', name: 'Smudge / Blend', ico: '💧', special: 'smudge' },
+      { id: 'fill', name: 'Fill Bucket', ico: '🪣', special: 'fill' },
+      { id: 'eyedropper', name: 'Eyedropper', ico: '💉', special: 'eyedropper' },
+      { id: 'lasso', name: 'Lasso Select', ico: '➰', special: 'lasso' },
+      { id: 'eraser', name: 'Eraser (E)', ico: '🧼', special: 'eraser' },
     ];
     for (const t of tips) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'fc-dock-tile' + (curPen === t.id ? ' on' : '');
-      if (t.eraser) {
-        btn.innerHTML = `<span class="fc-pen-ico">🧼</span><span>${t.name}</span>`;
+      if (t.special) {
+        btn.innerHTML = `<span class="fc-pen-ico">${t.ico}</span><span>${t.name}</span>`;
         btn.addEventListener('click', () => {
-          curPen = 'eraser';
-          setTool('eraser');
+          curPen = t.id;
+          setTool(t.special);
           renderPensTab();
         });
       } else {

@@ -23,6 +23,7 @@ import {
 import { SHAPE_PACKS, ALL_SHAPES, visioFlowPath } from './core/shapes.js?v=1';
 import { alignItems, distributeItems, matchSize } from './core/arrange.js?v=1';
 import { initStudioDock } from './core/studio-dock.js?v=1';
+import { initProTools } from './core/protools.js?v=1';
 
 const NOTE_W = 190;
 const NOTE_H = 150;
@@ -198,10 +199,14 @@ function syncSheetWorlds(b) {
     }
   }
   for (const sheet of b.sheets) {
-    if (sheet.kind === 'board') continue;
+    if (sheet.kind === 'board') {
+      world.style.opacity = sheet.opacity != null ? String(sheet.opacity) : '';
+      continue;
+    }
     const group = sheetWorld(sheet.id).group;
     worldSheets.insertBefore(group, $('#preview'));
     group.hidden = !sheet.shown;
+    group.style.opacity = sheet.opacity != null ? String(sheet.opacity) : '';
   }
 }
 const surfaceSelect = $('#surface-select');
@@ -245,6 +250,11 @@ let editState = null;
 let spaceDown = false;
 let penType = 'pen';
 let inkColor = 'ink';
+let activeColor = '#1b1a19';
+let brushSize = 3;
+let brushOpacity = 1;
+let lasso = null;
+let proTools = null;
 let ruleStyle = 'straight';
 let ruleInk = '#23262d';
 let ruleWidth = 2.6;
@@ -783,6 +793,8 @@ function applyBoxPosition(it) {
     g.setAttribute('transform', angle
       ? `translate(${it.x} ${it.y}) rotate(${angle} ${it.w / 2} ${it.h / 2})`
       : `translate(${it.x} ${it.y})`);
+    g.style.opacity = it.opacity != null ? String(it.opacity) : '';
+    g.style.filter = it.blur ? `blur(${it.blur}px)` : '';
   }
 }
 
@@ -981,6 +993,8 @@ function drawBoxes(b) {
     const angle = Number(it.angle) || 0;
     el.style.transformOrigin = angle ? '50% 50%' : '0 0';
     el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0) rotate(${angle}deg)`;
+    el.style.opacity = it.opacity != null ? String(it.opacity) : '';
+    el.style.filter = it.blur ? `blur(${it.blur}px)` : '';
     el.classList.toggle('selected', selection.has(it.id));
     el.classList.toggle('flow', Boolean(it.shape));
     el.classList.toggle('container', Boolean(it.container));
@@ -1062,7 +1076,9 @@ function drawNotes(b) {
     el.style.width = `${it.w}px`;
     el.style.height = `${it.h}px`;
     el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0) rotate(${tiltOf(it)}deg)`;
-    paper.style.background = pal.bg;
+    el.style.opacity = it.opacity != null ? String(it.opacity) : '';
+    el.style.filter = it.blur ? `blur(${it.blur}px)` : '';
+    paper.style.background = it.customBg || pal.bg;
     paper.style.color = pal.ink;
     if (paper.dataset.paper !== it.id) {
       paper.style.clipPath = paperClip(it.id);
@@ -1303,6 +1319,7 @@ function drawInk(b) {
       path.setAttribute('stroke-width', it.width || 3);
       path.setAttribute('opacity', String(it.opacity ?? (it.kind === 'line' ? 1 : 0.9)));
       path.setAttribute('stroke-linecap', it.kind === 'highlighter' ? 'butt' : 'round');
+      path.style.filter = it.kind === 'smudge' ? 'blur(5px)' : '';
       path.dataset.sig = sig;
     }
   }
@@ -1372,6 +1389,8 @@ function drawShapes(b) {
     g.setAttribute('transform', angle
       ? `translate(${it.x} ${it.y}) rotate(${angle} ${it.w / 2} ${it.h / 2})`
       : `translate(${it.x} ${it.y})`);
+    g.style.opacity = it.opacity != null ? String(it.opacity) : '';
+    g.style.filter = it.blur ? `blur(${it.blur}px)` : '';
     const sig = `${it.material || ''}|${it.shape || ''}|${it.w}|${it.h}|${it.fill || ''}|${it.color || ''}|${it.stroke || ''}|${it.strokeWidth || ''}|${it.fillOpacity ?? ''}|${it.container ? 1 : 0}|${stroke}`;
     if (g.dataset.sig !== sig) {
       g.innerHTML = boxShapeMarkup(it, stroke);
@@ -1604,6 +1623,7 @@ function setTool(next) {
   for (const btn of document.querySelectorAll('.tool[data-tool]')) {
     btn.setAttribute('aria-pressed', String(btn.dataset.tool === next));
   }
+  if (proTools) proTools.syncToolButtons();
   updateStatus();
 }
 
@@ -2695,24 +2715,99 @@ function finishLink(e) {
   render();
 }
 
-function startStroke(e) {
+function startStroke(e, isSmudge = false) {
   const p = toWorld(e);
   pushUndo();
-  const pen = PENS[penType] || PENS.pen;
-  const ink = INKS.find((i) => i.id === inkColor) || INKS[0];
-  const color = penType === 'highlighter' && ink.id === 'chalk' ? '#f2d24b' : ink.color;
+  const kind = isSmudge ? 'smudge' : penType;
+  const color = kind === 'highlighter' && activeColor.toLowerCase() === '#ffffff' ? '#f2d24b' : activeColor;
+  const width = isSmudge ? Math.max(14, brushSize * 2.4) : brushSize;
+  const opacity = isSmudge ? Math.min(0.35, brushOpacity * 0.42) : brushOpacity;
   const stroke = {
     id: uid(),
     type: 'stroke',
-    kind: penType,
+    kind,
     points: [[round1(p.x), round1(p.y)]],
     color,
-    width: pen.width,
-    opacity: pen.opacity,
+    width,
+    opacity,
   };
   addItem(stroke);
   drag = { mode: 'pen', stroke };
   render();
+}
+
+function applyFillAt(e, itemEl) {
+  const it = itemEl ? itemById(itemEl.dataset.id) : null;
+  if (!it) {
+    setStatus('Tap any shape, Post-it note, or card to flood-fill it with the active colour.');
+    return;
+  }
+  pushUndo();
+  if (it.type === 'box') {
+    it.fill = activeColor;
+    if (it.material) delete it.material;
+  } else if (it.type === 'note') {
+    it.customBg = activeColor;
+  } else if (it.type === 'text') {
+    it.ink = activeColor;
+  }
+  save();
+  render();
+  setStatus(`Filled with ${activeColor}.`);
+}
+
+function sampleColorAt(e, itemEl) {
+  let sampled = null;
+  const it = itemEl ? itemById(itemEl.dataset.id) : null;
+  if (it) {
+    if (it.type === 'box') sampled = it.fill || (it.color ? palette(it.color).bg : null) || it.stroke;
+    else if (it.type === 'note') sampled = it.customBg || palette(it.color).bg;
+    else if (it.type === 'text') sampled = it.ink || inkFor(board().surface);
+  } else {
+    const st = strokeAtPoint(toWorld(e));
+    if (st && st.color) sampled = st.color;
+    else sampled = SURFACES[board().surface]?.bg || '#f7f4ed';
+  }
+  if (sampled && /^#[0-9a-f]{3,8}$/i.test(sampled)) {
+    activeColor = sampled;
+    ruleInk = sampled;
+    if (proTools) proTools.syncColor();
+    setStatus(`Eyedropper sampled ${sampled}.`);
+  } else {
+    setStatus('No solid colour found there.');
+  }
+}
+
+function startLasso(e) {
+  const p = toWorld(e);
+  lasso = { points: [[round1(p.x), round1(p.y)]] };
+  previewSvg.innerHTML = '';
+}
+
+function moveLasso(e) {
+  if (!lasso) return;
+  const p = toWorld(e);
+  const last = lasso.points[lasso.points.length - 1];
+  if (Math.hypot(p.x - last[0], p.y - last[1]) < 3) return;
+  lasso.points.push([round1(p.x), round1(p.y)]);
+  const d = strokePath(lasso.points) + ' Z';
+  previewSvg.innerHTML = `<path d="${d}" fill="rgba(0,120,212,0.1)" stroke="#0078d4" stroke-width="${Math.max(1.5, 2 / board().view.scale)}" stroke-dasharray="6 4"/>`;
+}
+
+function finishLasso() {
+  if (!lasso) return;
+  const pts = lasso.points;
+  lasso = null;
+  previewSvg.innerHTML = '';
+  if (pts.length < 3) return;
+  const inside = board().items.filter((it) => (
+    layerOf(it) === activeLayer()
+    && ['note', 'box', 'text', 'image'].includes(it.type)
+    && pointInPolygon(centre(it), pts)
+  ));
+  selection = new Set(inside.map((it) => it.id));
+  applySelection();
+  setStatus(inside.length ? `Lasso selected ${inside.length} item${inside.length === 1 ? '' : 's'}.` : 'Nothing inside lasso loop.');
 }
 
 // The eraser lifts whole strokes it touches; one stroke of the eraser is one undo.
@@ -2785,7 +2880,7 @@ function assignBoxes(ids) {
 }
 
 function onDown(e) {
-  if (e.target.closest('dialog, #fc-stencil-dock')) return;
+  if (e.target.closest('dialog, #fc-stencil-dock, #fc-edge-sliders, #fc-layers-pop, #fc-adjust-pop')) return;
   if (e.target.isContentEditable) return;
   if (e.button === 2) return; // right-click opens the menu
   if (pointers.size >= 2) return; // a pinch owns the gesture
@@ -2839,7 +2934,19 @@ function onDown(e) {
       startLink(e, itemEl);
       return;
     case 'pen':
-      startStroke(e);
+      startStroke(e, false);
+      return;
+    case 'smudge':
+      startStroke(e, true);
+      return;
+    case 'fill':
+      applyFillAt(e, itemEl);
+      return;
+    case 'eyedropper':
+      sampleColorAt(e, itemEl);
+      return;
+    case 'lasso':
+      startLasso(e);
       return;
     case 'eraser':
       startErase(e);
@@ -2914,6 +3021,7 @@ function onMove(e) {
     if (drag.mode === 'erase') return eraseAt(toWorld(e));
     if (drag.mode === 'image-resize') return imageResizeDrag(e);
   }
+  if (lasso) return moveLasso(e);
   if (marquee) return marqueeMove(e);
   if (linking) return linkingMove(e);
 }
@@ -2955,6 +3063,10 @@ function onUp(e) {
     drag = null;
     render();
     save();
+    return;
+  }
+  if (lasso) {
+    finishLasso();
     return;
   }
   if (marquee) {
@@ -3561,6 +3673,10 @@ function abortGesture() {
     }
   }
   drag = null;
+  if (lasso) {
+    finishLasso();
+    return;
+  }
   if (marquee) {
     marqueeEl.hidden = true;
     marquee = null;
@@ -5809,8 +5925,26 @@ const studioDock = initStudioDock({
     if (colorName) colorName.textContent = pal.name;
   },
   setPenConfig({ penType: pt, inkColor: ic }) {
-    if (pt) penType = pt;
-    if (ic) inkColor = ic;
+    if (pt) {
+      penType = pt;
+      const p = PENS[pt];
+      if (p) {
+        brushSize = p.width;
+        brushOpacity = p.opacity;
+      }
+    }
+    if (ic) {
+      inkColor = ic;
+      const found = INKS.find((i) => i.id === ic);
+      if (found) {
+        activeColor = found.color;
+        ruleInk = found.color;
+      }
+    }
+    if (proTools) {
+      proTools.syncSliders();
+      proTools.syncColor();
+    }
   },
   setRuleConfig({ style, width }) {
     if (style) ruleStyle = style;
@@ -5828,6 +5962,49 @@ const saveHolderBtn = $('#fc-save-holder-btn');
 if (saveHolderBtn && studioDock) {
   saveHolderBtn.addEventListener('click', () => studioDock.saveSelectedToHolder());
 }
+
+proTools = initProTools({
+  stage,
+  getBrush: () => ({ size: brushSize, opacity: brushOpacity }),
+  setBrush: ({ size, opacity }) => {
+    if (size != null) { brushSize = size; ruleWidth = Math.max(1, Math.min(12, size)); }
+    if (opacity != null) brushOpacity = opacity;
+  },
+  getActiveColor: () => activeColor,
+  setActiveColor: (hex) => {
+    activeColor = hex;
+    ruleInk = hex;
+  },
+  getTool: () => tool,
+  setTool,
+  getSheets: () => board().sheets,
+  getActiveSheetId: () => activeLayer(),
+  setActiveSheet: (id) => setSheet(id),
+  toggleSheetVisibility: (id) => toggleSheet(id),
+  setSheetOpacity: (id, op) => {
+    const sh = sheetOf(board(), id);
+    if (!sh) return;
+    sh.opacity = op;
+    applyView();
+    save();
+  },
+  addNewSheet: () => addSheet(),
+  onUndo: undo,
+  onRedo: redo,
+  getSelectionItems: () => [...selection].map(itemById).filter(Boolean),
+  updateSelectionStyle: (patch) => {
+    const items = [...selection].map(itemById).filter(Boolean);
+    if (!items.length) return;
+    for (const it of items) {
+      if (patch.opacity != null) it.opacity = patch.opacity;
+      if (patch.angle != null) it.angle = patch.angle;
+      if (patch.blur != null) it.blur = patch.blur;
+    }
+    render();
+    save();
+  },
+  toastStatus: setStatus,
+});
 
 // Hydrate from IndexedDB if newer/larger boards are stored there (non-blocking)
 loadFromIDB().then((idbData) => {

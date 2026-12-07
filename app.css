@@ -2388,3 +2388,192 @@ body[data-surface="black"] .fc-stencil-dock {
 }
 .fc-exp-ico { font-size: 16px; line-height: 1; }
 .fc-exp-arr { font-size: 12px; line-height: 1; }
+
+/* Procreate / Clip Studio Style Right-Edge Sliders, Active Color Chip, Layers & Adjustments */
+body[data-tool="fill"] #stage { cursor: cell; }
+body[data-tool="eyedropper"] #stage { cursor: crosshair; }
+body[data-tool="lasso"] #stage { cursor: crosshair; }
+body[data-tool="smudge"] #stage { cursor: crosshair; }
+
+.fc-color-chip-btn {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 50% !important;
+  border: 2.5px solid #ffffff !important;
+  box-shadow: 0 0 0 1.5px rgba(0, 120, 212, 0.85), 0 2px 6px rgba(0, 0, 0, 0.25) !important;
+  padding: 0 !important;
+  cursor: pointer;
+}
+
+.fc-edge-sliders {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  bottom: 10px;
+  margin: auto 0;
+  height: fit-content;
+  max-height: calc(100% - 20px);
+  z-index: 18;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 5px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(32, 31, 30, 0.14);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+  backdrop-filter: blur(8px);
+  color: #201f1e;
+}
+body[data-surface="black"] .fc-edge-sliders,
+body[data-surface="black"] .fc-float-pop {
+  background: rgba(27, 26, 25, 0.94);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #f3f2f1;
+}
+.fc-edge-slider-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.fc-edge-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  color: #0078d4;
+}
+.fc-edge-sub {
+  font-size: 9px;
+  font-weight: 700;
+  opacity: 0.65;
+  text-transform: uppercase;
+}
+.fc-vslider {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 24px;
+  height: 82px;
+  accent-color: #0078d4;
+  cursor: pointer;
+}
+.fc-edge-quick {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(128, 128, 128, 0.22);
+}
+.fc-eq-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid rgba(128, 128, 128, 0.25);
+  background: rgba(128, 128, 128, 0.06);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.fc-eq-btn:hover {
+  border-color: #0078d4;
+  background: rgba(0, 120, 212, 0.12);
+}
+.fc-eq-btn.on {
+  background: #0078d4;
+  border-color: #0078d4;
+  color: #ffffff;
+}
+
+.fc-float-pop {
+  position: absolute;
+  top: 10px;
+  right: 64px;
+  width: 248px;
+  max-height: calc(100% - 20px);
+  overflow-y: auto;
+  z-index: 25;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(32, 31, 30, 0.16);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+  backdrop-filter: blur(8px);
+  color: #201f1e;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fc-float-pop[hidden] { display: none !important; }
+.fc-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+}
+.fc-layers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fc-layer-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 6px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(128, 128, 128, 0.22);
+  background: rgba(128, 128, 128, 0.05);
+}
+.fc-layer-row.on {
+  border-color: #0078d4;
+  background: rgba(0, 120, 212, 0.12);
+}
+.fc-layer-name {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  padding: 0;
+}
+.fc-layer-eye {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 14px;
+  padding: 0 2px;
+}
+.fc-layer-op {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+.fc-layer-op input { flex: 1; accent-color: #0078d4; }
+.fc-adj-row {
+  display: grid;
+  grid-template-columns: 54px 1fr 38px;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.fc-adj-row input { width: 100%; accent-color: #0078d4; }
+.fc-adj-row b { text-align: right; font-size: 11px; color: #0078d4; }
+
+@media (max-width: 640px) {
+  .fc-edge-sliders {
+    right: 6px;
+    padding: 6px 4px;
+    gap: 6px;
+  }
+  .fc-vslider { height: 60px; }
+  .fc-eq-btn { width: 30px; height: 30px; font-size: 13px; }
+}

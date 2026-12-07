@@ -72,6 +72,7 @@
             <svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3.8 6.4V3.8h2.6M13.6 3.8h2.6v2.6M16.2 13.6v2.6h-2.6M6.4 16.2H3.8v-2.6" stroke-dasharray="2 2"/><path d="M6.6 12.6h6.8"/></svg>
             <span class="tool-label">Trace</span>
           </button>
+          <button class="tool" id="fc-adjust-btn" data-tip="Adjust Opacity, Rotation & Blur" aria-label="Adjustments" aria-haspopup="dialog" aria-expanded="false"><span class="fc-btn-ico">✨</span><span class="tool-label">Adjust</span></button>
           <button class="tool" id="fc-rip-btn" data-tip="Rip or trim Tracing Paper, Clear Film, or Box" aria-label="Rip or trim"><span class="fc-btn-ico">✂</span><span class="tool-label">Rip/Trim</span></button>
           <button class="tool" id="fc-save-holder-btn" data-tip="Copy selected shape(s) or group to Holder" aria-label="Copy to Holder"><span class="fc-btn-ico">⭐</span><span class="tool-label">Holder</span></button>
           <button class="tool" data-arrange="align:left" data-tip="Align Left" aria-label="Align Left"><span class="fc-btn-ico">⫷</span><span class="tool-label">Left</span></button>
@@ -101,6 +102,9 @@
           <button class="btn icon" id="undo" data-tip="Undo (Ctrl/Cmd+Z)" aria-label="Undo" disabled><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M7.6 4.4 3.6 8.4l4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.9 8.4h7.2a4.3 4.3 0 0 1 4.3 4.3v1.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
           <button class="btn icon" id="redo" data-tip="Redo (Ctrl/Cmd+Shift+Z)" aria-label="Redo" disabled><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="m12.4 4.4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M16.1 8.4H8.9a4.3 4.3 0 0 0-4.3 4.3v1.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
         </div>
+        <button class="btn icon" id="fc-layers-btn" data-tip="Layers & Opacity" aria-label="Layers" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M10 3.2 17 7l-7 3.8L3 7z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m3 10.6 7 3.8 7-3.8M3 14.2 10 18l7-3.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button class="btn icon fc-color-chip-btn" id="fc-color-chip" data-tip="Active Colour Wheel / Picker" aria-label="Active colour picker"></button>
+        <input type="color" id="fc-color-input" value="#1b1a19" hidden aria-label="Choose active colour" />
         <button class="btn icon" id="insert-image" data-tip="Insert an image file, or drop one on the board" aria-label="Insert image"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3.6 4.8h12.8v10.4H3.6z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m4.6 13.2 3.5-3.7 2.7 2.5 2.2-2.2 2.4 2.9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12.9" cy="8" r="1.3" fill="currentColor"/></svg></button>
         <button class="btn icon" id="export-png" data-tip="Export the board as a PNG" aria-label="Export board"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M10 3.4v8M6.7 8.4 10 11.7l3.3-3.3M4.2 12.4v3.4h11.6v-3.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <button class="btn icon" id="more" data-tip="More: brain dump, link an image, help" aria-label="More actions" aria-haspopup="menu" aria-expanded="false">⋯</button>
@@ -158,6 +162,40 @@
         </div>
         <div id="fc-dock-body" class="fc-dock-body"></div>
       </aside>
+      <aside id="fc-edge-sliders" class="fc-edge-sliders" aria-label="Brush controls and quick tools">
+        <div class="fc-edge-slider-box" title="Brush & Line Size">
+          <span class="fc-edge-lbl" id="fc-size-val">3px</span>
+          <input id="fc-brush-size" class="fc-vslider" type="range" min="1" max="40" value="3" aria-label="Brush size" />
+          <span class="fc-edge-sub">Size</span>
+        </div>
+        <div class="fc-edge-slider-box" title="Brush Opacity">
+          <span class="fc-edge-lbl" id="fc-op-val">100%</span>
+          <input id="fc-brush-opacity" class="fc-vslider" type="range" min="10" max="100" value="100" aria-label="Brush opacity" />
+          <span class="fc-edge-sub">Opac</span>
+        </div>
+        <div class="fc-edge-quick">
+          <button type="button" class="fc-eq-btn" data-edge-tool="lasso" title="Lasso Freehand Select" aria-label="Lasso Select" aria-pressed="false">➰</button>
+          <button type="button" class="fc-eq-btn" data-edge-tool="smudge" title="Smudge / Blend Soft Brush" aria-label="Smudge and Blend" aria-pressed="false">💧</button>
+          <button type="button" class="fc-eq-btn" data-edge-tool="fill" title="Fill / Paint Bucket (Tap shape or note)" aria-label="Fill Bucket" aria-pressed="false">🪣</button>
+          <button type="button" class="fc-eq-btn" data-edge-tool="eyedropper" title="Eyedropper Colour Picker (Tap anything)" aria-label="Eyedropper" aria-pressed="false">💉</button>
+        </div>
+      </aside>
+
+      <div id="fc-layers-pop" class="fc-float-pop" role="dialog" aria-label="Layers" hidden>
+        <div class="fc-pop-head">
+          <span>Layers</span>
+          <button type="button" id="fc-add-layer-btn" class="fc-mini-pill on">＋ Layer</button>
+        </div>
+        <div id="fc-layers-list" class="fc-layers-list"></div>
+      </div>
+
+      <div id="fc-adjust-pop" class="fc-float-pop fc-adjust-pop" role="dialog" aria-label="Selection Adjustments" hidden>
+        <div class="fc-pop-head"><span>✨ Adjustments</span></div>
+        <label class="fc-adj-row"><span>Opacity</span><input id="fc-adj-opacity" type="range" min="10" max="100" value="100" /><b id="fc-adj-op-val">100%</b></label>
+        <label class="fc-adj-row"><span>Rotate</span><input id="fc-adj-rotate" type="range" min="-180" max="180" value="0" /><b id="fc-adj-rot-val">0°</b></label>
+        <label class="fc-adj-row"><span>Blur</span><input id="fc-adj-blur" type="range" min="0" max="12" value="0" /><b id="fc-adj-blur-val">0px</b></label>
+      </div>
+
       <div id="world">
         <svg id="grid" aria-hidden="true">
           <defs>
