@@ -6,11 +6,12 @@ step, no dependencies, no server — open it and start writing.
 
 ## Download
 
-**[Download wbcraft-latest.zip](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-latest.zip)**
+**[Download wbcraft-latest.zip](https://github.com/xoxide101/wbcraft/raw/refs/heads/main/build/wbcraft-latest.zip)**
 — the newest build. This file is replaced on every release, so the link never
-changes; the current one is 0.11.1.
+changes; the current one is 0.11.2.
 
-Pin a version instead: [0.11.1](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.1.zip),
+Pin a version instead: [0.11.2](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.2.zip),
+[0.11.1](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.1.zip),
 [0.11.0](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.0.zip),
 [0.10.1](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.10.1.zip),
 [0.10.0](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.10.0.zip),
@@ -29,7 +30,7 @@ Pin a version instead: [0.11.1](https://github.com/xoxide101/wbcraft/raw/main/bu
 [0.1.0](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.1.0.zip).
 
 SHA-256 checksums for every build are in
-[build/SHA256SUMS](https://github.com/xoxide101/wbcraft/raw/main/build/SHA256SUMS),
+[build/SHA256SUMS](https://github.com/xoxide101/wbcraft/raw/refs/heads/main/build/SHA256SUMS),
 and each release on the [Releases](https://github.com/xoxide101/wbcraft/releases)
 page repeats them.
 

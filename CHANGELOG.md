@@ -3,6 +3,13 @@
 The version lives here, in `CraftBoard.version` (`js/commands.js`), in the README
 and in the zip name. They should always say the same number.
 
+## 0.11.2
+
+- **The “latest” link was being served stale.** GitHub's `raw/main/...` path
+  cached the replaced zip and kept handing back 0.11.0; `raw/refs/heads/main/…`
+  resolves fresh. The README now uses that form for `wbcraft-latest.zip` and
+  `SHA256SUMS`, so the stable link really does follow the newest build.
+
 ## 0.11.1
 
 - **The download link works again.** The README's “current build” link pointed at
