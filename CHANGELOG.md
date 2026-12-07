@@ -3,6 +3,14 @@
 The version lives here, in `CraftBoard.version` (`js/commands.js`), in the README
 and in the zip name. They should always say the same number.
 
+## 0.11.4
+
+- **Engine has npm metadata.** `wasm/package.json` (name `wbcraft-engine`,
+  0.1.0-alpha.1, ESM entry, wasm in `files`, test/build scripts) packs to an
+  ~86 KB tarball; `npm test` runs the 26 engine checks. Not published to npm.
+- The download zip includes the package file, so the engine can be packed from
+  the unzipped folder too.
+
 ## 0.11.3
 
 - **The download now includes the engine.** The zip carries `wasm/` (Rust

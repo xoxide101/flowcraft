@@ -8,9 +8,10 @@ step, no dependencies, no server — open it and start writing.
 
 **[Download wbcraft-latest.zip](https://github.com/xoxide101/wbcraft/raw/refs/heads/main/build/wbcraft-latest.zip)**
 — the newest build. This file is replaced on every release, so the link never
-changes; the current one is 0.11.3.
+changes; the current one is 0.11.4.
 
-Pin a version instead: [0.11.3](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.3.zip),
+Pin a version instead: [0.11.4](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.4.zip),
+[0.11.3](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.3.zip),
 [0.11.2](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.2.zip),
 [0.11.1](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.1.zip),
 [0.11.0](https://github.com/xoxide101/wbcraft/raw/main/build/wbcraft-0.11.0.zip),
@@ -49,6 +50,7 @@ separate from the app — nothing in `index.html` uses it yet.
 - [wasm/example.html](wasm/example.html) — canvas demo (needs HTTP, not `file://`)
 - [wasm/dist/wbcraft_engine.wasm](wasm/dist/wbcraft_engine.wasm) — built artifact, no imports
 - `node wasm/test/smoke.mjs` — 26 checks
+- `wasm/package.json` — npm metadata; `cd wasm && npm pack` builds an ~86 KB tarball
 
 Build with `wasm/build.sh` (Rust + `wasm32-unknown-unknown`). Licensed MIT inside
 `wasm/`; the app's own license is unchanged.

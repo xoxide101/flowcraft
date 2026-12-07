@@ -65,6 +65,21 @@ const engine = await loadEngine(wasmUrl);
 For a single-file build, inline the wasm as base64 and pass the decoded
 `ArrayBuffer`; `loadEngine` accepts `ArrayBuffer`, typed arrays or a URL.
 
+### Node package
+
+`wasm/package.json` describes the publishable package (`wbcraft-engine`,
+`type: module`, entry `dist/engine.js`, wasm included):
+
+```bash
+cd wasm
+npm pack                # wbcraft-engine-0.1.0-alpha.1.tgz, ~86 KB
+npm test                # node test/smoke.mjs
+```
+
+Once published (not on npm yet), hosts use `import { loadEngine } from
+'wbcraft-engine'`. The tarball carries only `dist/engine.js`,
+`dist/wbcraft_engine.wasm`, `README.md`, `LICENSE` and `package.json`.
+
 ### Web Worker
 
 The engine is synchronous and stateless outside its own memory, so one engine
