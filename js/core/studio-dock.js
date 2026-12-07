@@ -56,7 +56,8 @@ export function initStudioDock(ctx) {
   const TAB_TITLES = {
     shapes: '🔷 Shapes',
     papers: '📄 Papers & Materials',
-    pens: '✏️ Pens & Ink',
+    pens: '✏️ Pens & Tools',
+    colors: '🎨 Studio Colors (32)',
     lines: '↗ Lines & Links',
     holder: '⭐ Custom Holder',
   };
@@ -75,6 +76,7 @@ export function initStudioDock(ctx) {
     shapes: '🔷',
     papers: '📄',
     pens: '✏️',
+    colors: '🎨',
     lines: '↗',
     holder: '⭐',
   };
@@ -296,11 +298,14 @@ export function initStudioDock(ctx) {
       tipGrid.appendChild(btn);
     }
     secTips.appendChild(tipGrid);
+    bodyEl.append(secTips);
+  }
 
-    // Section 2: Ink Colours
+  function renderColorsTab() {
+    bodyEl.innerHTML = '';
     const secInks = document.createElement('div');
     secInks.className = 'fc-sec';
-    secInks.innerHTML = '<div class="fc-sec-title">Ink Colour</div>';
+    secInks.innerHTML = '<div class="fc-sec-title">32 Studio Colours</div>';
     const inkRow = document.createElement('div');
     inkRow.className = 'fc-ink-row';
     for (const ink of INKS) {
@@ -308,20 +313,28 @@ export function initStudioDock(ctx) {
       btn.type = 'button';
       btn.className = 'fc-ink-dot' + (curInk === ink.id ? ' on' : '');
       btn.style.background = ink.color;
-      btn.title = ink.name;
+      btn.title = `${ink.name} (${ink.color})`;
       btn.setAttribute('aria-label', ink.name);
       btn.addEventListener('click', () => {
         curInk = ink.id;
-        if (curPen === 'eraser') curPen = 'pen';
-        setPenConfig({ penType: curPen, inkColor: curInk });
-        setTool('pen');
-        renderPensTab();
+        setPenConfig({ inkColor: curInk });
+        renderColorsTab();
+        toastStatus(`Active colour: ${ink.name}`);
       });
       inkRow.appendChild(btn);
     }
     secInks.appendChild(inkRow);
 
-    bodyEl.append(secTips, secInks);
+    const wheelBtn = document.createElement('button');
+    wheelBtn.type = 'button';
+    wheelBtn.className = 'fc-action-btn';
+    wheelBtn.textContent = '🌈 Custom Colour Wheel…';
+    wheelBtn.addEventListener('click', () => {
+      const picker = document.getElementById('fc-color-input');
+      if (picker) picker.click();
+    });
+
+    bodyEl.append(secInks, wheelBtn);
   }
 
   function renderLinesTab() {
@@ -571,6 +584,7 @@ export function initStudioDock(ctx) {
     if (activeTab === 'shapes') renderShapesTab();
     else if (activeTab === 'papers') renderPapersTab();
     else if (activeTab === 'pens') renderPensTab();
+    else if (activeTab === 'colors') renderColorsTab();
     else if (activeTab === 'lines') renderLinesTab();
     else if (activeTab === 'holder') renderHolderTab();
   }
