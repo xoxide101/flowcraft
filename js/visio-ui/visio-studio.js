@@ -2088,6 +2088,9 @@ export function initVisioStudio(api) {
       { label: 'Make Content Fit Board (Scale Items)', cat: 'Board', run: makeContentFitBoard },
       { label: 'Resize Board Larger (+15%)', cat: 'Board', run: () => resizeBoardBy(1.15) },
       { label: 'Resize Board Smaller (-15%)', cat: 'Board', run: () => resizeBoardBy(0.85) },
+      { label: 'Clone / Duplicate Current Board', cat: 'Board', run: () => cloneBoardAt(getState().active || 0) },
+      { label: 'Save Current Board (.json)', cat: 'Board', run: () => saveSingleBoardJson(getState().active || 0) },
+      { label: 'New Blank Board', cat: 'Board', run: () => newBoard(`Page ${getState().boards.length + 1}`) },
       { label: 'Set Current View as New 100% Base (Bake Zoom)', cat: 'Board', run: bakeViewAsBase },
       { label: 'Format Shape Pane', cat: 'Pane', run: () => openRightPane('format') },
       { label: 'Shape Data Pane', cat: 'Pane', run: () => openRightPane('data') },
@@ -2276,6 +2279,161 @@ export function initVisioStudio(api) {
     sheetGroup.insertBefore(surfToggle, sheetGroup.firstChild);
     pageTabBar.append(sheetGroup);
   }
+
+  // Excel / Visio Bottom Page Tab Menu (Right-click any tab OR click ▾ beside +)
+  const tabMenu = el('div', { id: 'vs-tab-menu', role: 'menu', hidden: true });
+  document.body.append(tabMenu);
+
+  function cloneBoardAt(idx) {
+    const st = getState();
+    const src = st.boards[idx];
+    if (!src) return;
+    const copy = JSON.parse(JSON.stringify(src));
+    copy.id = uid();
+    copy.name = `${src.name || 'Board'} (Copy)`;
+    const idMap = new Map();
+    for (const it of (copy.items || [])) {
+      const nid = uid();
+      idMap.set(it.id, nid);
+      it.id = nid;
+    }
+    for (const it of (copy.items || [])) {
+      if (it.boxId && idMap.has(it.boxId)) it.boxId = idMap.get(it.boxId);
+      if (it.mm?.parentId && idMap.has(it.mm.parentId)) it.mm.parentId = idMap.get(it.mm.parentId);
+      if (it.type === 'arrow') {
+        if (it.from && idMap.has(it.from)) it.from = idMap.get(it.from);
+        if (it.to && idMap.has(it.to)) it.to = idMap.get(it.to);
+      }
+    }
+    st.boards.splice(idx + 1, 0, copy);
+    st.active = idx + 1;
+    setSelection([]);
+    save();
+    render();
+    setStatus(`Cloned board as "${copy.name}".`);
+  }
+
+  function renameBoardAt(idx) {
+    const st = getState();
+    const b = st.boards[idx];
+    if (!b) return;
+    const next = window.prompt('Rename board:', b.name || '');
+    if (next === null || !next.trim()) return;
+    b.name = next.trim();
+    save();
+    render();
+    setStatus(`Renamed board to "${b.name}".`);
+  }
+
+  function moveBoardTab(idx, delta) {
+    const st = getState();
+    const nextIdx = idx + delta;
+    if (nextIdx < 0 || nextIdx >= st.boards.length) return;
+    const [moved] = st.boards.splice(idx, 1);
+    st.boards.splice(nextIdx, 0, moved);
+    st.active = nextIdx;
+    save();
+    render();
+  }
+
+  function deleteBoardAt(idx) {
+    const st = getState();
+    if (st.boards.length <= 1) return setStatus('Cannot delete the only board.');
+    const b = st.boards[idx];
+    if (!window.confirm(`Delete board "${b?.name || 'Board'}"?`)) return;
+    st.boards.splice(idx, 1);
+    st.active = Math.max(0, Math.min(st.active, st.boards.length - 1));
+    setSelection([]);
+    save();
+    render();
+    setStatus(`Deleted board "${b?.name || 'Board'}".`);
+  }
+
+  function saveSingleBoardJson(idx) {
+    const st = getState();
+    const b = st.boards[idx];
+    if (!b) return;
+    const slug = (b.name || 'board').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'board';
+    downloadTextFile(`flowcraft-${slug}.json`, JSON.stringify({ version: 1, boards: [b], active: 0 }, null, 2), 'application/json;charset=utf-8');
+    setStatus(`Saved "${b.name}" as JSON.`);
+  }
+
+  function openBoardTabMenu(idx, clientX, clientY) {
+    const st = getState();
+    const b = st.boards[idx];
+    if (!b) return;
+    st.active = idx;
+    render();
+
+    tabMenu.innerHTML = '';
+    const mbtn = (lbl, fn, disabled = false) => el('button', {
+      type: 'button',
+      class: 'vs-qat-opt',
+      role: 'menuitem',
+      disabled,
+      text: lbl,
+      onclick: (ev) => {
+        ev.stopPropagation();
+        tabMenu.hidden = true;
+        fn();
+      },
+    });
+    tabMenu.append(
+      el('div', { class: 'vs-qat-menu-title', text: b.name || `Page ${idx + 1}` }),
+      mbtn('＋ New Blank Board', () => newBoard(`Page ${st.boards.length + 1}`)),
+      mbtn('⧉ Clone / Duplicate Board', () => cloneBoardAt(idx)),
+      mbtn('✎ Rename Board', () => renameBoardAt(idx)),
+      el('div', { class: 'vs-tab-menu-sep' }),
+      mbtn('💾 Save This Board (.json)', () => saveSingleBoardJson(idx)),
+      mbtn('📐 Export Visio (.vsdx)', downloadVsdx),
+      mbtn('📂 Insert Board from File…', () => openBoardFile()),
+      el('div', { class: 'vs-tab-menu-sep' }),
+      mbtn('← Move Tab Left', () => moveBoardTab(idx, -1), idx <= 0),
+      mbtn('→ Move Tab Right', () => moveBoardTab(idx, 1), idx >= st.boards.length - 1),
+      mbtn('🗑 Delete Board', () => deleteBoardAt(idx), st.boards.length <= 1),
+    );
+    tabMenu.hidden = false;
+    const mw = 212;
+    const mh = Math.min(340, tabMenu.scrollHeight || 290);
+    const left = Math.max(8, Math.min(window.innerWidth - mw - 8, clientX));
+    const top = Math.max(8, Math.min(window.innerHeight - mh - 8, clientY - mh));
+    tabMenu.style.left = `${left}px`;
+    tabMenu.style.top = `${top}px`;
+  }
+
+  const newBoardBtn = document.getElementById('new-board');
+  if (newBoardBtn && newBoardBtn.parentNode) {
+    const tabMenuTrigger = el('button', {
+      type: 'button',
+      id: 'vs-tab-actions',
+      class: 'tab-add',
+      title: 'Board actions: Save, Clone, Insert, Rename, Reorder or Delete',
+      'aria-label': 'Board actions menu',
+      text: '▾',
+      onclick: (ev) => {
+        ev.stopPropagation();
+        const r = tabMenuTrigger.getBoundingClientRect();
+        openBoardTabMenu(getState().active || 0, r.left, r.top - 4);
+      },
+    });
+    newBoardBtn.parentNode.insertBefore(tabMenuTrigger, newBoardBtn.nextSibling);
+  }
+
+  const boardTabsContainer = document.getElementById('board-tabs');
+  if (boardTabsContainer) {
+    boardTabsContainer.addEventListener('contextmenu', (ev) => {
+      const tabEl = ev.target?.closest?.('.tab, [role="tab"]');
+      if (!tabEl) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const idx = [...boardTabsContainer.children].indexOf(tabEl);
+      if (idx >= 0) openBoardTabMenu(idx, ev.clientX, ev.clientY);
+    });
+  }
+
+  window.addEventListener('pointerdown', (ev) => {
+    if (!tabMenu.hidden && !tabMenu.contains(ev.target)) tabMenu.hidden = true;
+  });
 
   const pageCountEl = el('span', { id: 'vs-page-count', class: 'vs-sb-pill', text: 'Page 1 of 1' });
   const selInfoEl = el('span', { id: 'vs-sel-info', class: 'vs-sb-pill', text: '0 shapes' });
