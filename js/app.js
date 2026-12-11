@@ -1889,6 +1889,25 @@ function setLiveBadge(mode) {
 
 function setStatus(text) {
   statusEl.textContent = text;
+  statusEl.title = text;   // the whole message on hover, when the line is cut short
+  // On a narrow window the status bar's other parts leave this line no room (0 px):
+  // the message then shows for a moment as a small note above the status bar.
+  if (text && statusEl.offsetWidth < 160) {
+    let t = document.getElementById('status-toast');
+    if (!t) {
+      t = document.createElement('div');
+      t.id = 'status-toast';
+      t.setAttribute('role', 'status');
+      t.style.cssText = 'position:fixed;left:50%;bottom:44px;transform:translateX(-50%);max-width:min(92vw,640px);'
+        + 'padding:7px 14px;border-radius:6px;background:#1f2937;color:#fff;font:13px/1.4 system-ui,sans-serif;'
+        + 'box-shadow:0 4px 16px rgba(0,0,0,.25);z-index:100000;pointer-events:none;transition:opacity .25s';
+      document.body.appendChild(t);
+    }
+    t.textContent = text;
+    t.style.opacity = '1';
+    clearTimeout(setStatus.timer);
+    setStatus.timer = setTimeout(() => { t.style.opacity = '0'; }, 4500);
+  }
 }
 
 function updateStatus() {
@@ -1911,7 +1930,8 @@ function updateStatus() {
     pan: 'Drag to move the board',
   };
   const selected = selection.size ? ` · ${selection.size} selected` : '';
-  setStatus(`${hints[tool] || ''} · ${notes} notes · ${writing} writing · ${boxes} boxes${selected}`);
+  // the everyday hint line: written quietly (no pop-up note), unlike a message from an action
+  statusEl.textContent = statusEl.title = `${hints[tool] || ''} · ${notes} notes · ${writing} writing · ${boxes} boxes${selected}`;
 }
 
 // ------------------------------------------------------------------- tools
