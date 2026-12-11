@@ -1,0 +1,10 @@
+{
+ "name": "FlowCraft",
+ "icon": "🔷",
+ "about": "Diagrams and flowcharts",
+ "details": "Visio-style diagrams: shapes, connectors, templates, swimlanes and mind maps, with real Visio (.vsdx) files in and out. Guest diagrams stay in this browser; logged in, they follow you.",
+ "group": "Office",
+ "order": 30,
+ "entry": "index.html",
+ "status": "beta"
+}

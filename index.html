@@ -383,6 +383,26 @@
       <div class="rte-inks" id="inline-inks" role="group" aria-label="Text colour"></div>
     </div>
 
-    <script type="module" src="./js/app.js?v=136"></script>
+    <!-- the Craft family: the one login (guest without it), the bar to the other apps, My files, the warning bar -->
+    <script src="./js/craft-crypto.js"></script>
+    <script src="./js/craft-account.js"></script>
+    <script src="./js/craft-rail.js"></script>
+    <script src="./js/craft-edge.js"></script>
+    <script src="./js/craft-files.js"></script>
+    <script src="./js/craft-needs.js"></script>
+    <script>
+      // the Log in / your-name button at the right end of the title bar (the user ID is in its tip)
+      addEventListener('DOMContentLoaded', () => {
+        const bar = document.querySelector('header.topbar');
+        if (!bar || !window.CraftAccount || !CraftAccount.button) return;
+        const b = CraftAccount.button();
+        if (!b) return;
+        b.classList.add('nc-account');
+        const tip = () => { const u = CraftAccount.user(); b.title = u ? `Logged in as ${u.display || u.name} (user ID ${u.id}): your diagrams are kept in your account and this browser` : 'Log in with your Craft account: your diagrams then follow you to any computer (a guest’s stay in this browser)'; };
+        tip(); addEventListener('craft-account', tip);
+        bar.appendChild(b);
+      });
+    </script>
+    <script type="module" src="./js/app.js?v=137"></script>
   </body>
 </html>

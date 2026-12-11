@@ -16,7 +16,8 @@ import { installCommands } from './commands.js?v=23';
 import { parseVisio } from './visio.js?v=2';
 import { BoardIndex } from './core/index.js?v=1';
 import { DeltaHistory, captureState, applyDelta } from './core/history.js?v=1';
-import { saveToIDB, loadFromIDB } from './core/storage.js?v=1';
+import { saveToIDB, loadFromIDB, setStorageOwner } from './core/storage.js?v=2';
+import { craftStore } from './craft-store.js?v=1';
 import {
   shapePorts, portPoint, nearestPort, bestPortPair, routeOrthogonal, computeSnapGuides, itemRect,
 } from './core/geometry.js?v=2';
@@ -38,7 +39,13 @@ const GRID = 26; // the pin dots painted on the surface
 // anything looks or how existing boards are stored. Dots stay at 26 for calm.
 const BASE_RES = 2;
 const SNAP = GRID / BASE_RES;
-const STORE_KEY = 'craft.flowcraft.v1';
+const STORE_KEY_BASE = 'craft.flowcraft.v1';
+// The Craft account: a guest's boards stay in this browser; logged in, the user's own (here under their ID, and on the
+// account server). The owner is fixed for this page; logging in or out reloads it with the other owner's boards.
+const store = craftStore('flowcraft');
+const OWNER = store.userId();
+setStorageOwner(OWNER);
+const STORE_KEY = OWNER ? `${STORE_KEY_BASE}.u${OWNER}` : STORE_KEY_BASE;
 const MAX_UNDO = 80;
 const HAND_FONT = '"Segoe Print", "Bradley Hand", "Comic Sans MS", "Chalkboard SE", cursive';
 const UI_FONT = '600 12px "Inter", "Segoe UI", system-ui, sans-serif';
@@ -412,7 +419,8 @@ window.addEventListener('focusout', () => {
 
 function load() {
   try {
-    const raw = localStorage.getItem(STORE_KEY);
+    // a user's first time here: start from this browser's guest boards (the guest keeps them too)
+    const raw = localStorage.getItem(STORE_KEY) || (OWNER ? localStorage.getItem(STORE_KEY_BASE) : null);
     if (raw) {
       const data = JSON.parse(raw);
       if (data && Array.isArray(data.boards) && data.boards.length) {
@@ -454,6 +462,7 @@ function save() {
 function writeNow() {
   clearTimeout(saveTimer);
   saveToIDB(state.boards, state.active).catch(() => {});
+  if (OWNER && store.userId() === OWNER) store.pushAccount(state.boards, state.active);
   try {
     const serialized = JSON.stringify({ boards: state.boards, active: state.active });
     // Avoid blowing past localStorage's ~5 MB cap when large images/diagrams live in IndexedDB
@@ -6714,10 +6723,39 @@ $('#insert-image').addEventListener('click', () => {
 });
 boardInput.addEventListener('change', () => {
   const file = boardInput.files?.[0];
-  if (file && /\.vsdx$/i.test(file.name)) importVisioFile(file);
-  else if (file) openBoardFile(file);
+  openAnyBoardFile(file);
   boardInput.value = '';
 });
+
+function openAnyBoardFile(file) {
+  if (file && /\.vsdx$/i.test(file.name)) importVisioFile(file);
+  else if (file) openBoardFile(file);
+}
+
+// My files (the Craft file manager): Save keeps the board as a document in My files › FlowCraft (in the account when
+// logged in, else in this browser); Open picks one from My files, My computer or anywhere else it shows.
+const DOC_FOLDER = 'FlowCraft';
+async function saveToMyFiles() {
+  if (!window.CraftFiles?.saveFile) return setStatus('My files is not on this page: use Save JSON.');
+  const b = board();
+  const doc = { format: 'wbcraft.board', app: 'flowcraft', version: 1, savedAt: new Date().toISOString(), board: b };
+  const name = `${slug(b.name) || 'board'}.flowcraft.json`;
+  try {
+    await window.CraftFiles.saveFile({ folder: DOC_FOLDER, name, blob: new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' }) });
+    setStatus(`Saved “${b.name}” to My files › ${DOC_FOLDER} › ${name}${store.userId() ? ' (in your account)' : ' (in this browser; log in to keep it in your account)'}.`);
+  } catch (err) {
+    setStatus(`Could not save to My files: ${err.message || err}`);
+  }
+}
+async function openFromMyFiles() {
+  if (!window.CraftFiles?.pick) return setStatus('My files is not on this page: use Open .vsdx.');
+  try {
+    const got = await window.CraftFiles.pick({ app: 'flowcraft', folder: DOC_FOLDER, accept: /\.(json|vsdx)$/i, title: 'Open a diagram' });
+    if (got && got.blob) openAnyBoardFile(new File([got.blob], got.name || 'board.json'));
+  } catch (err) {
+    setStatus(`Could not open from My files: ${err.message || err}`);
+  }
+}
 
 imageInput.addEventListener('change', () => {
   const file = imageInput.files?.[0];
@@ -6771,6 +6809,8 @@ $('#more').addEventListener('click', () => {
     layerMenu,
     [
       { label: 'Load sample board', action: loadSample },
+      { label: 'Save to My files (Ctrl+S)', action: saveToMyFiles },
+      { label: 'Open from My files… (Ctrl+O)', action: openFromMyFiles },
       { label: 'Save board as JSON…', action: saveBoardFile },
       { label: 'Open board or Visio file…', action: () => { boardInput.value = ''; boardInput.click(); } },
       { label: 'Clear this board', action: clearBoard },
@@ -7093,6 +7133,9 @@ window.addEventListener('keydown', (e) => {
   if (typing) return;
 
   const mod = e.metaKey || e.ctrlKey;
+  // Office's keys: Ctrl+S saves to My files, Ctrl+O opens from it (not the browser's own Save page / Open file)
+  if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); saveToMyFiles(); return; }
+  if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'o') { e.preventDefault(); openFromMyFiles(); return; }
   if (mod && e.key.toLowerCase() === 'z') {
     e.preventDefault();
     if (e.shiftKey) redo();
@@ -7633,6 +7676,8 @@ visioStudio = initVisioStudio({
   openImageFile: () => imageInput?.click(),
   linkImage,
   openBoardFile: () => boardInput?.click(),
+  saveToMyFiles,
+  openFromMyFiles,
   saveBoardJson: saveBoardFile,
   newBoard,
   setStatus,
@@ -7652,15 +7697,29 @@ visioStudio = initVisioStudio({
   editLinkLabel,
 });
 
-// Hydrate from IndexedDB if newer/larger boards are stored there (non-blocking)
+// Hydrate from IndexedDB if newer/larger boards are stored there (non-blocking); then, logged in, from the account
+// server when its boards are newer than this browser's (another computer saved last)
 loadFromIDB().then((idbData) => {
-  if (!idbData || !Array.isArray(idbData.boards) || !idbData.boards.length) return;
-  const boards = idbData.boards.map(normaliseBoard);
-  state = { boards, active: clamp(Number(idbData.active) || 0, 0, boards.length - 1) };
+  if (idbData && Array.isArray(idbData.boards) && idbData.boards.length) {
+    const boards = idbData.boards.map(normaliseBoard);
+    state = { boards, active: clamp(Number(idbData.active) || 0, 0, boards.length - 1) };
+    boardIndex.invalidate();
+    render();
+    if (!board().view.fitted) fitView();
+  }
+  return store.pullAccount((idbData && idbData.savedAt) || 0);
+}).then((acc) => {
+  if (!acc) return;
+  const boards = acc.boards.map(normaliseBoard);
+  state = { boards, active: clamp(Number(acc.active) || 0, 0, boards.length - 1) };
   boardIndex.invalidate();
   render();
   if (!board().view.fitted) fitView();
+  saveToIDB(state.boards, state.active).catch(() => {});
+  setStatus('Your boards from your account (saved last on another computer or browser).');
 }).catch(() => {});
+// logging in or out (here, or in another Craft tab or app): keep this owner's work, then show the other owner's boards
+store.onAccountChange(() => { writeNow(); setTimeout(() => location.reload(), 300); });
 
 sync = startSync({
   getBoards: () => state.boards,

@@ -1,7 +1,12 @@
 // FlowCraft Core: Async IndexedDB Persistence with localStorage fallback
 // Avoids blocking the main thread on JSON.stringify and removes the ~5 MB localStorage ceiling.
 
-const DB_NAME = 'craft-flowcraft-db';
+const DB_BASE = 'craft-flowcraft-db';
+// Whose boards this page holds: '' = a guest, else the Craft account's user ID (each user has their own database in this
+// browser). Set once at start (setStorageOwner), so a login in another tab never writes one user's boards into another's.
+let owner = '';
+export function setStorageOwner(id) { owner = String(id || ''); dbPromise = null; }
+const dbName = () => (owner ? `${DB_BASE}.u${owner}` : DB_BASE);
 const DB_VERSION = 1;
 const STORE_BOARDS = 'boards';
 const STORE_META = 'meta';
@@ -13,7 +18,7 @@ function openDB() {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
   dbPromise = new Promise((resolve) => {
     try {
-      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      const req = indexedDB.open(dbName(), DB_VERSION);
       req.onupgradeneeded = () => {
         const db = req.result;
         if (!db.objectStoreNames.contains(STORE_BOARDS)) {
@@ -86,7 +91,7 @@ export async function loadFromIDB() {
         for (const b of all) {
           if (!order.includes(b.id)) boards.push(b);
         }
-        resolve({ boards, active: Number(meta?.active) || 0 });
+        resolve({ boards, active: Number(meta?.active) || 0, savedAt: Number(meta?.updatedAt) || 0 });
       };
       tx.onerror = () => resolve(null);
     } catch (e) {
