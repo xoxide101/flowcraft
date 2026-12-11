@@ -3166,3 +3166,8 @@ body[data-surface="black"] .box.flow.container .box-label {
   background: linear-gradient(180deg, #f6e1b4, #e5c37a);
   border: 1.5px solid #b7893b;
 }
+
+
+/* FlowCraft: the overlay sheets (Tracing paper, Clear film) and their controls (+, eyes, Snap, Commit, ⧉) are
+   hidden, not deleted: remove this block to bring them back. White / Black (the board surface) stays. */
+.sheet-group > :not(#vs-surface-toggle) { display: none !important; }
