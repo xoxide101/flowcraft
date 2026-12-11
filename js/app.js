@@ -4845,7 +4845,9 @@ function openMenu(clientX, clientY, groups, title) {
       const btns = group.swatches.map((sw) => {
         flat.push(sw);
         const cls = sw.transparent ? 'fc-msw-btn is-none' : 'fc-msw-btn';
-        const style = sw.transparent ? '' : ` style="background:${sw.color}"`;
+        // (only a real colour goes into the style: a board file from elsewhere could carry anything)
+        const safe = /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|hsla?\([\d\s.,%deg]+\)|[a-z]{3,20})$/i.test(String(sw.color || '')) ? sw.color : 'transparent';
+        const style = sw.transparent ? '' : ` style="background:${safe}"`;
         return `<button type="button" role="menuitem" class="${cls}" data-m="${flat.length - 1}" title="${escapeHtml(sw.label)}" aria-label="${escapeHtml(sw.label)}"${style}>${sw.transparent ? '∅' : ''}</button>`;
       }).join('');
       return `${gi ? '<hr role="separator">' : ''}<div class="fc-menu-sw-row"><span class="fc-menu-sw-lbl">${escapeHtml(group.label)}</span><div class="fc-menu-sw-grid">${btns}</div></div>`;
