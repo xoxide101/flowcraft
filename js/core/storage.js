@@ -1,7 +1,7 @@
 // FlowCraft Core: Async IndexedDB Persistence with localStorage fallback
 // Avoids blocking the main thread on JSON.stringify and removes the ~5 MB localStorage ceiling.
 
-const DB_NAME = 'flowcraft-db';
+const DB_NAME = 'craft-flowcraft-db';
 const DB_VERSION = 1;
 const STORE_BOARDS = 'boards';
 const STORE_META = 'meta';

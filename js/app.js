@@ -38,7 +38,7 @@ const GRID = 26; // the pin dots painted on the surface
 // anything looks or how existing boards are stored. Dots stay at 26 for calm.
 const BASE_RES = 2;
 const SNAP = GRID / BASE_RES;
-const STORE_KEY = 'flowcraft.v1';
+const STORE_KEY = 'craft.flowcraft.v1';
 const MAX_UNDO = 80;
 const HAND_FONT = '"Segoe Print", "Bradley Hand", "Comic Sans MS", "Chalkboard SE", cursive';
 const UI_FONT = '600 12px "Inter", "Segoe UI", system-ui, sans-serif';
@@ -4257,7 +4257,7 @@ const sheetShown = (layer) => layer === 'base' || Boolean(sheetOf(board(), layer
 // New things land on the sheet you are drawing on, not always on the board.
 function authorName() {
   try {
-    return localStorage.getItem('wbcraft.by') || 'you';
+    return localStorage.getItem('craft.flowcraft.by') || 'you';
   } catch {
     return 'you';
   }
@@ -6381,7 +6381,7 @@ function closeRulePop() {
 
 // ------------------------------------------------------------------ stencil
 
-const STENCIL_KEY = 'wbcraft.stencil.favourites';
+const STENCIL_KEY = 'craft.flowcraft.stencil.favourites';
 const stencilPop = $('#stencil-pop');
 const stencilGrid = $('#stencil-grid');
 const stencilSearch = $('#stencil-search');

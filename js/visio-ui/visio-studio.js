@@ -222,7 +222,7 @@ export function initVisioStudio(api) {
   // ------------------------------------------------------- 0. Touch / Slim Desktop Mode Toggle
   function readSavedTouch() {
     try {
-      const saved = localStorage.getItem('flowcraft.touch');
+      const saved = localStorage.getItem('craft.flowcraft.touch');
       if (saved === '1') return true;
       if (saved === '0') return false;
     } catch {}
@@ -246,7 +246,7 @@ export function initVisioStudio(api) {
     document.body.classList.toggle('vs-touch', ui.touchMode);
     touchBtn.classList.toggle('on', ui.touchMode);
     touchBtn.setAttribute('aria-pressed', String(ui.touchMode));
-    try { localStorage.setItem('flowcraft.touch', ui.touchMode ? '1' : '0'); } catch {}
+    try { localStorage.setItem('craft.flowcraft.touch', ui.touchMode ? '1' : '0'); } catch {}
     requestAnimationFrame(() => {
       updateRibbonArrows();
       updateTabArrows();
@@ -1943,12 +1943,12 @@ export function initVisioStudio(api) {
 
   let qatIds = DEFAULT_QAT.slice();
   try {
-    const savedQat = JSON.parse(localStorage.getItem('flowcraft.qat') || 'null');
+    const savedQat = JSON.parse(localStorage.getItem('craft.flowcraft.qat') || 'null');
     if (Array.isArray(savedQat) && savedQat.length) qatIds = savedQat;
   } catch {}
 
   function saveQat() {
-    try { localStorage.setItem('flowcraft.qat', JSON.stringify(qatIds)); } catch {}
+    try { localStorage.setItem('craft.flowcraft.qat', JSON.stringify(qatIds)); } catch {}
   }
 
   function toggleQatPin(cmdId) {

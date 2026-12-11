@@ -3,7 +3,7 @@
 // Pens & Eraser, Lines & Connectors, and the Custom Shape Holder into one tactile Fabric drawer
 // designed for tablets, flip phones, and desktop mouse/keyboard.
 
-const HOLDER_KEY = 'flowcraft.holder.v1';
+const HOLDER_KEY = 'craft.flowcraft.holder.v1';
 
 function loadHolder() {
   try {
