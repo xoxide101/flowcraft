@@ -330,9 +330,9 @@ export function makeTemplateItems(templateId, uid) {
       name: 'Network Topology',
       items: [
         { id: net, type: 'box', shape: 'cloud', x: 400, y: 50, w: 160, h: 86, label: 'Internet / WAN', fill: '#deecf9', stroke: '#0078d4', data: { Provider: 'Fiber ISP', Speed: '10 Gbps' } },
-        { id: fw, type: 'box', shape: 'firewall', x: 415, y: 190, w: 130, h: 72, label: 'Edge Firewall', fill: '#fbe5d6', stroke: '#c55a11', data: { IP: '192.168.43.1', Policy: 'Zero-Trust' } },
+        { id: fw, type: 'box', shape: 'firewall', x: 415, y: 190, w: 130, h: 72, label: 'Edge Firewall', fill: '#fbe5d6', stroke: '#c55a11', data: { IP: '192.168.1.1', Policy: 'Zero-Trust' } },
         { id: sw, type: 'box', shape: 'switch', x: 400, y: 315, w: 160, h: 68, label: 'Core Switch', fill: '#d9e2f3', stroke: '#2f5597', data: { VLANs: '10, 20, 43', Ports: '24x 10GbE' } },
-        { id: srv1, type: 'box', shape: 'server', x: 160, y: 455, w: 145, h: 84, label: 'Web Server (.8)', fill: '#e8f5e9', stroke: '#107c10', data: { IP: '192.168.43.8', Role: 'Craft Suite' } },
+        { id: srv1, type: 'box', shape: 'server', x: 160, y: 455, w: 145, h: 84, label: 'Web Server (.8)', fill: '#e8f5e9', stroke: '#107c10', data: { IP: '192.168.1.8', Role: 'Craft Suite' } },
         { id: srv2, type: 'box', shape: 'server', x: 408, y: 455, w: 145, h: 84, label: 'AI / LLM Node', fill: '#ede7f6', stroke: '#5e35b1', data: { GPU: 'Local', API: 'MCP + REST' } },
         { id: db, type: 'box', shape: 'database', x: 655, y: 455, w: 135, h: 84, label: 'SQL / Storage', fill: '#fff2cc', stroke: '#bf9000', data: { Engine: 'MariaDB', Backup: 'Nightly' } },
         { id: pc, type: 'box', shape: 'workstation', x: 660, y: 305, w: 145, h: 80, label: 'Admin Desk', fill: '#f3f2f1', stroke: '#323130' },

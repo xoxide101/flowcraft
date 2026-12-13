@@ -1727,7 +1727,7 @@ export function initVisioStudio(api) {
         ),
         grp('Quick Properties',
           stack(
-            sbtn('net', '+ IP Address', () => addQuickProp('IP', '192.168.43.8')),
+            sbtn('net', '+ IP Address', () => addQuickProp('IP', '192.168.1.8')),
             sbtn('org', '+ Owner', () => addQuickProp('Owner', 'Team')),
           ),
           stack(
