@@ -1,0 +1,125 @@
+/* FlowCraft Pro Studio Theme & Data Layers (css/flowcraft-pro.css)
+ * Unified Craft Suite Benchmark: Soft Studio Gray + Deep Publisher Teal (#077568 / #0d9488) */
+:root {
+  --fc-pro-accent: #077568;
+  --fc-pro-accent-hi: #0d9488;
+  --fc-pro-surface: #f1f3f6;
+  --fc-pro-panel: #ffffff;
+  --fc-pro-border: #cbd5e1;
+  --fc-pro-ink: #0f172a;
+  --fc-pro-muted: #475569;
+}
+
+body.visio-studio {
+  --vs-blue: #077568 !important;
+  --vs-blue-d: #05584e !important;
+  --vs-blue-l: #e6f4f1 !important;
+  --vs-accent: #0d9488 !important;
+  --vs-ribbon-bg: #f1f3f6 !important;
+  --vs-pane-bg: #f8fafc !important;
+  --vs-desk: #dde2e8 !important;
+  --vs-line: #cbd5e1 !important;
+}
+
+header.topbar {
+  background: linear-gradient(180deg, #f8fafc 0%, #eef2f6 100%) !important;
+  border-bottom: 1px solid #cbd5e1 !important;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
+}
+header.topbar .brand h1 { color: #0f172a !important; font-weight: 700 !important; letter-spacing: -0.01em; }
+/* Unified Publisher Teal for Visio Ribbon mode + classic topbar */
+.visio-ribbon .vr-tab.active,
+.visio-ribbon .vr-tab[aria-selected="true"],
+.visio-tabs .vtab.active,
+.visio-tabs button.active,
+.v-ribbon-tab.active,
+[class*="visio"] [aria-selected="true"],
+header.topbar .tool.on,
+header.topbar .tool[aria-pressed="true"],
+header.topbar .fc-hdr-tab.on {
+  background: #077568 !important;
+  color: #ffffff !important;
+  border-color: #077568 !important;
+  box-shadow: 0 1px 3px rgba(7, 117, 104, 0.28);
+}
+
+/* Floating Data Layers FAB (always visible in both Visio Ribbon & Classic modes) */
+.fc-dl-fab {
+  position: fixed; right: 16px; bottom: 16px; z-index: 2147483015;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 12px; border-radius: 6px;
+  border: 1px solid #0d9488; background: #077568; color: #ffffff;
+  font: 600 12px/1 "Segoe UI", system-ui, sans-serif; cursor: pointer;
+  box-shadow: 0 8px 22px rgba(7, 117, 104, 0.34);
+}
+.fc-dl-fab:hover { background: #0d9488; }
+.fc-dl-fab svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.8; }
+header.topbar .tool:hover:not(.on):not([aria-pressed="true"]) {
+  background: rgba(13, 148, 136, 0.1) !important;
+  border-color: rgba(13, 148, 136, 0.35) !important;
+}
+.fc-ht-ico svg { width: 15px; height: 15px; display: block; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Body-mounted Data Layers Drawer (high z-index, never clipped by desk/rail) */
+.fc-dl-pop {
+  position: fixed;
+  right: 16px;
+  bottom: 56px;
+  width: 318px;
+  max-height: 76vh;
+  overflow: auto;
+  z-index: 2147483020;
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.24);
+  padding: 10px 12px;
+  display: grid;
+  gap: 8px;
+  font: 12px/1.35 "Segoe UI", system-ui, sans-serif;
+}
+body[data-surface="black"] .fc-dl-pop {
+  background: #1e293b;
+  color: #f1f5f9;
+  border-color: #334155;
+}
+.fc-dl-head {
+  display: flex; align-items: center; justify-content: space-between;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.35); padding-bottom: 6px;
+}
+.fc-dl-row {
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 8px; border-radius: 5px;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  background: rgba(148, 163, 184, 0.07);
+}
+.fc-dl-row.dim { opacity: 0.5; }
+.fc-dl-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+.fc-dl-lbl { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fc-dl-cnt { font-size: 10.5px; color: #64748b; font-variant-numeric: tabular-nums; }
+.fc-dl-btn {
+  padding: 2px 7px; border-radius: 4px; border: 1px solid #cbd5e1;
+  background: #f8fafc; color: #0f172a; font: 600 11px/1.4 inherit; cursor: pointer;
+}
+.fc-dl-btn:hover { border-color: #0d9488; color: #077568; }
+.fc-dl-btn.pri { background: #077568; border-color: #077568; color: #ffffff; }
+.fc-dl-btn.pri:hover { background: #0d9488; color: #ffffff; }
+body[data-surface="black"] .fc-dl-btn { background: #0f172a; color: #e2e8f0; border-color: #475569; }
+
+/* Layer visibility classes applied to board elements */
+body.fc-hide-shapes .node:not(.note),
+body.fc-hide-shapes .visio-shape,
+body.fc-hide-shapes .box { display: none !important; }
+body.fc-hide-notes .note { display: none !important; }
+body.fc-hide-links .links,
+body.fc-hide-links .link,
+body.fc-hide-links svg.edges { opacity: 0 !important; pointer-events: none !important; }
+body.fc-hide-ink canvas.ink,
+body.fc-hide-ink .ink-layer { opacity: 0 !important; pointer-events: none !important; }
+body.fc-hide-film .sheet-film,
+body.fc-hide-film .sheet-tracing { opacity: 0 !important; pointer-events: none !important; }
+
+body.fc-lock-shapes .node:not(.note),
+body.fc-lock-shapes .box { pointer-events: none !important; }
+body.fc-lock-notes .note { pointer-events: none !important; }
