@@ -5167,6 +5167,7 @@ function menuGroupsAt(p, itemEl) {
   }
   groups.push([
     { label: 'Insert image…', action: () => { closeMenu(); imageInput.click(); } },
+    { label: 'Clip art…', action: () => { closeMenu(); insertClipart(p); } },
     { label: 'Link an image…', action: () => { closeMenu(); linkImage(); } },
   ]);
   groups.push([
@@ -6739,6 +6740,12 @@ $('#sheet-detach').addEventListener('click', detachSheet);
 $('#sheet-snapshot').addEventListener('click', snapshotUnderlay);
 $('#sheet-commit').addEventListener('click', () => makeSheetPermanent());
 
+// Clip art: a picture from the shared clip-art library (ClipArtCraft), placed like an inserted image (SVG kept when there is one)
+function insertClipart(at) {
+  if (!window.CraftClipartPicker) return setStatus('The clip-art picker is not on this page.');
+  window.CraftClipartPicker.open({ app: 'FlowCraft', svg: true, onPick: (p) => { insertImageFile(p.file, at); setStatus(`Clip art “${p.name || 'picture'}” inserted.`); } });
+}
+$('#insert-clipart').addEventListener('click', () => insertClipart());
 $('#insert-image').addEventListener('click', () => {
   imageInput.value = '';
   imageInput.click();
@@ -6821,6 +6828,7 @@ $('#more').addEventListener('click', () => {
     [
       { label: 'Brain dump…', action: () => { dumpText.value = ''; dumpDialog.showModal(); dumpText.focus(); } },
       { label: 'Insert image…', action: () => { imageInput.value = ''; imageInput.click(); } },
+      { label: 'Clip art…', action: () => insertClipart() },
       { label: 'Link an image…', action: linkImage },
     ],
     [
